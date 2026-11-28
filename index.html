@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>À LA DOPAMINE - Application Sportive Gamifiée (V35)</title>
+  <title>À LA DOPAMINE - Application Sportive Gamifiée (V41)</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22%3E%3Crect width=%22128%22 height=%22128%22 rx=%2224%22 fill=%22%230b1422%22/%3E%3Cpath d=%22M68 13 29 70h27l-5 45 48-65H70z%22 fill=%22%23f97316%22 stroke=%22%23ffd08a%22 stroke-width=%223%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -617,7 +618,7 @@
   <div class="container navbar">
     <!-- LOGO À LA DOPAMINE (À gauche) -->
     <div class="nav-brand-container" onclick="showPage('home')">
-      <img src="logo.png" alt="Logo À LA DOPAMINE" class="brand-logo" onerror="this.style.display='none'; this.nextElementSibling && (this.nextElementSibling.style.display='flex');">
+      <img src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22%3E%3Crect width=%22128%22 height=%22128%22 rx=%2224%22 fill=%22%230b1422%22/%3E%3Cpath d=%22M68 13 29 70h27l-5 45 48-65H70z%22 fill=%22%23f97316%22 stroke=%22%23ffd08a%22 stroke-width=%223%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E" alt="Logo À LA DOPAMINE" class="brand-logo" onerror="this.style.display='none'; this.nextElementSibling && (this.nextElementSibling.style.display='flex');">
       <span class="brand-logo-fallback" aria-label="Logo À LA DOPAMINE">AD</span>
     <span style="font-weight: 900; font-size: 1.3rem; letter-spacing: 1px; color: var(--text-main);">À LA <span style="color:var(--bike-orange);">DOPAMINE</span></span>
     </div>
@@ -1887,7 +1888,7 @@
 <footer>
   <div class="container footer-content">
     <div class="footer-brand-container" style="display: flex; align-items: center; gap: 12px;">
-      <img src="logo.png" alt="Logo À LA DOPAMINE" class="brand-logo" style="height: 60px; width: 60px; object-fit: contain; border-radius: 10px; border: 1px solid var(--card-border); background: rgba(0,0,0,0.2);" onerror="this.style.display='none';">
+      <img src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22%3E%3Crect width=%22128%22 height=%22128%22 rx=%2224%22 fill=%22%230b1422%22/%3E%3Cpath d=%22M68 13 29 70h27l-5 45 48-65H70z%22 fill=%22%23f97316%22 stroke=%22%23ffd08a%22 stroke-width=%223%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E" alt="Logo À LA DOPAMINE" class="brand-logo" style="height: 60px; width: 60px; object-fit: contain; border-radius: 10px; border: 1px solid var(--card-border); background: rgba(0,0,0,0.2);" onerror="this.style.display='none';">
       <span class="footer-brand-title" style="font-weight: 900; font-size: 1.3rem; letter-spacing: 1px; color: var(--text-main);">À LA <span style="color:var(--bike-orange);">DOPAMINE</span></span>
     </div>
     <ul class="footer-links">
@@ -2071,6 +2072,10 @@ let appData = {
   integrations: { Strava: 'non_configuree', Garmin: 'non_configuree', Polar: 'non_configuree', Zwift: 'non_configuree' },
   plannedSessions: []
 };
+// Référence vivante : les modules externes lisent toujours le dernier appData après fusion cloud.
+try {
+  Object.defineProperty(window, 'appData', { configurable: true, get: () => appData, set: value => { if (value && typeof value === 'object') appData = value; } });
+} catch (_) { window.appData = appData; }
     function simulateApiSync(platform) {
       closeSyncModal();
       syncExternalApps(platform);
@@ -3376,14 +3381,14 @@ function registerDeletedSessionTombstone(session) {
 }
 
 async function deleteSession(id) {
-  const target = appData.sessionsHistory.find(s => String(s.id) === String(id) || String(s.supabaseId || '') === String(id));
+  const target = findDopamineSessionById(id);
   if (!target) { alert("Cette séance est introuvable."); return; }
   if (!confirm("Supprimer cette séance ? Les statistiques et l'XP seront automatiquement recalculées.")) return;
 
   const targetLocalId = String(target.id);
   const targetCloudId = target.supabaseId ?? target.id;
   registerDeletedSessionTombstone(target);
-  appData.sessionsHistory = appData.sessionsHistory.filter(s => String(s.id) !== targetLocalId);
+  appData.sessionsHistory = getLiveDopamineSessions().filter(s => String(s.id) !== targetLocalId);
 
   let cloudError = '';
   try {
@@ -3402,7 +3407,9 @@ async function deleteSession(id) {
     console.error('Suppression Supabase impossible :', error);
   }
 
+  if (typeof ensureXpBaseline === 'function') ensureXpBaseline();
   recalculateStatsFromHistory();
+  if (typeof recalculateXpFromHistory === 'function') recalculateXpFromHistory();
   checkTrophiesUnlock({ strict: true });
   renderHistory();
   if (typeof updateSummaryUI === 'function') updateSummaryUI();
@@ -3415,9 +3422,13 @@ async function deleteSession(id) {
     refreshDopamineFeed().catch(() => {});
   }
 
-  alert(cloudError
-    ? 'Séance supprimée localement. Échec de la suppression Supabase : ' + cloudError
-    : 'Séance supprimée avec succès.');
+  if (typeof showDopamineSaveToast === 'function') {
+    showDopamineSaveToast(cloudError
+      ? 'Séance supprimée localement. Suppression Supabase à vérifier : ' + cloudError
+      : 'Séance supprimée. Statistiques, XP et trophées recalculés.', cloudError ? 'warning' : 'success');
+  } else {
+    alert(cloudError ? 'Séance supprimée localement. Échec de la suppression Supabase : ' + cloudError : 'Séance supprimée avec succès.');
+  }
 }
 
     function triggerAchievementPopup(title) {
@@ -4592,13 +4603,13 @@ function refreshEditSessionFriendSuggestions() {
   }}
 
     function syncMissingFieldHighlights(root = document) {
-      const emptyTokens = ['', 'non renseigné', 'non renseigné / autre', 'autre', 'autre entraînement', 'autre terrain', '--'];
+      const emptyTokens = ['', 'non renseigné', 'non renseignée', 'non renseigné / autre', 'non renseignée / autre', '--', '—'];
       const targets = root.querySelectorAll('#ad-extra-terrain, #ad-extra-weather, #ad-extra-activity-type');
       let missingLabels = [];
       targets.forEach((el) => {
         if (!el) return;
-        const rawVal = String(el.value ?? '').trim().toLowerCase();
-        const isMissing = !rawVal || emptyTokens.includes(rawVal);
+        const rawVal = String(el.value ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const isMissing = emptyTokens.map(v => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '')).includes(rawVal);
         el.classList.toggle('ad-field-missing', isMissing);
         if (isMissing) {
           const label = el.closest('.ad-stat')?.querySelector('span')?.textContent || el.id;
@@ -4863,12 +4874,49 @@ window.getDopamineCoachContext = function(session = {}, root = document) {
   };
 };
 
+    // Accès centralisé aux séances : appData peut être remplacé lors d'une fusion Supabase.
+    // On relit donc toujours l'objet courant et on accepte les identifiants locaux, cloud et Strava.
+    function getLiveDopamineSessions() {
+      if (!appData || typeof appData !== 'object') appData = { sessionsHistory: [] };
+      if (!Array.isArray(appData.sessionsHistory)) appData.sessionsHistory = [];
+      return appData.sessionsHistory;
+    }
+    function normalizeDopamineSessionId(value) {
+      if (value === null || value === undefined) return '';
+      let text = String(value).trim();
+      try { text = decodeURIComponent(text); } catch (_) {}
+      return text;
+    }
+    function findDopamineSessionById(value) {
+      const wanted = normalizeDopamineSessionId(value);
+      if (!wanted) return null;
+      const sessions = getLiveDopamineSessions();
+      const direct = sessions.find(item => {
+        if (!item) return false;
+        const ids = [item.id, item.supabaseId, item.supabase_id, item.stravaActivityId, item.strava_id, item.stravaId, item.externalId, item.stravaSummary?.id];
+        return ids.some(candidate => candidate !== null && candidate !== undefined && normalizeDopamineSessionId(candidate) === wanted);
+      });
+      if (direct) return direct;
+      const withoutPrefix = wanted.replace(/^strava[_:-]/i, '');
+      if (withoutPrefix !== wanted) {
+        const byExternal = sessions.find(item => [item?.stravaActivityId, item?.strava_id, item?.stravaId, item?.externalId, item?.stravaSummary?.id].some(candidate => candidate != null && normalizeDopamineSessionId(candidate) === withoutPrefix));
+        if (byExternal) return byExternal;
+      }
+      // Tolère les IDs numériques sérialisés sous des formes différentes (ex. 123 et 123.0).
+      if (/^\d+(?:\.0+)?$/.test(wanted)) {
+        const numeric = String(Number(wanted));
+        const byNumeric = sessions.find(item => [item?.id, item?.supabaseId, item?.supabase_id].some(candidate => candidate != null && String(Number(candidate)) === numeric));
+        if (byNumeric) return byNumeric;
+      }
+      return null;
+    }
+
     // Le contrôleur de fiche (consultation / modification) est défini dans le bloc dédié plus bas.
     function openEditSession(id) {
-      const session = appData.sessionsHistory.find(item => String(item.id) === String(id));
+      const session = findDopamineSessionById(id);
       if (!session) { alert('Cette activité est introuvable.'); return; }
       const set=(key,value)=>{const el=document.getElementById('edit-session-'+key);if(el)el.value=value??'';};
-      set('id',String(session.id)); set('title',session.title||''); set('date',session.date||localDateISO(new Date()));
+      set('id',String(session.id ?? session.supabaseId ?? id)); set('title',session.title||''); set('date',session.date||localDateISO(new Date()));
       let totalSeconds=Number(session.durationSeconds)||Math.round(getSessionDurationMinutes(session)*60);
       set('hours',Math.floor(totalSeconds/3600)); set('minutes',Math.floor((totalSeconds%3600)/60)); set('seconds',totalSeconds%60);
       const canonicalDiscipline = typeof window.resolveDopamineSessionDiscipline === 'function' ? window.resolveDopamineSessionDiscipline(session) : (session.discipline || session.sport || 'hiit');
@@ -5270,6 +5318,7 @@ if (extraSource) {
       if (typeof window.positionModalBelowRibbon === 'function') window.positionModalBelowRibbon(modalForPosition);
       if (typeof window.setDopamineSheetMode === 'function') window.setDopamineSheetMode('edit');
     }
+    window.openEditSession = openEditSession;
 
 async function loadStravaActivityDetails(session) {
       const activityId = session?.stravaActivityId || session?.strava_id || session?.externalId;
@@ -5285,7 +5334,7 @@ async function loadStravaActivityDetails(session) {
   ? window.getStravaStorageKey()
   : (typeof getStravaStorageKey === 'function' ? getStravaStorageKey() : 'dopamine_strava_auth');
       let auth=JSON.parse(localStorage.getItem(storageKey)||'null');
-      if(!auth?.access_token) throw new Error('Reconnecte Strava pour charger les détails.');
+      if(!auth?.access_token) { const message='Reconnecte Strava pour charger les détails. La séance reste consultable et modifiable.'; const box=document.getElementById('edit-session-strava-details-content'); if(box) box.textContent=message; return { available:false, status:401, session }; }
 
       const nowSec=Math.floor(Date.now()/1000);
       if(auth.expires_at && Number(auth.expires_at)<=nowSec+60 && typeof refreshStravaToken==='function'){
@@ -5306,7 +5355,17 @@ async function loadStravaActivityDetails(session) {
         }
       }
 
-      if(!response.ok) throw new Error(response.status===429?'Limite de requêtes Strava atteinte.':`Détail Strava indisponible (HTTP ${response.status}).`);
+      if (!response.ok) {
+        const message = response.status === 401
+          ? 'Strava a refusé l’accès (HTTP 401). La séance reste consultable et modifiable ; reconnecte Strava pour retrouver les détails.'
+          : response.status === 429
+            ? 'Limite de requêtes Strava atteinte. La séance reste disponible sans les détails complémentaires.'
+            : `Détail Strava indisponible (HTTP ${response.status}). La séance reste disponible.`;
+        const detailTarget = document.getElementById('edit-session-strava-details-content');
+        if (detailTarget) detailTarget.textContent = message;
+        console.warn(message);
+        return { available: false, status: response.status, session };
+      }
       const headers={Authorization:`Bearer ${auth.access_token}`};
       const d=await response.json();
       session.stravaDetails={
@@ -5929,7 +5988,7 @@ function openStravaDetailsPage(){
       const box=document.getElementById('edit-session-strava-details-content');
       content.innerHTML=box?box.innerHTML:'Détails indisponibles.';
     }
-  });
+  }).catch(error=>{ if(content) content.textContent='Détails Strava indisponibles : '+(error?.message||String(error)); console.warn('Détails Strava non chargés :',error); });
 }
 function closeStravaDetailsPage(){
   const page=document.getElementById('strava-activity-details-page');
@@ -5947,11 +6006,11 @@ function closeStravaDetailsPage(){
 function closeStravaDetailsPage(){const page=document.getElementById('strava-activity-details-page');if(page)page.style.display='none';}
     async function deleteEditedSession() {
       const id=document.getElementById('edit-session-id')?.value;
-      const session=appData.sessionsHistory.find(item=>String(item.id)===String(id));
-      if(!session){alert('Cette séance est introuvable.');closeEditSession();return;}
+      const session=findDopamineSessionById(id);
+      if(!session){alert('Cette séance est introuvable dans l’historique actif. Recharge la page et vérifie la synchronisation avant de réessayer.');closeEditSession();return;}
       if(!confirm('Supprimer définitivement cette séance ?'))return;
       registerDeletedSessionTombstone(session);
-      appData.sessionsHistory=appData.sessionsHistory.filter(item=>String(item.id)!==String(id));
+      appData.sessionsHistory=getLiveDopamineSessions().filter(item=>item!==session && String(item.id)!==String(session.id));
       let cloudDeleteError='';
       try {
         const isStrava = String(session.source || '').toLowerCase() === 'strava' || String(session.id || '').startsWith('strava_');
@@ -5969,8 +6028,8 @@ function closeStravaDetailsPage(){const page=document.getElementById('strava-act
 
 function saveEditedSession() {
       const val=id=>document.getElementById('edit-session-'+id)?.value;
-      const session = appData.sessionsHistory.find(item => String(item.id) === String(val('id')));
-      if (!session) { alert('Cette activité est introuvable.'); closeEditSession(); return; }
+      const session = findDopamineSessionById(val('id'));
+      if (!session) { alert('Cette activité est introuvable dans l’historique actif. Recharge la page et vérifie la synchronisation avant de réessayer.'); closeEditSession(); return; }
       const annexValue = key => document.getElementById(`ad-extra-${key}`)?.value;
       const title=String(val('title')||'').trim(), date=val('date'), sport=String(annexValue('sport') ?? val('sport') ?? 'hiit');
       const h=Number(val('hours')||0),m=Number(val('minutes')||0),sec=Number(val('seconds')||0),durationSeconds=h*3600+m*60+sec,durationMinutes=durationSeconds/60;
@@ -6046,7 +6105,7 @@ function normalizeHistorySportCategory(s) {
 function isSessionMissingUsefulInfo(session) {
   const missing = (value) => {
     const v = String(value ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    return !v || ['0','autre','autre terrain','autre meteo','autre entrainement','non renseigne','non renseigne / autre','--'].includes(v);
+    return !v || ['0','non renseigne','non renseignee','non renseigne / autre','non renseignee / autre','--','—'].includes(v);
   };
   return missing(session?.terrain) || missing(session?.weather || session?.weatherCondition || session?.meteo) || missing(session?.activityType || session?.workoutType);
 }
