@@ -1518,6 +1518,7 @@
       <button type="button" class="medal-tab" onclick="filterHistory('marche', this)">Marche</button>
       <button type="button" class="medal-tab" onclick="filterHistory('hiit-autres', this)">HIIT & autres sports</button>
       <button type="button" class="medal-tab" onclick="filterHistory('competition', this)">Compétition</button>
+      <button type="button" class="medal-tab" id="history-incomplete-filter" onclick="filterHistory('incomplete', this)">À compléter (0)</button>
     </div>
   </div>
             <div class="history-list" id="history-list-container"></div>
@@ -3141,9 +3142,12 @@ const newSession = {
 };
 if (manualCandidates.length === 1) {
   const existing = manualCandidates[0];
+  const resolvedSport = existing.disciplineManuallySet === true ? (existing.sport || existing.discipline || sport) : sport;
   Object.assign(existing, {
-    sport,
-    discipline: sport,
+    sport: resolvedSport,
+    discipline: resolvedSport,
+    stravaSportType: act.sport_type || null,
+    stravaType: act.type || null,
     location: existing.location || resolvedLocation,
     lieu: existing.lieu || resolvedLocation,
     stravaActivityId: act.id, stravaAthleteId: auth.athlete?.id || null,
@@ -4576,12 +4580,24 @@ function refreshEditSessionFriendSuggestions() {
     function syncMissingFieldHighlights(root = document) {
       const emptyTokens = ['', 'non renseigné', 'non renseigné / autre', 'autre', 'autre entraînement', 'autre terrain', '--'];
       const targets = root.querySelectorAll('#ad-extra-terrain, #ad-extra-weather, #ad-extra-activity-type');
+      let missingLabels = [];
       targets.forEach((el) => {
         if (!el) return;
         const rawVal = String(el.value ?? '').trim().toLowerCase();
         const isMissing = !rawVal || emptyTokens.includes(rawVal);
         el.classList.toggle('ad-field-missing', isMissing);
+        if (isMissing) {
+          const label = el.closest('.ad-stat')?.querySelector('span')?.textContent || el.id;
+          missingLabels.push(label.replace(/\s*\(.+?\)\s*/g, '').trim());
+        }
       });
+      const alertBox = root.querySelector('#ad-incomplete-alert') || document.getElementById('ad-incomplete-alert');
+      if (alertBox) {
+        alertBox.style.display = missingLabels.length ? 'block' : 'none';
+        alertBox.innerHTML = missingLabels.length
+          ? `<strong>⚠ Séance à compléter :</strong> il manque ${missingLabels.map(stravaSafeText).join(', ')}. Ces informations peuvent être nécessaires pour valider certains trophées et affiner le bilan.`
+          : 'Séance complète : les informations utiles aux trophées sont renseignées.';
+      }
     }function syncTerrainOptionsBySport(sportValue, preferredValue = '', root = document) {
       const scope = root && typeof root.querySelector === 'function' ? root : document;
       const select = scope.querySelector('#ad-extra-terrain') || document.getElementById('ad-extra-terrain');
@@ -5224,6 +5240,8 @@ if (extraSport) {
 
   extraSport.onchange = () => {
     session.sport = extraSport.value;
+    session.discipline = extraSport.value;
+    session.disciplineManuallySet = true;
     if (typeof updateSheetSport === 'function') updateSheetSport(extraSport.value);
     const el = document.getElementById('edit-session-sport');
     if (el) el.value = extraSport.value;
@@ -5280,7 +5298,7 @@ if (extraSource) {
           }
           const extraActivityType = document.getElementById('ad-extra-activity-type');
           if (extraActivityType) {
-            extraActivityType.value = session.activityType || session.workoutType || 'autre entraînement';
+            extraActivityType.value = session.activityType || session.workoutType || '';
             extraActivityType.onchange = () => {
               session.activityType = extraActivityType.value;
               session.workoutType = extraActivityType.value;
@@ -5461,20 +5479,39 @@ function populateDopamineSheetDetails(session) {
 
       const splitsBody = document.getElementById('ad-splits-body');
       if (splitsBody) {
-        const splits = (Array.isArray(d.splitsMetric) && d.splitsMetric.length) ? d.splitsMetric : (Array.isArray(d.laps) ? d.laps : []);
         const isBike = String(session.sport || '').toLowerCase() === 'velo';
-        const splitHeaders = document.querySelectorAll('#ad-splits-body')?.[0]?.closest('table')?.querySelectorAll('thead th');
-        if (splitHeaders?.[2]) splitHeaders[2].textContent = isBike ? 'Vitesse' : 'Allure';
-        if (splitHeaders?.[3]) splitHeaders[3].textContent = isBike ? 'Puissance' : 'VAP';
+        let splits = Array.isArray(d.splitsMetric) && d.splitsMetric.length ? d.splitsMetric : [];
+        if (isBike && !splits.length) splits = getBikeKilometerSplits(d);
+        if (!isBike && !splits.length && Array.isArray(d.laps)) splits = d.laps;
+        const table = splitsBody.closest('table');
+        const head = table?.querySelector('thead tr');
+        const headers = isBike
+          ? ['Km','Temps','Vitesse','Puissance','D+','BPM','Cadence']
+          : ['Km','Temps','Allure','VAP','Vitesse','D+','BPM','Cadence'];
+        const hasPower = splits.some(x => Number(x.average_watts) > 0);
+        const hasCadence = splits.some(x => Number(x.average_cadence) > 0);
+        const hasVap = !isBike && splits.some(x => Number(x.average_grade_adjusted_speed || x.vap || x.adjusted_speed) > 0);
+        if (head) head.innerHTML = headers.map((h,i) => `<th data-col-index="${i}">${h}</th>`).join('');
+        const visibleHeaders = headers.filter(h => !(h==='Puissance'&&!hasPower) && !(h==='Cadence'&&!hasCadence) && !(h==='VAP'&&!hasVap));
         splitsBody.innerHTML = splits.length ? splits.map((part, idx) => {
           const distanceKm = Number(part.distance) > 0 ? Number(part.distance) / 1000 : 0;
-          const speed = Number(part.average_speed) > 0 ? (Number(part.average_speed) * 3.6).toFixed(1) + ' km/h' : '--';
-          const elevation = Number.isFinite(Number(part.elevation_difference)) ? Math.round(Number(part.elevation_difference)) + ' m' : '--';
-          const cadenceValue = Number(part.average_cadence) > 0 ? Math.round(Number(part.average_cadence)) : '--';
-          const paceOrSpeed = isBike ? speed : stravaPace(part.average_speed);
+          const speedValue = Number(part.average_speed) > 0 ? (Number(part.average_speed) * 3.6).toFixed(1) + ' km/h' : '--';
+          const elevation = part.elevation_difference != null && Number.isFinite(Number(part.elevation_difference)) ? Math.round(Number(part.elevation_difference)) + ' m' : '--';
+          const cadenceValue = Number(part.average_cadence) > 0 ? Math.round(Number(part.average_cadence)) + ' tr/min' : '--';
           const power = Number(part.average_watts) > 0 ? `${Math.round(Number(part.average_watts))} W` : '--';
-          return `<tr><td>${idx + 1}${distanceKm ? ` · ${distanceKm.toFixed(2)} km` : ''}</td><td>${stravaTime(part.moving_time || part.elapsed_time)}</td><td>${paceOrSpeed}</td><td>${isBike ? power : '--'}</td><td>${speed}</td><td>${elevation}</td><td>${part.average_heartrate ? Math.round(part.average_heartrate) + ' bpm' : '--'}</td><td>${cadenceValue}</td></tr>`;
-        }).join('') : '<tr><td colspan="8" style="color:#a9bdc8;">Aucun temps intermédiaire transmis par Strava pour cette sortie.</td></tr>';
+          const pace = stravaPace(part.average_speed);
+          const vapSpeed = Number(part.average_grade_adjusted_speed || part.vap || part.adjusted_speed);
+          const vap = vapSpeed > 0 ? stravaPace(vapSpeed) : '--';
+          const bpm = Number(part.average_heartrate) > 0 ? `${Math.round(part.average_heartrate)} bpm` : '--';
+          const kmLabel = isBike ? (part.name || `Km ${idx+1}${distanceKm && distanceKm<.999?` · ${distanceKm.toFixed(2)} km`:''}`) : `Km ${idx+1}`;
+          const cells = isBike ? [kmLabel,stravaTime(part.moving_time || part.elapsed_time),speedValue,power,elevation,bpm,cadenceValue] : [kmLabel,stravaTime(part.moving_time || part.elapsed_time),pace,vap,speedValue,elevation,bpm,cadenceValue];
+          return `<tr>${cells.map((v,i)=>`<td data-col-index="${i}">${v}</td>`).join('')}</tr>`;
+        }).join('') : `<tr><td colspan="${visibleHeaders.length}" style="color:#a9bdc8;">${isBike?'Flux GPS détaillé absent : les kilomètres vélo ne peuvent pas être reconstruits pour cette sortie.':'Aucun temps intermédiaire transmis par Strava pour cette sortie.'}</td></tr>`;
+        const hide = new Set();
+        if (isBike && !hasPower) hide.add(3);
+        if (!isBike && !hasVap) hide.add(3);
+        if (!hasCadence) hide.add(isBike ? 6 : 7);
+        table?.querySelectorAll('[data-col-index]').forEach(cell => { cell.style.display = hide.has(Number(cell.dataset.colIndex)) ? 'none' : ''; });
       }
 
       // Courbes multi-indicateurs à partir des flux Strava réellement disponibles.
@@ -5516,10 +5553,15 @@ function populateDopamineSheetDetails(session) {
           label:def.label, data:def.values.map(def.convert), yAxisID:def.axis, borderColor:def.color, backgroundColor:def.color,
           pointRadius:0, borderWidth:2, tension:.22, spanGaps:true
         }));
-        const axes = {};
-      available.forEach(def => { axes[def.axis] = {type:'linear',display:true,position:def.axis==='yPace'||def.axis==='yAlt'||def.axis==='yTemp'?'left':'right',grid:{drawOnChartArea:def.axis==='yPace'},ticks:{color:'#a9bdc8',maxTicksLimit:5},title:{display:true,text:def.unit,color:def.color}}; });
-        window.adDopamineActivityChart = new Chart(chartCanvas,{type:'line',data:{labels,datasets:buildDatasets()},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{color:'#d7e3e9',usePointStyle:true}}},scales:{x:{ticks:{color:'#a9bdc8',maxTicksLimit:8},title:{display:true,text:'Distance (km)',color:'#a9bdc8'}},...axes}}});
-        if (toggles) toggles.querySelectorAll('input[data-stream]:not(:disabled)').forEach(input => { input.onchange = () => { window.adDopamineActivityChart.data.datasets = buildDatasets(); window.adDopamineActivityChart.update(); }; });
+        const buildAxes = () => {
+          const axes = {};
+          available.filter(def => selected().includes(def.key)).forEach(def => {
+            axes[def.axis] = {type:'linear',display:true,position:def.axis==='yPace'||def.axis==='yAlt'||def.axis==='yTemp'?'left':'right',grid:{drawOnChartArea:def.axis==='yPace'},ticks:{color:'#a9bdc8',maxTicksLimit:5},title:{display:true,text:def.unit,color:def.color}};
+          });
+          return axes;
+        };
+        window.adDopamineActivityChart = new Chart(chartCanvas,{type:'line',data:{labels,datasets:buildDatasets()},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{color:'#d7e3e9',usePointStyle:true}}},scales:{x:{ticks:{color:'#a9bdc8',maxTicksLimit:8},title:{display:true,text:'Distance (km)',color:'#a9bdc8'}},...buildAxes()}}});
+        if (toggles) toggles.querySelectorAll('input[data-stream]:not(:disabled)').forEach(input => { input.onchange = () => { window.adDopamineActivityChart.data.datasets = buildDatasets(); window.adDopamineActivityChart.options.scales = {x:window.adDopamineActivityChart.options.scales.x,...buildAxes()}; window.adDopamineActivityChart.update(); }; });
         if (averagesBox) averagesBox.innerHTML = available.map(def => { const vals=def.values.map(def.convert).filter(v=>v!==null&&Number.isFinite(v)); const avg=vals.length?vals.reduce((a,b)=>a+b,0)/vals.length:null; let value='--'; if(avg!==null){ if(def.key==='pace' && !isBikeActivity){ const totalSec=Math.round(avg*60); const mins=Math.floor(totalSec/60); const secs=totalSec%60; value=`${mins}:${String(secs).padStart(2,'0')} /km`; } else { value=`${avg.toFixed(1)} ${def.unit}`; } } return `<span class="ad-chart-average">${def.label} moyenne : <strong>${value}</strong></span>`; }).join('');
       } else {
         if (chartEmpty) { chartEmpty.style.display = 'grid'; chartEmpty.textContent = Array.isArray(d.splitsMetric) && d.splitsMetric.length >= 2 ? 'Flux détaillés non transmis. Les temps intermédiaires restent consultables dans le tableau ci-dessus.' : 'Aucune donnée de courbe détaillée disponible pour cette séance.'; }
@@ -5552,7 +5594,19 @@ const mapBox = document.getElementById('ad-map-box');
             return `<div style="margin-bottom:9px;"><div style="display:flex;justify-content:space-between;gap:8px;font-size:.82rem;"><span>Z${idx + 1}${unit ? ` (${low}–${high} ${unit})` : ''}</span><strong>${stravaTime(bucket.time)} (${pct}%)</strong></div><div class="ad-bar-track"><div class="ad-bar-fill" style="width:${pct}%;"></div></div></div>`;
           }).join('') + '</div>';
         }).filter(Boolean);
-        zonesList.innerHTML = renderedZones.length ? renderedZones.join('') : '<p style="color:#94a3b8;margin:0;">Strava ne fournit pas de répartition de zones pour cette activité. Les zones ne peuvent pas être reconstituées sans données de flux et seuils personnels.</p>';
+        const wattsStream = Array.isArray(d.streams?.watts?.data) ? d.streams.watts.data : (Array.isArray(d.streams?.watts) ? d.streams.watts : []);
+        const validWatts = wattsStream.map(Number).filter(v => Number.isFinite(v) && v > 0);
+        let powerGraph = '';
+        if (validWatts.length >= 2) {
+          const minW = Math.min(...validWatts), maxW = Math.max(...validWatts), spanW = Math.max(1, maxW-minW);
+          const points = validWatts.filter((_,i)=>i%Math.max(1,Math.floor(validWatts.length/120))===0).map((v,i)=>`${(12+i/Math.max(1,Math.ceil(validWatts.length/Math.max(1,Math.floor(validWatts.length/120)))-1)*576).toFixed(1)},${(112-((v-minW)/spanW)*88).toFixed(1)}`).join(' ');
+          powerGraph = `<div style="margin-top:14px;padding:10px;border:1px solid rgba(249,115,22,.3);border-radius:10px;background:rgba(249,115,22,.05);"><h4 style="margin:0 0 6px;color:#fdba74;font-size:.88rem;">Zones de puissance · courbe mesurée</h4><svg viewBox="0 0 600 125" role="img" aria-label="Courbe de puissance en watts" style="width:100%;height:125px;"><polyline points="${points}" fill="none" stroke="#f97316" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><div style="display:flex;justify-content:space-between;color:#cbd5e1;font-size:.72rem;"><span>Min. ${Math.round(minW)} W</span><strong>Moy. ${Math.round(validWatts.reduce((a,b)=>a+b,0)/validWatts.length)} W</strong><span>Max. ${Math.round(maxW)} W</span></div><p style="margin:6px 0 0;color:#94a3b8;font-size:.7rem;">Courbe issue du capteur. Pour classer ces watts en zones d'entraînement personnalisées, il faut renseigner un FTP/seuil de puissance.</p></div>`;
+        } else if (Number(d.averageWatts || session.averageWatts || session.watts) > 0) {
+          const avgW = Math.round(Number(d.averageWatts || session.averageWatts || session.watts));
+          powerGraph = `<div style="margin-top:14px;padding:10px;border:1px solid rgba(249,115,22,.3);border-radius:10px;background:rgba(249,115,22,.05);"><h4 style="margin:0 0 6px;color:#fdba74;font-size:.88rem;">Zones de puissance · donnée disponible</h4><div style="height:12px;background:rgba(255,255,255,.1);border-radius:99px;overflow:hidden;"><div style="width:100%;height:100%;background:#f97316;"></div></div><strong style="display:block;margin-top:6px;color:#e2e8f0;">Puissance moyenne : ${avgW} W</strong><p style="margin:6px 0 0;color:#94a3b8;font-size:.7rem;">Strava fournit la moyenne, mais pas le flux complet pour tracer la courbe. Un FTP/seuil est nécessaire pour classer l'effort en zones personnalisées.</p></div>`;
+        }
+        const powerZoneExists = zoneBlocks.some(z => String(z?.type||'').toLowerCase()==='power' && Array.isArray(z.distribution_buckets) && z.distribution_buckets.length);
+        zonesList.innerHTML = `${renderedZones.length ? renderedZones.join('') : '<p style="color:#94a3b8;margin:0;">Strava ne fournit pas de répartition de zones pour cette activité.</p>'}${powerGraph}${validWatts.length && !powerZoneExists ? '<p style="color:#94a3b8;font-size:.72rem;margin-top:8px;">La puissance est disponible, mais aucune répartition FTP en zones n’est fournie par Strava pour cette séance.</p>' : ''}`;
       }
 
       const zonesMetrics = document.getElementById('ad-zones-metrics');
@@ -5567,9 +5621,13 @@ const mapBox = document.getElementById('ad-map-box');
         `;
       }
 
-const effortsBody = document.getElementById('ad-efforts-body');
+      const effortsBody = document.getElementById('ad-efforts-body');
       if (effortsBody) {
         try {
+          const isBikeEffort = String(session.sport || '').toLowerCase() === 'velo';
+          const effortsTable = effortsBody.closest('table');
+          const effortHeaders = effortsTable?.querySelectorAll('thead th');
+          if (effortHeaders?.[2]) effortHeaders[2].textContent = isBikeEffort ? 'Vitesse moyenne' : 'Allure';
           let efforts = Array.isArray(d.bestEfforts) ? d.bestEfforts.slice() : [];
           if (!efforts.length && String(session.sport || '').toLowerCase() === 'velo') {
             const streams = d.streams || {};
@@ -5598,7 +5656,7 @@ const effortsBody = document.getElementById('ad-efforts-body');
                 <tr>
                   <td>${stravaSafeText(ef.name || '--')}</td>
                   <td>${stravaTime(ef.elapsed_time || ef.moving_time)}</td>
-                  <td>${ef.distance && ef.elapsed_time ? stravaPace(Number(ef.distance) / Number(ef.elapsed_time)) : '--'}</td>
+                  <td>${ef.distance && (ef.elapsed_time || ef.moving_time) ? (isBikeEffort ? `${(Number(ef.distance) / Number(ef.elapsed_time || ef.moving_time) * 3.6).toFixed(1)} km/h` : stravaPace(Number(ef.distance) / Number(ef.elapsed_time || ef.moving_time))) : (isBikeEffort && Number(ef.average_speed)>0 ? `${(Number(ef.average_speed)*3.6).toFixed(1)} km/h` : '--')}</td>
                 </tr>
               `).join('')
             : '<tr><td colspan="3" style="color:#94a3b8;">Aucun meilleur effort enregistré sur cette sortie.</td></tr>';
@@ -5694,22 +5752,91 @@ const effortsBody = document.getElementById('ad-efforts-body');
 
       const startPt = svgPts[0].split(',');
       const endPt = svgPts[svgPts.length - 1].split(',');
+      const approxWidthMeters = spanX * 111320;
+      const approxHeightMeters = spanY * 111320;
+      const approxDistance = Math.max(approxWidthMeters, approxHeightMeters);
+      const scaleMeters = approxDistance > 5000 ? 1000 : approxDistance > 1500 ? 500 : approxDistance > 500 ? 100 : 50;
+      const scalePixels = Math.max(18, Math.min(150, scaleMeters * scale / 111320));
+      const scaleLabel = scaleMeters >= 1000 ? `${scaleMeters/1000} km` : `${scaleMeters} m`;
 
       return `
-        <svg viewBox="0 0 ${w} ${h}" class="strava-svg-chart" style="width:100%;height:220px;background:rgba(15,23,42,0.55);border-radius:12px;" role="img" aria-label="Tracé GPS de la sortie">
+        <div class="ad-gps-controls" style="display:flex;justify-content:flex-end;gap:6px;margin-bottom:6px;">
+          <button type="button" onclick="window.zoomDopamineActivityGps(1.25)" aria-label="Zoom avant" style="border:1px solid #334155;border-radius:7px;background:#172033;color:#e2e8f0;padding:5px 10px;">＋</button>
+          <button type="button" onclick="window.zoomDopamineActivityGps(0.8)" aria-label="Zoom arrière" style="border:1px solid #334155;border-radius:7px;background:#172033;color:#e2e8f0;padding:5px 10px;">－</button>
+          <button type="button" onclick="window.resetDopamineActivityGps()" style="border:1px solid #334155;border-radius:7px;background:#172033;color:#e2e8f0;padding:5px 10px;">Recentrer</button>
+        </div>
+        <svg id="ad-gps-route-svg" viewBox="0 0 ${w} ${h}" data-original-viewbox="0 0 ${w} ${h}" class="strava-svg-chart" style="width:100%;height:220px;background:rgba(15,23,42,0.55);border-radius:12px;" role="img" aria-label="Tracé GPS de la sortie">
           <polyline fill="none" stroke="rgba(56,189,248,0.22)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" points="${svgPts.join(' ')}" />
           <polyline fill="none" stroke="#38bdf8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="${svgPts.join(' ')}" />
           <circle cx="${startPt[0]}" cy="${startPt[1]}" r="5" fill="#22c55e" stroke="#0f172a" stroke-width="2" />
           <circle cx="${endPt[0]}" cy="${endPt[1]}" r="5" fill="#ef4444" stroke="#0f172a" stroke-width="2" />
+          <g opacity=".9"><line x1="18" y1="${h-16}" x2="${18+scalePixels}" y2="${h-16}" stroke="#e2e8f0" stroke-width="3"/><text x="18" y="${h-22}" fill="#e2e8f0" font-size="10">${scaleLabel} · échelle indicative</text></g>
         </svg>
-        <div style="margin-top:6px;font-size:0.8rem;color:#94a3b8;">
-          <span style="color:#22c55e;">●</span> Départ · <span style="color:#ef4444;">●</span> Arrivée (${valid.length.toLocaleString('fr-FR')} pts)
-        </div>
+        <div style="margin-top:6px;font-size:0.8rem;color:#94a3b8;"><span style="color:#22c55e;">●</span> Départ · <span style="color:#ef4444;">●</span> Arrivée (${valid.length.toLocaleString('fr-FR')} pts)</div>
       `;
     }
+    window.zoomDopamineActivityGps = function(factor) {
+      const svg=document.getElementById('ad-gps-route-svg'); if(!svg) return;
+      const v=svg.viewBox.baseVal, cx=v.x+v.width/2, cy=v.y+v.height/2;
+      const nextW=Math.max(80,Math.min(1280,v.width/Number(factor||1))), nextH=Math.max(40,Math.min(440,v.height/Number(factor||1)));
+      svg.setAttribute('viewBox',`${cx-nextW/2} ${cy-nextH/2} ${nextW} ${nextH}`);
+    };
+    window.resetDopamineActivityGps = function() {
+      const svg=document.getElementById('ad-gps-route-svg'); if(svg) svg.setAttribute('viewBox',svg.getAttribute('data-original-viewbox')||'0 0 640 220');
+    };
     function stravaSafeText(value){return escapeHTML(value==null?'':String(value));}
     function stravaTime(seconds){const n=Math.max(0,Math.round(Number(seconds)||0));const h=Math.floor(n/3600),m=Math.floor(n%3600/60),s=n%60;return h?`${h} h ${m} min ${s} s`:`${m} min ${s} s`;}
     function stravaPace(speed){return Number(speed)>0?`${Math.floor(1000/Number(speed)/60)}:${String(Math.floor(1000/Number(speed)%60)).padStart(2,'0')} /km`:'—';}
+    function getBikeKilometerSplits(details = {}) {
+      const streams = details.streams || {};
+      const get = key => Array.isArray(streams?.[key]?.data) ? streams[key].data : (Array.isArray(streams?.[key]) ? streams[key] : []);
+      const distance = get('distance').map(Number), time = get('time').map(Number);
+      if (distance.length < 2 || distance.length !== time.length) return [];
+      const altitude = get('altitude').map(Number), hr = get('heartrate').map(Number), cadence = get('cadence').map(Number), watts = get('watts').map(Number);
+      const interp = (arr, target, fallback=null) => {
+        if (arr.length !== distance.length) return fallback;
+        let i=1; while(i<distance.length && distance[i]<target) i++;
+        if(i>=distance.length) return Number.isFinite(arr[arr.length-1])?arr[arr.length-1]:fallback;
+        const d0=distance[i-1],d1=distance[i],ratio=d1===d0?0:(target-d0)/(d1-d0);
+        const a=Number(arr[i-1]),b=Number(arr[i]);
+        return Number.isFinite(a)&&Number.isFinite(b)?a+(b-a)*ratio:fallback;
+      };
+      const meanBetween = (arr, from, to) => {
+        if(arr.length!==distance.length) return null;
+        const vals=[]; for(let i=0;i<distance.length;i++) if(distance[i]>=from&&distance[i]<=to&&Number.isFinite(arr[i])&&arr[i]>0) vals.push(arr[i]);
+        return vals.length?vals.reduce((a,b)=>a+b,0)/vals.length:null;
+      };
+      const start=distance[0], end=distance[distance.length-1], total=end-start;
+      if(!(total>0)) return [];
+      const out=[];
+      for(let from=start;from<end;from+=1000){
+        const to=Math.min(from+1000,end), t0=interp(time,from), t1=interp(time,to), elapsed=t1-t0;
+        if(!(elapsed>0)) continue;
+        const alt0=interp(altitude,from),alt1=interp(altitude,to);
+        out.push({distance:to-from,moving_time:elapsed,elapsed_time:elapsed,average_speed:(to-from)/elapsed,elevation_difference:Number.isFinite(alt0)&&Number.isFinite(alt1)?alt1-alt0:null,average_heartrate:meanBetween(hr,from,to),average_cadence:meanBetween(cadence,from,to),average_watts:meanBetween(watts,from,to),name:`Km ${out.length+1}${to-from<999?` · ${((to-from)/1000).toFixed(2)} km`:''}`});
+      }
+      return out;
+    }
+    function getBikeBestEfforts(details = {}) {
+      const streams=details.streams||{};
+      const get=key=>Array.isArray(streams?.[key]?.data)?streams[key].data:(Array.isArray(streams?.[key])?streams[key]:[]);
+      const distance=get('distance').map(Number), time=get('time').map(Number);
+      if(distance.length<2||distance.length!==time.length) return [];
+      const total=distance[distance.length-1]-distance[0];
+      const results=[];
+      [1,5,10,20,40].forEach(km=>{
+        const target=km*1000; if(total<target) return;
+        let best=Infinity, end=1;
+        for(let start=0;start<distance.length-1;start++){
+          if(end<=start) end=start+1;
+          while(end<distance.length&&distance[end]-distance[start]<target) end++;
+          if(end>=distance.length) break;
+          const elapsed=time[end]-time[start]; if(elapsed>0&&elapsed<best) best=elapsed;
+        }
+        if(Number.isFinite(best)) results.push({name:`${km} km (calculé depuis le GPS)`,distance:target,elapsed_time:Math.round(best),moving_time:Math.round(best),average_speed:target/best});
+      });
+      return results;
+    }
 
     function buildCoachZonesAdvice(session, d){
       const actType=(session.activityType||session.workoutType||'').toString().trim();
@@ -5753,10 +5880,13 @@ const effortsBody = document.getElementById('ad-efforts-body');
       const metric=(label,value)=>value!==null&&value!==undefined&&value!==''?`<div class="strava-detail-metric"><small>${stravaSafeText(label)}</small><strong>${stravaSafeText(value)}</strong></div>`:'';
       const rows=(items,fn,cols=8)=>items?.length?items.map((x,i)=>`<tr><td>${i+1}</td>${fn(x).map(v=>`<td>${stravaSafeText(v)}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${cols}">Aucune donnée fournie par Strava.</td></tr>`;
       const table=(title,headers,body)=>`<section class="strava-detail-section"><h4>${title}</h4><div class="strava-table-wrap"><table><thead><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div></section>`;
-      const splits=rows(d.splitsMetric,(x)=>[`${(Number(x.distance)||0).toFixed(0)} m`,stravaTime(x.moving_time),stravaPace(x.average_speed),`${Math.round(Number(x.elevation_difference)||0)} m`,x.average_heartrate?`${Math.round(x.average_heartrate)} bpm`:'—',x.average_cadence??'—'],7);
+      const isBikeDetail=String(session.sport||'').toLowerCase()==='velo';
+      const detailSplits = isBikeDetail ? (d.splitsMetric?.length ? d.splitsMetric : getBikeKilometerSplits(d)) : (d.splitsMetric?.length ? d.splitsMetric : (d.laps||[]));
+      const splits=rows(detailSplits,(x,i)=>[isBikeDetail?(x.name||`Km ${i+1}`):`${(Number(x.distance)||0).toFixed(0)} m`,stravaTime(x.moving_time||x.elapsed_time),isBikeDetail?(Number(x.average_speed)>0?`${(Number(x.average_speed)*3.6).toFixed(1)} km/h`:'—'):stravaPace(x.average_speed),`${Math.round(Number(x.elevation_difference)||0)} m`,x.average_heartrate?`${Math.round(x.average_heartrate)} bpm`:'—',x.average_cadence??'—'],7);
       const laps=rows(d.laps,(x)=>[stravaSafeText(x.name||`Tour ${x.lap_index||''}`),`${(Number(x.distance)||0).toFixed(0)} m`,stravaTime(x.moving_time),stravaPace(x.average_speed),x.average_heartrate?`${Math.round(x.average_heartrate)} bpm`:'—',x.max_heartrate?`${Math.round(x.max_heartrate)} bpm`:'—',x.average_watts??'—'],8);
       const segments=(d.segmentEfforts||[]).map((x,i)=>`<tr><td>${i+1}</td><td>${stravaSafeText(x.name||x.segment?.name||'Segment')}</td><td>${stravaTime(x.moving_time)}</td><td>${(Number(x.distance)||0).toFixed(0)} m</td><td>${x.average_heartrate?Math.round(x.average_heartrate)+' bpm':'—'}</td><td>${stravaSafeText(x.pr_rank||x.kom_rank||'—')}</td></tr>`).join('')||'<tr><td colspan="6">Aucun segment fourni.</td></tr>';
-      const best=(d.bestEfforts||[]).map((x,i)=>`<tr><td>${i+1}</td><td>${stravaSafeText(x.name)}</td><td>${stravaTime(x.moving_time)}</td><td>${stravaPace(x.average_speed||(x.distance&&x.moving_time?x.distance/x.moving_time:0))}</td><td>${x.pr_rank||'—'}</td></tr>`).join('')||'<tr><td colspan="5">Aucun meilleur effort fourni.</td></tr>';
+      const detailBestEfforts = (Array.isArray(d.bestEfforts)&&d.bestEfforts.length) ? d.bestEfforts : (isBikeDetail ? getBikeBestEfforts(d) : []);
+      const best=detailBestEfforts.map((x,i)=>`<tr><td>${i+1}</td><td>${stravaSafeText(x.name)}</td><td>${stravaTime(x.moving_time||x.elapsed_time)}</td><td>${isBikeDetail?(Number(x.average_speed)>0?`${(Number(x.average_speed)*3.6).toFixed(1)} km/h`:(x.distance&&x.moving_time?`${(Number(x.distance)/Number(x.moving_time)*3.6).toFixed(1)} km/h`:'—')):stravaPace(x.average_speed||(x.distance&&x.moving_time?x.distance/x.moving_time:0))}</td><td>${x.pr_rank||'—'}</td></tr>`).join('')||'<tr><td colspan="5">Aucun meilleur effort fourni.</td></tr>';
       const zoneHtml=Array.isArray(d.zones)&&d.zones.length?d.zones.map(z=>{const buckets=Array.isArray(z.distribution_buckets)?z.distribution_buckets:[];const total=buckets.reduce((a,b)=>a+(Number(b.time)||0),0);const values=buckets.length&&total>0?buckets.map((b,i)=>`Z${i+1} ${Math.round(Number(b.time)/total*100)}%`).join(' · '):(z.distribution||[]).map((v,i)=>`Z${i+1} ${Math.round(v)}%`).join(' · ');return `<div style="margin:6px 0;"><strong>${stravaSafeText(z.type||'Zone')}</strong> : ${values||'répartition non fournie'}</div>`;}).join(''):'Zones non disponibles avec les autorisations actuelles.';
       const streamCount=Array.isArray(d.streams)?d.streams.reduce((n,x)=>n+(x.data?.length||0),0):Object.values(d.streams||{}).reduce((n,x)=>n+(x.data?.length||0),0);
       const latlng=Array.isArray(d.startLatlng)?d.startLatlng:(Array.isArray(d.startLatLng)?d.startLatLng:[]);
@@ -5764,22 +5894,22 @@ const effortsBody = document.getElementById('ad-efforts-body');
 
       const tabsBar=`<div class="strava-subtabs" role="tablist">
         <button type="button" class="strava-subtab ${activeTab==='overview'?'active':''}" data-strava-tab="overview">Aperçu</button>
-        <button type="button" class="strava-subtab ${activeTab==='analysis'?'active':''}" data-strava-tab="analysis">Analyse Allure</button>
+        <button type="button" class="strava-subtab ${activeTab==='analysis'?'active':''}" data-strava-tab="analysis">${isBikeDetail?'Analyse vélo':'Analyse Allure'}</button>
         <button type="button" class="strava-subtab ${activeTab==='zones'?'active':''}" data-strava-tab="zones">Zones</button>
         <button type="button" class="strava-subtab ${activeTab==='efforts'?'active':''}" data-strava-tab="efforts">Meilleurs efforts</button>
       </div>`;
 
-     const overviewTab=`<div class="strava-detail-grid">${metric('Temps en mouvement',stravaTime(d.movingTime))}${metric('Temps écoulé',stravaTime(d.elapsedTime))}${metric('Distance',`${((Number(d.distance)||0)/1000).toFixed(2)} km`)}${metric('Vitesse moyenne',d.averageSpeed?`${(d.averageSpeed*3.6).toFixed(2)} km/h`:'—')}${metric('Allure moyenne',stravaPace(d.averageSpeed))}${metric('Vitesse max',d.maxSpeed?`${(d.maxSpeed*3.6).toFixed(2)} km/h`:'—')}${metric('Dénivelé positif',`${Math.round(d.totalElevationGain||0)} m`)}${metric('Altitude min / max',`${d.elevLow??'—'} / ${d.elevHigh??'—'} m`)}${metric('BPM moyen / max',`${d.averageHeartrate??'—'} / ${d.maxHeartrate??'—'}`)}${metric('Cadence moyenne',d.averageCadence??'—')}${metric('Puissance moyenne / max',`${d.averageWatts??'—'} / ${d.maxWatts??'—'} W`)}${metric('Puissance pondérée',d.weightedAverageWatts?`${d.weightedAverageWatts} W`:'—')}${metric('Énergie',d.kilojoules?`${d.kilojoules} kJ`:'—')}${metric('Calories',d.calories?`${Math.round(d.calories)} kcal`:'—')}${metric('Effort relatif Strava',d.sufferScore??'—')}${metric('Type d’entraînement',d.workoutType??'—')}${metric('Appareil',d.deviceName||'Non fourni')}${metric('Équipement',d.gear?.name||'Non renseigné')}${metric('Kudos / commentaires',`${d.kudosCount||0} / ${d.commentCount||0}`)}${metric('Athlètes / photos',`${d.athleteCount||0} / ${d.photoCount||0}`)}${metric('Records / trophées',`${d.prCount||0} / ${d.achievementCount||0}`)}</div>
+     const overviewTab=`<div class="strava-detail-grid">${metric('Temps en mouvement',stravaTime(d.movingTime))}${metric('Temps écoulé',stravaTime(d.elapsedTime))}${metric('Distance',`${((Number(d.distance)||0)/1000).toFixed(2)} km`)}${metric('Vitesse moyenne',d.averageSpeed?`${(d.averageSpeed*3.6).toFixed(2)} km/h`:'—')}${isBikeDetail?'':metric('Allure moyenne',stravaPace(d.averageSpeed))}${metric('Vitesse max',d.maxSpeed?`${(d.maxSpeed*3.6).toFixed(2)} km/h`:'—')}${metric('Dénivelé positif',`${Math.round(d.totalElevationGain||0)} m`)}${metric('Altitude min / max',`${d.elevLow??'—'} / ${d.elevHigh??'—'} m`)}${metric('BPM moyen / max',`${d.averageHeartrate??'—'} / ${d.maxHeartrate??'—'}`)}${metric('Cadence moyenne',d.averageCadence??'—')}${metric('Puissance moyenne / max',`${d.averageWatts??'—'} / ${d.maxWatts??'—'} W`)}${metric('Puissance pondérée',d.weightedAverageWatts?`${d.weightedAverageWatts} W`:'—')}${metric('Énergie',d.kilojoules?`${d.kilojoules} kJ`:'—')}${metric('Calories',d.calories?`${Math.round(d.calories)} kcal`:'—')}${metric('Effort relatif Strava',d.sufferScore??'—')}${metric('Type d’entraînement',d.workoutType??'—')}${metric('Appareil',d.deviceName||'Non fourni')}${metric('Équipement',d.gear?.name||'Non renseigné')}${metric('Kudos / commentaires',`${d.kudosCount||0} / ${d.commentCount||0}`)}${metric('Athlètes / photos',`${d.athleteCount||0} / ${d.photoCount||0}`)}${metric('Records / trophées',`${d.prCount||0} / ${d.achievementCount||0}`)}</div>
       ${d.description?`<section class="strava-detail-section"><h4>Description</h4><p>${stravaSafeText(d.description)}</p></section>`:''}
       <section class="strava-detail-section"><h4>GPS & Flux</h4><p>Départ : ${stravaSafeText(latlng.join(', ')||'—')} · Arrivée : ${stravaSafeText((d.endLatlng||d.endLatLng||[]).join(', ')||'—')}</p>${mapUrl?`<a href="${stravaSafeText(mapUrl)}" target="_blank" rel="noopener">Voir la zone de départ sur la carte</a>`:''}<p>Tracé GPS : ${d.map?.polyline||session.routePolyline?'disponible':'non fourni'} · ${streamCount?`${streamCount.toLocaleString('fr-FR')} points de flux`:'flux non chargés'}</p></section>`;
-      const analysisTab=`${table('Temps intermédiaires',['#','Distance','Temps','Allure','D+','BPM moy.','Cadence'],splits)}
-      <section class="strava-detail-section"><h4>Courbe d’allure</h4>${buildPaceSvgChart(d.splitsMetric)}</section>
-      ${table('Tours / laps',['#','Nom','Distance','Temps','Allure','BPM moy.','BPM max','Watts'],laps)}`;
+      const analysisTab=`${table(isBikeDetail?'Kilomètres vélo':'Temps intermédiaires',isBikeDetail?['#','Kilomètre','Temps','Vitesse','D+','BPM moy.','Cadence']:['#','Distance','Temps','Allure','D+','BPM moy.','Cadence'],splits)}
+      <section class="strava-detail-section"><h4>${isBikeDetail?'Courbe de vitesse':'Courbe d’allure'}</h4>${isBikeDetail?'<p class="strava-muted">La vitesse détaillée est affichée dans les kilomètres et les flux de l’activité.</p>':buildPaceSvgChart(d.splitsMetric)}</section>
+      ${isBikeDetail?'':table('Tours / laps',['#','Nom','Distance','Temps','Allure','BPM moy.','BPM max','Watts'],laps)}`;
 
       const zonesTab=`${buildCoachZonesAdvice(session,d)}
       <section class="strava-detail-section"><h4>Zones cardio / puissance</h4>${zoneHtml}</section>`;
 
-      const effortsTab=`${table('Meilleurs efforts',['#','Distance / effort','Temps','Allure','Record'],best)}
+      const effortsTab=`${table('Meilleurs efforts',['#','Distance / effort','Temps',isBikeDetail?'Vitesse moyenne':'Allure','Record'],best)}
       ${table('Segments',['#','Segment','Temps','Distance','BPM','Classement'],segments)}`;
 
       const bodyByTab={overview:overviewTab,analysis:analysisTab,zones:zonesTab,efforts:effortsTab};
@@ -5865,9 +5995,10 @@ function saveEditedSession() {
       if(!title||!date||!['natation','velo','course','marche','hiit','autres','competition'].includes(sport)){alert('Vérifie le titre, la date et la discipline.');return;}
       if(durationSeconds<=0||h>999||m>59||sec>59||distance<0||distance>1000||elevation<0||elevation>20000||bpm<0||bpm>250||!Number.isInteger(rpe)||rpe<1||rpe>10||calories<0||calories>50000||watts<0||watts>3000||cadence<0||cadence>300||averageSpeedKmh<0||averageSpeedKmh>200||maxSpeedKmh<0||maxSpeedKmh>200){alert('Vérifie la durée, la distance, le D+, le BPM, le RPE, les calories et les vitesses.');return;}
       const previousSport=session.sport;
+      const disciplineChangedByUser = String(sport) !== String(previousSport || '');
       const isCompetition=sport==='competition';
       Object.assign(session,{
-        title,date,sport,type:isCompetition?'competition':'activity',
+        title,date,sport,discipline:sport,disciplineManuallySet:session.disciplineManuallySet===true || disciplineChangedByUser,type:isCompetition?'competition':'activity',
         startTime:String(val('start-time')||'').trim()||session.startTime||null,
         activityType:String(val('activity-type')||'').trim()||session.activityType||null,
         durationSeconds,duration:`${String(h).padStart(2,'0')} h ${String(m).padStart(2,'0')} min ${String(sec).padStart(2,'0')} s`,
@@ -5926,6 +6057,21 @@ function normalizeHistorySportCategory(s) {
   return rawSport;
 }
 
+function isSessionMissingUsefulInfo(session) {
+  const missing = (value) => {
+    const v = String(value ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return !v || ['0','autre','autre terrain','autre meteo','autre entrainement','non renseigne','non renseigne / autre','--'].includes(v);
+  };
+  return missing(session?.terrain) || missing(session?.weather || session?.weatherCondition || session?.meteo) || missing(session?.activityType || session?.workoutType);
+}
+
+function updateIncompleteSessionsCounter() {
+  const count = (Array.isArray(appData?.sessionsHistory) ? appData.sessionsHistory : []).filter(isSessionMissingUsefulInfo).length;
+  const button = document.getElementById('history-incomplete-filter');
+  if (button) button.textContent = `À compléter (${count})`;
+  return count;
+}
+
 function filterHistory(filter, btn) {
   historyFilter = filter || 'all';
   const colors = { all: '#f97316', natation: '#3b82f6', velo: '#f97316', course: '#22c55e', marche: '#22d3ee', 'hiit-autres': '#a855f7', competition: '#ef4444' };
@@ -5952,7 +6098,10 @@ function filterHistory(filter, btn) {
     const allSessions = Array.isArray(appData?.sessionsHistory) ? appData.sessionsHistory : [];
   const list = historyFilter === 'all'
     ? allSessions
-    : allSessions.filter((s) => normalizeHistorySportCategory(s) === historyFilter);
+    : historyFilter === 'incomplete'
+      ? allSessions.filter(isSessionMissingUsefulInfo)
+      : allSessions.filter((s) => normalizeHistorySportCategory(s) === historyFilter);
+  updateIncompleteSessionsCounter();
       if (list.length === 0) {
         container.innerHTML = '<p style="color:var(--text-sub); font-size:0.75rem; text-align:center; padding:10px;">Aucune séance enregistrée.</p>';
         return;
@@ -5971,7 +6120,7 @@ function filterHistory(filter, btn) {
           Number(s.calories)>0 ? `${Math.round(Number(s.calories))} kcal` : '',
           s.workoutType!=null ? `Type : ${s.workoutType}` : '',
           s.stravaDetails?.splitsMetric?.length ? `${s.stravaDetails.splitsMetric.length} splits` : '',
-          s.stravaDetails?.laps?.length ? `${s.stravaDetails.laps.length} tours` : '',
+          s.sport !== 'velo' && s.stravaDetails?.laps?.length ? `${s.stravaDetails.laps.length} tours` : '',
           s.stravaDetails?.segmentEfforts?.length ? `${s.stravaDetails.segmentEfforts.length} segments` : ''
         ].filter(Boolean).join(' · ');
         const metricLine = [speedLine, stravaMetrics, vapLine].filter(Boolean).join(' · ');
@@ -5980,7 +6129,7 @@ function filterHistory(filter, btn) {
         const safeTitle = escapeHTML(s.title || 'Séance');
         container.innerHTML += `
           <div class="history-card" data-session-id="${safeId}">
-            <div style="min-width:0;flex:1;"><button type="button" onclick="event.stopPropagation(); if(typeof inspectDopamineSession==='function'){inspectDopamineSession('${escapedIdArg}');}else if(typeof openEditSession==='function'){openEditSession('${escapedIdArg}');}" style="background:none;border:none;padding:0;margin:0;font:inherit;font-weight:700;color:var(--text-main);cursor:pointer;text-align:left;text-decoration:underline;" title="Consulter cette activité">${safeTitle}</button><div style="font-size:0.65rem; color:var(--text-sub);">${escapeHTML(s.date)} • ${escapeHTML(s.duration)}</div>${metricLine ? `<div style="font-size:0.68rem;color:var(--bike-orange);margin-top:4px;">${escapeHTML(metricLine)}</div>` : ''}${feedback ? `<div style="font-size:0.72rem;color:var(--text-sub);margin-top:5px;overflow-wrap:anywhere;">${feedback}</div>` : ''}</div>
+            <div style="min-width:0;flex:1;"><button type="button" onclick="event.stopPropagation(); if(typeof inspectDopamineSession==='function'){inspectDopamineSession('${escapedIdArg}');}else if(typeof openEditSession==='function'){openEditSession('${escapedIdArg}');}" style="background:none;border:none;padding:0;margin:0;font:inherit;font-weight:700;color:var(--text-main);cursor:pointer;text-align:left;text-decoration:underline;" title="Consulter cette activité">${safeTitle}</button>${isSessionMissingUsefulInfo(s) ? '<div style="display:inline-block;margin-left:6px;padding:2px 6px;border-radius:6px;background:rgba(249,115,22,.15);color:#fb923c;font-size:.62rem;font-weight:700;">À compléter</div>' : ''}<div style="font-size:0.65rem; color:var(--text-sub);">${escapeHTML(s.date)} • ${escapeHTML(s.duration)}</div>${metricLine ? `<div style="font-size:0.68rem;color:var(--bike-orange);margin-top:4px;">${escapeHTML(metricLine)}</div>` : ''}${feedback ? `<div style="font-size:0.72rem;color:var(--text-sub);margin-top:5px;overflow-wrap:anywhere;">${feedback}</div>` : ''}</div>
             <div style="display:flex; align-items:center; gap:8px;">
               <div style="text-align:right;"><strong style="color:var(--bike-orange);">${escapeHTML(s.distance)}</strong><div style="font-size:0.65rem; color:var(--xp-gold);">+${escapeHTML(s.xp)} XP</div></div>
               <button type="button" class="medal-tab" title="Modifier cette activité" aria-label="Modifier cette activité" onclick="event.stopPropagation(); openEditSession('${escapedIdArg}')"><i class="fa-solid fa-pen"></i></button><button type="button" class="btn-delete-session" onclick="event.stopPropagation(); deleteSession('${escapedIdArg}')"><i class="fa-solid fa-trash"></i></button>
@@ -8171,6 +8320,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="ad-stat">
           <span>Type d’activité (Coach IA)</span>
           <select id="ad-extra-activity-type" class="ad-select">
+            <option value="">Non renseigné — choisir le type</option>
             <option value="endurance fondamentale">Endurance fondamentale (EF)</option>
             <option value="fractionné">Fractionné / VMA</option>
             <option value="seuil">Seuil</option>
@@ -8181,6 +8331,7 @@ document.addEventListener('DOMContentLoaded', () => {
           </select>
         </div>
       </div>
+      <div id="ad-incomplete-alert" role="status" style="display:none;margin-top:10px;padding:10px 12px;border:1px solid rgba(249,115,22,.55);border-radius:9px;background:rgba(249,115,22,.10);color:#fdba74;font-size:.78rem;line-height:1.45;"></div>
     </div>
     <div class="ad-card">
       <h3><i class="fa-solid fa-chart-simple"></i> Informations sur la séance</h3>
@@ -8965,14 +9116,14 @@ const esc = (value) =>
       </div>
 </div>
 <style>
-        /* Fond bleu sur les champs non renseignés + texte orange bien lisible */
+        /* Champs incomplets : fond et bordure orange bien visibles */
         .ad-field-missing,
         select.ad-field-missing,
         input.ad-field-missing,
         textarea.ad-field-missing {
-          background-color: rgba(56, 189, 248, 0.22) !important;
-          border-color: #38bdf8 !important;
-          box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35) !important;
+          background-color: rgba(249, 115, 22, 0.16) !important;
+          border-color: #f97316 !important;
+          box-shadow: 0 0 0 1px rgba(249, 115, 22, 0.35) !important;
           color: #fb923c !important;
           font-weight: 600 !important;
         }
@@ -9031,27 +9182,23 @@ const esc = (value) =>
 }
 </style>
   <script>
-window.mapStravaSportType = function(rawType, rawTitle = '') {
-  // IMPORTANT : cette fonction renvoie les clés internes utilisées partout dans l'application.
-  // Le type officiel Strava prime toujours sur le titre (un titre contenant « course » ne transforme
-  // jamais un Workout / WeightTraining en course à pied).
+window.mapStravaSportType = function(rawType) {
+  // Une seule source de vérité : le type officiel Strava. Le titre n'intervient jamais.
+  // Les valeurs retournées sont les clés internes utilisées dans toute l'application.
   const t = String(rawType || '').toLowerCase().trim().replace(/[ _-]/g, '');
-  const title = String(rawTitle || '').toLowerCase().trim();
-
-  if (['ride','virtualride','mountainbikeride','gravelride','ebikeride','emountainbikeride','handcycle','velomobile'].includes(t) || t.includes('ride') || t.includes('bike') || t.includes('cycl')) return 'velo';
-  if (['run','trailrun','virtualrun'].includes(t) || t.includes('run')) return 'course';
-  if (['swim','openwaterswim'].includes(t) || t.includes('swim')) return 'natation';
-  if (['walk','hike','snowshoe'].includes(t) || t.includes('walk') || t.includes('hike')) return 'marche';
-  if (['highintensityintervaltraining','workout','weighttraining','crossfit','yoga','pilates','elliptical','stairstepper','rowing'].includes(t)) return 'hiit';
-
-  // Les mots-clés ne servent qu'en dernier recours, lorsque Strava n'a envoyé aucun type exploitable.
-  if (!t) {
-    if (/\b(vélo|velo|vtt|gravel|zwift|rouvy|home[- ]?trainer|cyclisme)\b/.test(title)) return 'velo';
-    if (/\b(course|footing|trail|running|fractionné|semi|marathon)\b/.test(title)) return 'course';
-    if (/\b(natation|piscine|nage)\b/.test(title)) return 'natation';
-    if (/\b(marche|randonnée|rando)\b/.test(title)) return 'marche';
-    if (/\b(renfo|renforcement|musculation|pompes|tractions|corde à sauter|hiit)\b/.test(title)) return 'hiit';
-  }
+  const exact = {
+    ride:'velo', virtualride:'velo', mountainbikeride:'velo', gravelride:'velo', ebikeride:'velo', emountainbikeride:'velo', handcycle:'velo', velomobile:'velo',
+    run:'course', trailrun:'course', virtualrun:'course',
+    swim:'natation', openwaterswim:'natation',
+    walk:'marche', hike:'marche', snowshoe:'marche',
+    workout:'hiit', highintensityintervaltraining:'hiit', weighttraining:'hiit', crossfit:'hiit', yoga:'hiit', pilates:'hiit', elliptical:'hiit', stairstepper:'hiit', rowing:'hiit'
+  };
+  if (exact[t]) return exact[t];
+  // Certains types Strava sont des variantes plus récentes ; les familles restent strictes.
+  if (/^(ride|virtualride|mountainbikeride|gravelride|ebikeride|emountainbikeride)/.test(t)) return 'velo';
+  if (/^(run|trailrun|virtualrun)/.test(t)) return 'course';
+  if (/^(swim|openwaterswim)/.test(t)) return 'natation';
+  if (/^(walk|hike|snowshoe)/.test(t)) return 'marche';
   return 'autres';
 };
 
