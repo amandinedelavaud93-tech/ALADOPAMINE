@@ -1805,6 +1805,12 @@
         <div class="form-group"><label>🏊 FC Max Natation</label><input type="number" id="user-profile-fcmax-natation" min="80" max="240"></div>
       </div>
       <hr style="border:0;border-top:1px solid var(--card-border);margin:12px 0;">
+      <h4 style="font-size:.82rem;color:var(--bike-orange);margin-bottom:8px;"><i class="fa-solid fa-gauge-high"></i> Références de performance pour les zones</h4>
+      <div class="calc-inputs-grid">
+        <div class="form-group"><label for="user-profile-ftp-watts">FTP / puissance seuil (watts)</label><input type="number" id="user-profile-ftp-watts" min="0" max="1000" step="1" placeholder="Ex. 230"><small style="color:var(--text-sub);font-size:.68rem;">Référence de puissance personnelle pour calculer les zones.</small></div>
+        <div class="form-group"><label for="user-profile-threshold-pace">Allure seuil course (min/km)</label><input type="text" id="user-profile-threshold-pace" inputmode="decimal" placeholder="Ex. 4:30"><small style="color:var(--text-sub);font-size:.68rem;">Format minutes:secondes par km.</small></div>
+      </div>
+      <hr style="border:0;border-top:1px solid var(--card-border);margin:12px 0;">
       <!-- 📡 PASSERELLES ET CONNEXIONS GPS -->
       <hr style="border:0;border-top:1px solid var(--card-border);margin:14px 0;">
       <h4 style="font-size:.82rem;color:var(--bike-orange);margin-bottom:8px;"><i class="fa-solid fa-link"></i> Synchronisation GPS & Applications</h4>
@@ -2424,7 +2430,7 @@ Progression prévue avec semaines allégées et affûtage lorsque la durée le p
         if (cityStatus) cityStatus.textContent = u.cityCode ? `Ville sélectionnée · ${u.department || ''}` : 'Choisis une proposition pour renseigner automatiquement le département.';
         if (!window.profileCityAutocompleteReady) { setupProfileCityAutocomplete(); window.profileCityAutocompleteReady = true; }
         set('user-profile-age', u.age || ''); set('user-profile-weight', u.weight || ''); set('user-profile-height', u.height || ''); set('user-profile-sex', u.sex);
-        set('user-profile-level', u.levelSportif || 'debutant'); set('user-profile-fcmax-course', u.fcmaxCourse || ''); set('user-profile-fcmax-velo', u.fcmaxVelo || ''); set('user-profile-fcmax-natation', u.fcmaxNatation || '');
+        set('user-profile-level', u.levelSportif || 'debutant'); set('user-profile-fcmax-course', u.fcmaxCourse || ''); set('user-profile-fcmax-velo', u.fcmaxVelo || ''); set('user-profile-fcmax-natation', u.fcmaxNatation || ''); set('user-profile-ftp-watts', u.ftpWatts || ''); set('user-profile-threshold-pace', u.thresholdPace || '');
         set('user-profile-visibility', u.visibility || 'private');
         set('user-profile-phone', u.phone || '');
         updatePhoneVerificationBadge();
@@ -2640,6 +2646,8 @@ async function saveUserProfile() {
             fcmaxCourse: num('user-profile-fcmax-course'),
             fcmaxVelo: num('user-profile-fcmax-velo'),
             fcmaxNatation: num('user-profile-fcmax-natation'),
+            ftpWatts: num('user-profile-ftp-watts'),
+            thresholdPace: val('user-profile-threshold-pace').trim(),
             visibility: val('user-profile-visibility') || 'private'
         });
 
@@ -3208,13 +3216,19 @@ function simulateApiSync(platformName = 'Strava') {
 }
 
     function exportDataJSON() {
-      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(appData, null, 2));
-      const downloadAnchor = document.createElement('a');
-      downloadAnchor.setAttribute("href", dataStr);
-      downloadAnchor.setAttribute("download", `a-la-dopamine-donnees-${new Date().toISOString().slice(0,10)}.json`);
-      document.body.appendChild(downloadAnchor);
-      downloadAnchor.click();
-      downloadAnchor.remove();
+      try {
+        const blob = new Blob([JSON.stringify(appData, null, 2)], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const downloadAnchor = document.createElement('a');
+        downloadAnchor.href = url;
+        downloadAnchor.download = `a-la-dopamine-donnees-${new Date().toISOString().slice(0,10)}.json`;
+        document.body.appendChild(downloadAnchor); downloadAnchor.click(); downloadAnchor.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+        showDopamineSaveToast('Export JSON complet prêt. Les données détaillées sont incluses.');
+      } catch (error) {
+        console.error('Export JSON impossible :', error);
+        alert('Export JSON impossible : ' + (error.message || 'erreur inconnue'));
+      }
     }
 
     function importDataJSON(event) {
@@ -4071,7 +4085,7 @@ function isSameCalendarDay(d1, d2) {
     function trophyNumberPattern() { return '(\\d+(?:[\\s\\u00A0\\u202F]*\\d{3})*(?:[.,]\\d+)?)'; }
     function parseTrophyNumber(raw) { return parseLocalizedNumber(raw); }
     function trophySportOf(s) {
-      const raw=trophyText(s?.sport || s?.type || s?.discipline || '');
+      const raw=trophyText(s?.discipline || s?.sport || s?.type || '');
       if (s?.is_competition || s?.competitionDetails || raw==='competition') return 'competition';
       if (/triathlon/.test(raw)) return 'triathlon';
       if (/duathlon/.test(raw)) return 'duathlon';
@@ -4784,11 +4798,23 @@ window.syncActivityTypeOptionsBySport = function(sportValue, root = document, pr
     competition: ['Échauffement','Course / Épreuve officielle','Débriefing / Récupération','Autre']
   };
   const current = preferredValue !== null ? String(preferredValue || '') : String(select.value || '');
-  const options = [{value:'',label:'Non renseigné — choisir le type'}, ...(optionsByKey[meta.key] || optionsByKey.hiit).map(label => ({value:label,label}))];
-  // Préserver les anciennes valeurs déjà enregistrées : elles restent visibles jusqu'à ce que l'utilisateur les remplace.
-  if (current && !options.some(o => o.value === current)) options.push({value:current,label:`${current} (ancien choix)`});
+  const labels = optionsByKey[meta.key] || optionsByKey.hiit;
+  const normalize = value => String(value || '').trim().toLocaleLowerCase('fr').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const aliases = {
+    'endurance fondamentale':'Endurance fondamentale (EF)', 'ef':'Endurance fondamentale (EF)',
+    'fractionne':'Fractionné / VMA', 'fractionne / vma':'Fractionné / VMA',
+    'tempo':'Tempo / Allure spécifique', 'allure specifique':'Tempo / Allure spécifique',
+    'retour au calme / deblocage':'Retour au calme', 'deblocage':'Retour au calme',
+    'renforcement / ppg / mobilite':'Renforcement / PPG', 'renforcement':'Renforcement / PPG',
+    'technique / educatifs / drills':'Technique / Éducatifs', 'educatifs':'Technique / Éducatifs',
+    'poids de corps / mobilite':'Poids de corps / Mobilité', 'poids du corps / mobilite':'Poids de corps / Mobilité',
+    'competiton':'Compétition', 'competition':'Compétition'
+  };
+  const mapped = aliases[normalize(current)] || (normalize(current) === 'competition' && meta.key === 'competition' ? 'Course / Épreuve officielle' : current);
+  const chosen = labels.find(label => normalize(label) === normalize(mapped)) || '';
+  const options = [{value:'',label:'Non renseigné — choisir le type'}, ...labels.map(label => ({value:label,label}))];
   select.innerHTML = options.map(o => `<option value="${escapeHTML(o.value)}">${escapeHTML(o.label)}</option>`).join('');
-  select.value = current;
+  select.value = chosen;
 };
 
 window.getDopamineCoachContext = function(session = {}, root = document) {
@@ -5249,7 +5275,7 @@ async function loadStravaActivityDetails(session) {
       const activityId = session?.stravaActivityId || session?.strava_id || session?.externalId;
       if(!activityId) return;
       session.stravaActivityId = activityId;
-      const hasFullDetails = session.stravaDetailsLoaded && session.stravaDetails && (Array.isArray(session.stravaDetails.splitsMetric) || session.stravaDetails.streams || session.stravaDetails.zones);
+      const hasFullDetails = session.stravaDetailsLoaded && session.stravaDetails && ((Array.isArray(session.stravaDetails.splitsMetric) && session.stravaDetails.splitsMetric.length > 0) || session.stravaDetails.streams);
       if(hasFullDetails){
         renderStravaActivityDetails(session);
         if(typeof populateDopamineSheetDetails==='function') populateDopamineSheetDetails(session);
@@ -5297,11 +5323,22 @@ async function loadStravaActivityDetails(session) {
         deviceName:d.device_name||null,map:d.map||null,startLatlng:d.start_latlng||null,endLatlng:d.end_latlng||null,
         kudosCount:d.kudos_count??0,commentCount:d.comment_count??0,photoCount:d.total_photo_count??0,
         athleteCount:d.athlete_count??0,prCount:d.pr_count??0,achievementCount:d.achievement_count??0,
+        photos: Array.isArray(d.photos) ? d.photos : (d.photos?.primary?.urls ? [d.photos.primary.urls['600'] || d.photos.primary.urls['100']].filter(Boolean) : []),
         splitsMetric:Array.isArray(d.splits_metric)?d.splits_metric:[],splitsStandard:Array.isArray(d.splits_standard)?d.splits_standard:[],
         laps:Array.isArray(d.laps)?d.laps:[],segmentEfforts:Array.isArray(d.segment_efforts)?d.segment_efforts:[],
         bestEfforts:Array.isArray(d.best_efforts)?d.best_efforts:[]
       };
       session.stravaDetailsLoaded=true;
+      const stravaPhotoUrls = Array.isArray(d.photos) ? d.photos.map(photo => photo?.urls?.['600'] || photo?.urls?.['100'] || photo?.url).filter(Boolean) : (d.photos?.primary?.urls ? [d.photos.primary.urls['600'] || d.photos.primary.urls['100']].filter(Boolean) : []);
+      if (stravaPhotoUrls.length) session.photos = [...new Set([...(session.photos || []), ...stravaPhotoUrls])].slice(0,3);
+      const stravaPhotoGrid = document.getElementById('ad-photos-grid');
+      const stravaPhotoCard = document.getElementById('ad-photos-card');
+      const stravaPhotoCount = document.getElementById('ad-photos-count');
+      if (stravaPhotoGrid && session.photos?.length) {
+        stravaPhotoCard && (stravaPhotoCard.style.display = 'block');
+        if (stravaPhotoCount) stravaPhotoCount.textContent = String(session.photos.length);
+        stravaPhotoGrid.innerHTML = session.photos.slice(0,3).map((url,index) => `<div style="border-radius:10px;overflow:hidden;border:1px solid rgba(255,255,255,.12)"><img src="${escapeHTML(url)}" alt="Photo Strava ${index+1}" loading="lazy" style="width:100%;height:110px;object-fit:cover;display:block"></div>`).join('');
+      }
       session.maxSpeedKmh=Number(d.max_speed)>0?Number((d.max_speed*3.6).toFixed(2)):session.maxSpeedKmh;
       session.averageSpeedKmh=Number(d.average_speed)>0?Number((d.average_speed*3.6).toFixed(2)):session.averageSpeedKmh;
       session.averageCadence=Number(d.average_cadence)||session.averageCadence||null;
@@ -5350,7 +5387,7 @@ function populateDopamineSheetDetails(session) {
           const vapSpeed = Number(part.average_grade_adjusted_speed || part.vap || part.adjusted_speed);
           const vap = vapSpeed > 0 ? stravaPace(vapSpeed) : '--';
           const bpm = Number(part.average_heartrate) > 0 ? `${Math.round(part.average_heartrate)} bpm` : '--';
-          const kmLabel = isBike ? (part.name || `Km ${idx+1}${distanceKm && distanceKm<.999?` · ${distanceKm.toFixed(2)} km`:''}`) : `Km ${idx+1}`;
+          const kmLabel = isBike ? `Km ${idx+1}` : `Km ${idx+1}`;
           const cells = isBike ? [kmLabel,stravaTime(part.moving_time || part.elapsed_time),speedValue,power,elevation,bpm,cadenceValue] : [kmLabel,stravaTime(part.moving_time || part.elapsed_time),pace,vap,speedValue,elevation,bpm,cadenceValue];
           return `<tr>${cells.map((v,i)=>`<td data-col-index="${i}">${v}</td>`).join('')}</tr>`;
         }).join('') : `<tr><td colspan="${visibleHeaders.length}" style="color:#a9bdc8;">${isBike?'Flux GPS détaillé absent : les kilomètres vélo ne peuvent pas être reconstruits pour cette sortie.':'Aucun temps intermédiaire transmis par Strava pour cette sortie.'}</td></tr>`;
@@ -5440,30 +5477,69 @@ const mapBox = document.getElementById('ad-map-box');
       if (zonesList) {
         const zoneBlocks = Array.isArray(d.zones) ? d.zones : [];
         const zoneLabels = { heartrate: 'Fréquence cardiaque', power: 'Puissance', pace: 'Allure' };
+        const zoneColors = { heartrate:'#ef4444', power:'#a855f7', pace:'#f97316' };
         const renderedZones = zoneBlocks.map(block => {
+          const type = String(block?.type || '').toLowerCase();
+          if (!['heartrate','power','pace'].includes(type)) return '';
+          if (type === 'pace' && !['course','marche'].includes(String(session.discipline || session.sport || '').toLowerCase())) return '';
           const buckets = Array.isArray(block?.distribution_buckets) ? block.distribution_buckets : [];
           const total = buckets.reduce((sum, bucket) => sum + (Number(bucket.time) || 0), 0);
           if (!buckets.length || total <= 0) return '';
-          const unit = block.type === 'heartrate' ? 'bpm' : block.type === 'power' ? 'W' : '';
-          return `<div style="margin:0 0 16px;"><h4 style="margin:0 0 9px;color:#e2e8f0;font-size:.88rem;">${zoneLabels[block.type] || stravaSafeText(block.type || 'Zones')}</h4>` + buckets.map((bucket, idx) => {
+          const unit = type === 'heartrate' ? 'bpm' : type === 'power' ? 'W' : '';
+          const color = zoneColors[type];
+          return `<div style="margin:0 0 16px;"><h4 style="margin:0 0 9px;color:${color};font-size:.88rem;">${zoneLabels[type] || stravaSafeText(type)}</h4>` + buckets.map((bucket, idx) => {
             const pct = Math.round(((Number(bucket.time) || 0) / total) * 100);
             const low = bucket.min ?? 0, high = bucket.max === -1 ? 'max' : (bucket.max ?? '');
-            return `<div style="margin-bottom:9px;"><div style="display:flex;justify-content:space-between;gap:8px;font-size:.82rem;"><span>Z${idx + 1}${unit ? ` (${low}–${high} ${unit})` : ''}</span><strong>${stravaTime(bucket.time)} (${pct}%)</strong></div><div class="ad-bar-track"><div class="ad-bar-fill" style="width:${pct}%;"></div></div></div>`;
+            return `<div style="margin-bottom:9px;"><div style="display:flex;justify-content:space-between;gap:8px;font-size:.82rem;"><span>Z${idx + 1}${unit ? ` (${low}–${high} ${unit})` : ''}</span><strong>${stravaTime(bucket.time)} (${pct}%)</strong></div><div class="ad-bar-track"><div class="ad-bar-fill" style="width:${pct}%;background:${color};"></div></div></div>`;
           }).join('') + '</div>';
         }).filter(Boolean);
         const wattsStream = Array.isArray(d.streams?.watts?.data) ? d.streams.watts.data : (Array.isArray(d.streams?.watts) ? d.streams.watts : []);
         const validWatts = wattsStream.map(Number).filter(v => Number.isFinite(v) && v > 0);
         let powerGraph = '';
+        let paceZoneHtml = '';
+        const paceDiscipline = String(session.discipline || session.sport || '').toLowerCase();
+        const paceReference = String(appData?.user?.thresholdPace || '').trim();
+        const paceParts = paceReference.match(/^(\d{1,2})[:.,](\d{1,2})$/);
+        const paceSeconds = paceParts ? Number(paceParts[1])*60 + Number(paceParts[2].padStart(2,'0')) : 0;
+        const speedStream = Array.isArray(d.streams?.velocity_smooth?.data) ? d.streams.velocity_smooth.data : (Array.isArray(d.streams?.velocity_smooth) ? d.streams.velocity_smooth : []);
+        const validSpeeds = speedStream.map(Number).filter(v => Number.isFinite(v) && v > 0.5);
+        if (['course','marche'].includes(paceDiscipline) && paceSeconds >= 120 && paceSeconds <= 1800 && validSpeeds.length) {
+          const thresholdSpeed = 1000 / paceSeconds;
+          const paceBands = [
+            {name:'Z1 Endurance facile',min:0,max:.80,color:'#64748b'},
+            {name:'Z2 Endurance',min:.80,max:.90,color:'#22c55e'},
+            {name:'Z3 Tempo',min:.90,max:1.00,color:'#eab308'},
+            {name:'Z4 Seuil',min:1.00,max:1.05,color:'#f97316'},
+            {name:'Z5 Vitesse',min:1.05,max:Infinity,color:'#ef4444'}
+          ];
+          paceZoneHtml = `<div style="margin:12px 0 16px"><h4 style="margin:0 0 8px;color:#f97316;font-size:.88rem">Zones d’allure indicatives · seuil ${Math.floor(paceSeconds/60)}:${String(paceSeconds%60).padStart(2,'0')} /km</h4>${paceBands.map(b=>{const pct=Math.round(validSpeeds.filter(v=>v>=thresholdSpeed*b.min&&v<thresholdSpeed*b.max).length/validSpeeds.length*100);return `<div style="margin:6px 0"><div style="display:flex;justify-content:space-between;font-size:.75rem"><span>${b.name}</span><strong>${pct}%</strong></div><div style="height:7px;background:rgba(255,255,255,.1);border-radius:8px;overflow:hidden"><div style="height:100%;width:${pct}%;background:${b.color}"></div></div></div>`}).join('')}<p style="font-size:.68rem;color:#94a3b8;margin:6px 0 0">Répartition indicative calculée à partir de la vitesse GPS et de ton allure seuil de référence.</p></div>`;
+        }
+        const ftp = Number(appData?.user?.ftpWatts || 0);
+        let ftpZoneHtml = '';
+        if (validWatts.length && ftp > 0) {
+          const powerBands = [
+            {name:'Z1 Récupération',min:0,max:.55,color:'#64748b'},
+            {name:'Z2 Endurance',min:.55,max:.75,color:'#22c55e'},
+            {name:'Z3 Tempo',min:.75,max:.90,color:'#eab308'},
+            {name:'Z4 Seuil',min:.90,max:1.05,color:'#f97316'},
+            {name:'Z5 VO₂max',min:1.05,max:1.20,color:'#ef4444'},
+            {name:'Z6 Anaérobie',min:1.20,max:1.50,color:'#a855f7'},
+            {name:'Z7 Neuromusculaire',min:1.50,max:Infinity,color:'#ec4899'}
+          ];
+          const counts = powerBands.map(b => validWatts.filter(w => w >= ftp*b.min && w < ftp*b.max).length);
+          ftpZoneHtml = `<div style="margin-top:12px"><h4 style="color:#a855f7;font-size:.84rem;margin:0 0 8px">Zones de puissance calculées · FTP ${ftp} W</h4>${powerBands.map((b,i)=>{const pct=Math.round(counts[i]/validWatts.length*100);return `<div style="margin:6px 0"><div style="display:flex;justify-content:space-between;font-size:.75rem"><span>${b.name} · ${Math.round(ftp*b.min)}–${Number.isFinite(b.max)?Math.round(ftp*b.max)+' W':'+'}</span><strong>${pct}%</strong></div><div style="height:7px;background:rgba(255,255,255,.1);border-radius:8px;overflow:hidden"><div style="height:100%;width:${pct}%;background:${b.color}"></div></div></div>`}).join('')}</div>`;
+        }
         if (validWatts.length >= 2) {
           const minW = Math.min(...validWatts), maxW = Math.max(...validWatts), spanW = Math.max(1, maxW-minW);
           const points = validWatts.filter((_,i)=>i%Math.max(1,Math.floor(validWatts.length/120))===0).map((v,i)=>`${(12+i/Math.max(1,Math.ceil(validWatts.length/Math.max(1,Math.floor(validWatts.length/120)))-1)*576).toFixed(1)},${(112-((v-minW)/spanW)*88).toFixed(1)}`).join(' ');
-          powerGraph = `<div style="margin-top:14px;padding:10px;border:1px solid rgba(249,115,22,.3);border-radius:10px;background:rgba(249,115,22,.05);"><h4 style="margin:0 0 6px;color:#fdba74;font-size:.88rem;">Zones de puissance · courbe mesurée</h4><svg viewBox="0 0 600 125" role="img" aria-label="Courbe de puissance en watts" style="width:100%;height:125px;"><polyline points="${points}" fill="none" stroke="#f97316" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><div style="display:flex;justify-content:space-between;color:#cbd5e1;font-size:.72rem;"><span>Min. ${Math.round(minW)} W</span><strong>Moy. ${Math.round(validWatts.reduce((a,b)=>a+b,0)/validWatts.length)} W</strong><span>Max. ${Math.round(maxW)} W</span></div><p style="margin:6px 0 0;color:#94a3b8;font-size:.7rem;">Courbe issue du capteur. Pour classer ces watts en zones d'entraînement personnalisées, il faut renseigner un FTP/seuil de puissance.</p></div>`;
+          powerGraph = `<div style="margin-top:14px;padding:10px;border:1px solid rgba(168,85,247,.3);border-radius:10px;background:rgba(168,85,247,.05);"><h4 style="margin:0 0 6px;color:#d8b4fe;font-size:.88rem;">Zones de puissance · courbe mesurée</h4><svg viewBox="0 0 600 125" role="img" aria-label="Courbe de puissance en watts" style="width:100%;height:125px;"><polyline points="${points}" fill="none" stroke="#a855f7" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><div style="display:flex;justify-content:space-between;color:#cbd5e1;font-size:.72rem;"><span>Min. ${Math.round(minW)} W</span><strong>Moy. ${Math.round(validWatts.reduce((a,b)=>a+b,0)/validWatts.length)} W</strong><span>Max. ${Math.round(maxW)} W</span></div><p style="margin:6px 0 0;color:#94a3b8;font-size:.7rem;">Courbe issue du capteur. Pour classer ces watts en zones d'entraînement personnalisées, il faut renseigner un FTP/seuil de puissance.</p></div>`;
         } else if (Number(d.averageWatts || session.averageWatts || session.watts) > 0) {
           const avgW = Math.round(Number(d.averageWatts || session.averageWatts || session.watts));
-          powerGraph = `<div style="margin-top:14px;padding:10px;border:1px solid rgba(249,115,22,.3);border-radius:10px;background:rgba(249,115,22,.05);"><h4 style="margin:0 0 6px;color:#fdba74;font-size:.88rem;">Zones de puissance · donnée disponible</h4><div style="height:12px;background:rgba(255,255,255,.1);border-radius:99px;overflow:hidden;"><div style="width:100%;height:100%;background:#f97316;"></div></div><strong style="display:block;margin-top:6px;color:#e2e8f0;">Puissance moyenne : ${avgW} W</strong><p style="margin:6px 0 0;color:#94a3b8;font-size:.7rem;">Strava fournit la moyenne, mais pas le flux complet pour tracer la courbe. Un FTP/seuil est nécessaire pour classer l'effort en zones personnalisées.</p></div>`;
+          powerGraph = `<div style="margin-top:14px;padding:10px;border:1px solid rgba(168,85,247,.3);border-radius:10px;background:rgba(168,85,247,.05);"><h4 style="margin:0 0 6px;color:#d8b4fe;font-size:.88rem;">Zones de puissance · donnée disponible</h4><div style="height:12px;background:rgba(255,255,255,.1);border-radius:99px;overflow:hidden;"><div style="width:100%;height:100%;background:#a855f7;"></div></div><strong style="display:block;margin-top:6px;color:#e2e8f0;">Puissance moyenne : ${avgW} W</strong><p style="margin:6px 0 0;color:#94a3b8;font-size:.7rem;">Strava fournit la moyenne, mais pas le flux complet pour tracer la courbe. Un FTP/seuil est nécessaire pour classer l'effort en zones personnalisées.</p></div>`;
         }
         const powerZoneExists = zoneBlocks.some(z => String(z?.type||'').toLowerCase()==='power' && Array.isArray(z.distribution_buckets) && z.distribution_buckets.length);
-        zonesList.innerHTML = `${renderedZones.length ? renderedZones.join('') : '<p style="color:#94a3b8;margin:0;">Strava ne fournit pas de répartition de zones pour cette activité.</p>'}${powerGraph}${validWatts.length && !powerZoneExists ? '<p style="color:#94a3b8;font-size:.72rem;margin-top:8px;">La puissance est disponible, mais aucune répartition FTP en zones n’est fournie par Strava pour cette séance.</p>' : ''}`;
+        const zoneContent = [renderedZones.join(''), paceZoneHtml, powerGraph, ftpZoneHtml, validWatts.length && !powerZoneExists ? '<p style="color:#94a3b8;font-size:.72rem;margin-top:8px;">La puissance est disponible, mais aucune répartition FTP en zones n’est fournie par Strava pour cette séance.</p>' : ''].filter(Boolean).join('');
+        zonesList.innerHTML = zoneContent || '<p style="color:#94a3b8;margin:0;">Aucune donnée de zones disponible pour cette séance.</p>';
       }
 
       const zonesMetrics = document.getElementById('ad-zones-metrics');
@@ -5504,7 +5580,7 @@ const mapBox = document.getElementById('ad-map-box');
                   const elapsed = times[end] - times[start];
                   if (elapsed > 0 && elapsed < bestSeconds) bestSeconds = elapsed;
                 }
-                if (Number.isFinite(bestSeconds)) efforts.push({ name: `${km} km (calculé depuis le GPS)`, distance: targetMeters, elapsed_time: Math.round(bestSeconds), moving_time: Math.round(bestSeconds), average_speed: targetMeters / bestSeconds });
+                if (Number.isFinite(bestSeconds)) efforts.push({ name: `${km} km`, distance: targetMeters, elapsed_time: Math.round(bestSeconds), moving_time: Math.round(bestSeconds), average_speed: targetMeters / bestSeconds });
               });
             }
           }
@@ -5709,7 +5785,7 @@ const mapBox = document.getElementById('ad-map-box');
         const to=Math.min(from+1000,end), t0=interp(time,from), t1=interp(time,to), elapsed=t1-t0;
         if(!(elapsed>0)) continue;
         const alt0=interp(altitude,from),alt1=interp(altitude,to);
-        out.push({distance:to-from,moving_time:elapsed,elapsed_time:elapsed,average_speed:(to-from)/elapsed,elevation_difference:Number.isFinite(alt0)&&Number.isFinite(alt1)?alt1-alt0:null,average_heartrate:meanBetween(hr,from,to),average_cadence:meanBetween(cadence,from,to),average_watts:meanBetween(watts,from,to),name:`Km ${out.length+1}${to-from<999?` · ${((to-from)/1000).toFixed(2)} km`:''}`});
+        out.push({distance:to-from,moving_time:elapsed,elapsed_time:elapsed,average_speed:(to-from)/elapsed,elevation_difference:Number.isFinite(alt0)&&Number.isFinite(alt1)?alt1-alt0:null,average_heartrate:meanBetween(hr,from,to),average_cadence:meanBetween(cadence,from,to),average_watts:meanBetween(watts,from,to),name:`Km ${out.length+1}`});
       }
       return out;
     }
@@ -5729,7 +5805,7 @@ const mapBox = document.getElementById('ad-map-box');
           if(end>=distance.length) break;
           const elapsed=time[end]-time[start]; if(elapsed>0&&elapsed<best) best=elapsed;
         }
-        if(Number.isFinite(best)) results.push({name:`${km} km (calculé depuis le GPS)`,distance:target,elapsed_time:Math.round(best),moving_time:Math.round(best),average_speed:target/best});
+        if(Number.isFinite(best)) results.push({name:`${km} km`,distance:target,elapsed_time:Math.round(best),moving_time:Math.round(best),average_speed:target/best});
       });
       return results;
     }
@@ -5887,8 +5963,8 @@ function closeStravaDetailsPage(){const page=document.getElementById('strava-act
       } catch(error) { cloudDeleteError=error.message||String(error); console.error('Suppression Supabase de la séance impossible :',error); }
       ensureXpBaseline();recalculateStatsFromHistory();recalculateXpFromHistory();checkTrophiesUnlock({strict:true});
       if(typeof renderHistory==='function')renderHistory();if(typeof renderChart==='function')renderChart();if(typeof renderHomeCalendar==='function')renderHomeCalendar();if(typeof updateRaceCountdown==='function')updateRaceCountdown();
-      saveAppData();closeEditSession();
-      alert(cloudDeleteError?'Séance supprimée de l’historique local. Attention : la suppression de la ligne Supabase a échoué : '+cloudDeleteError:'Séance supprimée. Statistiques, XP et trophées vérifiables recalculés.');
+      saveAppData();const saveStatus = window.lastDopamineSaveStatus || {};closeEditSession();
+      showDopamineSaveToast(cloudDeleteError ? 'Séance supprimée localement. Attention : suppression Supabase à vérifier : ' + cloudDeleteError : (saveStatus.localSaved ? 'Séance supprimée. Statistiques, XP et trophées recalculés.' : (saveStatus.cloudQueued ? 'Séance supprimée. Synchronisation cloud en cours.' : 'Séance supprimée en mémoire, mais aucun stockage persistant disponible : exporte immédiatement le JSON.')), cloudDeleteError || !saveStatus.localSaved ? 'warning' : 'success');
     }
 
 function saveEditedSession() {
@@ -5932,13 +6008,16 @@ function saveEditedSession() {
       updateSessionDerivedMetrics(session);
       ensureXpBaseline(); recalculateStatsFromHistory(); recalculateXpFromHistory(); checkTrophiesUnlock({strict:true});
       renderHistory(); if(typeof renderChart==='function')renderChart(); if(typeof renderHomeCalendar==='function')renderHomeCalendar(); if(typeof updateRaceCountdown==='function')updateRaceCountdown();
-      closeEditSession(); alert('Activité modifiée. Les statistiques, les XP et les trophées vérifiables ont été recalculés sur cet appareil.');
+      saveAppData();
+      const saveStatus = window.lastDopamineSaveStatus || {};
+      closeEditSession();
+      showDopamineSaveToast(saveStatus.localSaved ? 'Séance enregistrée. Statistiques, XP et trophées recalculés.' : (saveStatus.cloudQueued ? 'Séance modifiée. Synchronisation cloud en cours ; vérifie le statut de synchronisation.' : 'Séance modifiée en mémoire, mais aucun stockage persistant disponible : exporte immédiatement le JSON.'), saveStatus.localSaved ? 'success' : 'warning');
     }
 
     document.addEventListener('DOMContentLoaded', () => { document.querySelectorAll('.activity-date-input').forEach(input => { if (!input.value) input.value = localDateISO(new Date()); }); calendarDisplayDate = new Date(); calendarSelectedDate = localDateISO(calendarDisplayDate); renderHomeCalendar(); showDayDetails(calendarSelectedDate); });
 function normalizeHistorySportCategory(s) {
   if (!s) return '';
-  const rawSport = String(s.sport || s.discipline || s.sport_type || s.type || '')
+  const rawSport = String(s.discipline || s.sport || s.sport_type || s.type || '')
     .trim()
     .toLowerCase()
     .normalize('NFD')
@@ -6608,7 +6687,7 @@ async function refreshFriendHub(){
         if (postResult.error) throw new Error('Impossible de charger feed_posts : ' + postResult.error.message);
         if (sessionResult.error && !/permission|policy|rls/i.test(sessionResult.error.message || '')) console.warn('Chargement des séances pour le formulaire :',sessionResult.error.message);
         dopamineFeedState.sessions = sessionResult.data || [];
-        const posts = postResult.data || [];
+        const posts = (postResult.data || []).slice().sort((a,b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
         const authorIds = [...new Set(posts.map(p => p.user_id).filter(Boolean))];
         let profiles = [], acceptedFriendIds = new Set();
         if (authorIds.length) {
@@ -6662,7 +6741,7 @@ async function refreshFriendHub(){
       if (!content) return;
       const sessions = dopamineFeedState.sessions || [];
       const options = sessions.map(s => `<option value="${dopamineEscape(s.id)}">${dopamineEscape(dopamineSportLabel(s.sport))} — ${dopamineEscape(s.title || 'Séance')} · ${dopamineEscape(s.date || '')}</option>`).join('');
-      const composer = `<form class="df-composer" onsubmit="publishDopaminePost(event)"><strong><i class="fa-solid fa-plus-circle" style="color:var(--bike-orange)"></i> Partager une séance</strong><select id="df-session-select" required><option value="">Choisir une séance enregistrée…</option>${options}</select><textarea id="df-post-message" maxlength="1000" placeholder="Ajoute un message (facultatif)…"></textarea><button class="df-btn primary" type="submit"><i class="fa-solid fa-paper-plane"></i> Publier</button><div class="df-muted" style="margin-top:6px">Seules tes séances déjà enregistrées dans Supabase sont proposées.</div></form>`;
+      const composer = `<form class="df-composer" onsubmit="publishDopaminePost(event)"><strong><i class="fa-solid fa-plus-circle" style="color:var(--bike-orange)"></i> Partager une séance</strong><select id="df-session-select" required><option value="">Choisir une séance enregistrée…</option>${options}</select><textarea id="df-post-message" maxlength="1000" placeholder="Ajoute un message (facultatif)…"></textarea><button class="df-btn primary" type="submit"><i class="fa-solid fa-paper-plane"></i> Publier</button><button class="df-btn" type="button" onclick="shareLatestDopamineSession()"><i class="fa-solid fa-share-nodes"></i> Partager ma dernière sortie du jour</button><div class="df-muted" style="margin-top:6px">Les publications sont affichées de la plus récente à la plus ancienne. Les séances proposées proviennent de Supabase.</div></form>`;
       const cards = dopamineFeedState.posts.map(post => {
         const author = post.author || {}, avatar = dopamineSafeUrl(author.avatar_url || author.photo_url);
         const liked = post.likes.some(l => l.user_id === dopamineFeedState.user?.id);
@@ -6675,6 +6754,20 @@ async function refreshFriendHub(){
       }).join('');
       content.innerHTML = composer + (cards || '<div class="df-empty"><i class="fa-regular fa-comment-dots" style="font-size:1.8rem"></i><p>Aucune publication visible pour le moment.</p><span class="df-muted">Publie une séance pour lancer le fil.</span></div>');
     }
+    async function shareLatestDopamineSession() {
+      const today = localDateISO(new Date());
+      const latest = (Array.isArray(appData?.sessionsHistory) ? appData.sessionsHistory : [])
+        .filter(s => String(s.date || '').slice(0,10) === today)
+        .sort((a,b) => new Date(b.startDateLocal || b.created_at || b.date || 0) - new Date(a.startDateLocal || a.created_at || a.date || 0))[0];
+      if (!latest) { alert('Aucune sortie enregistrée aujourd’hui.'); return; }
+      const text = `À LA DOPAMINE · ${latest.title || 'Ma séance'}\n${dopamineSportLabel(latest.discipline || latest.sport)} · ${latest.distance || ''} · ${latest.duration || ''}\n${latest.elevationM ? `D+ ${latest.elevationM} m` : ''}`.trim();
+      try {
+        if (navigator.share) await navigator.share({ title: 'Ma sortie du jour · À LA DOPAMINE', text });
+        else if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); showDopamineSaveToast('Résumé de ta dernière sortie copié.'); }
+        else { window.prompt('Copie le résumé de ta sortie :', text); }
+      } catch (error) { if (error?.name !== 'AbortError') { console.warn('Partage indisponible :', error); alert('Le partage natif est indisponible sur cet appareil.'); } }
+    }
+
     async function deleteDopaminePost(postId) {
       const post = dopamineFeedState.posts.find(p => String(p.id) === String(postId));
       if (!post || post.user_id !== dopamineFeedState.user?.id) { alert('Seul l’auteur peut retirer cette publication.'); return; }
@@ -6713,7 +6806,7 @@ async function refreshFriendHub(){
       if (!session) { alert('Choisis une séance enregistrée.'); return; }
       try {
         const user = await getCurrentSupabaseUser();
-        const { error } = await supabaseClient.from('feed_posts').insert({ user_id:user.id, session_id:session.id, sport:session.sport, title:session.title || dopamineSportLabel(session.sport), distance:session.distance || null, duration:session.duration || null, elevation_m:session.elevation_m || null, comment:message?.value.trim() || null });
+        const { error } = await supabaseClient.from('feed_posts').insert({ user_id:user.id, session_id:session.id, sport:session.discipline || session.sport, title:session.title || dopamineSportLabel(session.discipline || session.sport), distance:session.distance || null, duration:session.duration || null, elevation_m:session.elevation_m || session.elevationM || null, photo_url:session.photo_url || (Array.isArray(session.photos) ? session.photos[0] : null) || null, comment:message?.value.trim() || null });
         if (error) throw error;
         await refreshDopamineFeed();
       } catch (err) { alert('Publication impossible : ' + (err.message || 'erreur Supabase')); }
@@ -7150,7 +7243,7 @@ let cloudSaveTimer = null;
         }
       }
       cloudSyncLastError='';
-      if(activeUserId===userId){delete appData._cloudPendingAt;try{localStorage.setItem(`dopamine_app_data_${userId}`,JSON.stringify(appData));}catch(e){console.warn('Cache local non actualisé après synchronisation',e);}}
+      if(activeUserId===userId){delete appData._cloudPendingAt;try{writeCompactLocalCache(`dopamine_app_data_${userId}`,appData,true);}catch(e){console.warn('Cache local non actualisé après synchronisation',e);}}
       const badge=document.getElementById('cloud-sync-status'); if(badge){badge.textContent='☁ Synchronisé';badge.title='Données enregistrées dans Supabase';}
       return {saved:true,sessions:sessions.length,trophies:trophies.length};
     }
@@ -7249,7 +7342,7 @@ let cloudSaveTimer = null;
       try {
         const cache = JSON.parse(JSON.stringify(appData));
         delete cache._cloudPendingAt;
-        localStorage.setItem(userKey, JSON.stringify(cache));
+        writeCompactLocalCache(userKey, cache, true);
       } catch (e) { console.warn('Cache local indisponible après fusion :', e); }
 
       // Si un cache local était en attente, ou si des séances ont été restaurées depuis la table,
@@ -7265,18 +7358,79 @@ let cloudSaveTimer = null;
       }
       return { loaded: merged.sessionsHistory.length > 0, source: 'sessions_table', sessions: merged.sessionsHistory.length };
     }
-    function saveAppData() {
+    function makeCompactLocalSnapshot(source) {
+      const snapshot = JSON.parse(JSON.stringify(source || {}));
+      const sessions = Array.isArray(snapshot.sessionsHistory) ? snapshot.sessionsHistory : [];
+      const heavyKeys = ['raw', 'streams', 'segmentEfforts', 'segment_efforts', 'splitsMetric', 'splits_metric', 'splitsStandard', 'splits_standard', 'laps', 'bestEfforts', 'best_efforts'];
+      sessions.forEach(session => {
+        if (!session || typeof session !== 'object') return;
+        heavyKeys.forEach(key => { if (Object.prototype.hasOwnProperty.call(session, key)) delete session[key]; });
+        if (session.stravaDetails && typeof session.stravaDetails === 'object') {
+          heavyKeys.forEach(key => { if (Object.prototype.hasOwnProperty.call(session.stravaDetails, key)) delete session.stravaDetails[key]; });
+          // Conserve les résumés, la polyline, les zones et les URLs de photos ; retire seulement les données brutes volumineuses.
+          if (session.stravaDetails.raw) delete session.stravaDetails.raw;
+        }
+      });
+      return snapshot;
+    }
+
+    function writeCompactLocalCache(storageKey, source, allowGpsTrim = true) {
+      const snapshot = makeCompactLocalSnapshot(source);
       try {
-        const storageKey = activeUserId ? `dopamine_app_data_${activeUserId}` : 'dopamine_app_data_guest';
-        if(activeUserId) appData._cloudPendingAt=Date.now();
-        localStorage.setItem(storageKey, JSON.stringify(appData));
-        queueCloudSave();
-        return true;
-      } catch (error) {
-        console.error('Impossible de sauvegarder les données localement :', error);
-        alert("La sauvegarde locale a échoué. Vérifie l'espace disponible et exporte tes données JSON.");
-        return false;
+        localStorage.setItem(storageKey, JSON.stringify(snapshot));
+        return { saved: true, compacted: true, gpsTrimmed: false };
+      } catch (firstError) {
+        if (!allowGpsTrim) throw firstError;
+        // Dernier recours en cas de quota : retire les anciennes polylines du cache local uniquement.
+        // Les données complètes restent en mémoire, dans l'export JSON et dans le snapshot Supabase.
+        const sessions = Array.isArray(snapshot.sessionsHistory) ? snapshot.sessionsHistory : [];
+        sessions.forEach((session, index) => {
+          if (index >= 30 && session && typeof session === 'object') {
+            delete session.routePolyline; delete session.route_polyline; delete session.polyline; delete session.gpx;
+          }
+        });
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(snapshot));
+          return { saved: true, compacted: true, gpsTrimmed: true };
+        } catch (secondError) {
+          throw secondError;
+        }
       }
+    }
+
+    function showDopamineSaveToast(message, kind = 'success') {
+      let toast = document.getElementById('dopamine-save-toast');
+      if (!toast) {
+        toast = document.createElement('div'); toast.id = 'dopamine-save-toast';
+        toast.style.cssText = 'position:fixed;z-index:200000;left:50%;bottom:22px;transform:translateX(-50%);max-width:min(92vw,560px);padding:11px 16px;border-radius:12px;background:#10251c;border:1px solid #22c55e;color:#dcfce7;box-shadow:0 12px 35px rgba(0,0,0,.4);font-size:.85rem;font-weight:700;text-align:center;';
+        document.body.appendChild(toast);
+      }
+      toast.style.borderColor = kind === 'warning' ? '#f59e0b' : '#22c55e';
+      toast.style.background = kind === 'warning' ? '#30220d' : '#10251c';
+      toast.style.color = kind === 'warning' ? '#fde68a' : '#dcfce7';
+      toast.textContent = message; toast.style.display = 'block';
+      clearTimeout(window.__dopamineToastTimer);
+      window.__dopamineToastTimer = setTimeout(() => { if (toast) toast.style.display = 'none'; }, 3600);
+    }
+
+    function saveAppData() {
+      const storageKey = activeUserId ? `dopamine_app_data_${activeUserId}` : 'dopamine_app_data_guest';
+      if (activeUserId) appData._cloudPendingAt = Date.now();
+      let localSaved = false;
+      const cloudQueued = Boolean(activeUserId && supabaseClient);
+      try {
+        const result = writeCompactLocalCache(storageKey, appData, true);
+        localSaved = true;
+        if (result.gpsTrimmed) showDopamineSaveToast('Cache local allégé : anciennes traces GPS retirées du cache. Les données complètes restent dans le cloud et l’export JSON.', 'warning');
+      } catch (error) {
+        console.error('Cache local indisponible (la sauvegarde cloud reste lancée) :', error);
+        showDopamineSaveToast(activeUserId && supabaseClient ? 'Cache local saturé. Synchronisation cloud lancée ; pense à exporter tes données JSON.' : 'Cache local saturé et cloud non connecté : exporte immédiatement tes données JSON.', 'warning');
+      }
+      // Une panne de localStorage ne doit jamais annuler une modification ou une suppression en mémoire.
+      // Le snapshot complet est envoyé à Supabase lorsque le compte est connecté.
+      try { queueCloudSave(); } catch (error) { console.error('Mise en file de la sauvegarde cloud impossible :', error); }
+      window.lastDopamineSaveStatus = { localSaved, cloudQueued };
+      return true;
     }
 
 window.bilanPeriod = window.bilanPeriod || 'week';
@@ -8359,6 +8513,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   <div class="ad-footer">
     <button type="button" id="ad-delete-btn" class="ad-btn-delete">Supprimer cette séance</button>
+    <button type="button" class="ad-tab" onclick="exportDataJSON()" title="Exporter une sauvegarde JSON complète">Exporter JSON</button>
     <button type="button" id="ad-save-btn" class="ad-btn-save">ENREGISTRER LA SÉANCE</button>
   </div>
 </div>
