@@ -2857,6 +2857,7 @@ function setupProfileCityAutocomplete() {
       try { localStorage.setItem('dopamine_theme', nextTheme); } catch (error) { console.warn('Préférence de thème non mémorisée.', error); }
     }
 
+
 // Intégration Strava OAuth 2.0 + Import automatique multi-utilisateurs
 const STRAVA_CLIENT_ID = '299273';
 const STRAVA_REDIRECT_URI = window.location.origin;
@@ -7130,19 +7131,24 @@ let cloudSaveTimer = null;
       }
       return {loaded:false};
     }
-    function saveAppData() {
-      try {
-        const storageKey = activeUserId ? `dopamine_app_data_${activeUserId}` : 'dopamine_app_data_guest';
-        if(activeUserId) appData._cloudPendingAt=Date.now();
-        localStorage.setItem(storageKey, JSON.stringify(appData));
-        queueCloudSave();
-        return true;
-      } catch (error) {
-        console.error('Impossible de sauvegarder les données localement :', error);
-        alert("La sauvegarde locale a échoué. Vérifie l'espace disponible et exporte tes données JSON.");
-        return false;
-      }
-    }
+function buildLightLocalAppData(sourceData) {
+  if (!sourceData || typeof sourceData !== 'object') return sourceData;
+  const cutoffMs = Date.now() - (15 * 24 * 60 * 60 * 1000);
+  const heavyKeys = ['gpx', 'gpxData', 'gpxPoints', 'gpx_points', 'points', 'streams', 'routePoints', 'latlngs'];
+  const clone = { ...sourceData };
+  if (Array.isArray(sourceData.sessionsHistory)) {
+    clone.sessionsHistory = sourceData.sessionsHistory.map((s) => {
+      if (!s || typeof s !== 'object') return s;
+      const d = s.date ? Date.parse(s.date) : NaN;
+      const isOlderThan15Days = Number.isFinite(d) && d < cutoffMs;
+      if (!isOlderThan15Days) return s;
+      const light = { ...s };
+      heavyKeys.forEach((k) => { if (k in light) delete light[k]; });
+      return light;
+    });
+  }
+  return clone;
+}
 
 window.bilanPeriod = window.bilanPeriod || 'week';
 
