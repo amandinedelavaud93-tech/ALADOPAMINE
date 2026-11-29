@@ -4917,6 +4917,10 @@ window.getDopamineCoachContext = function(session = {}, root = document) {
       if (!session) { alert('Cette activité est introuvable.'); return; }
       const set=(key,value)=>{const el=document.getElementById('edit-session-'+key);if(el)el.value=value??'';};
       set('id',String(session.id ?? session.supabaseId ?? id)); set('title',session.title||''); set('date',session.date||localDateISO(new Date()));
+     const activeId = String(session.id ?? session.supabaseId ?? id ?? '');
+     window.activeDopamineSessionId = activeId;
+      const modalForId = document.getElementById('edit-session-modal');
+     if (modalForId) modalForId.dataset.sessionId = activeId;
       let totalSeconds=Number(session.durationSeconds)||Math.round(getSessionDurationMinutes(session)*60);
       set('hours',Math.floor(totalSeconds/3600)); set('minutes',Math.floor((totalSeconds%3600)/60)); set('seconds',totalSeconds%60);
       const canonicalDiscipline = typeof window.resolveDopamineSessionDiscipline === 'function' ? window.resolveDopamineSessionDiscipline(session) : (session.discipline || session.sport || 'hiit');
@@ -6003,34 +6007,52 @@ function closeStravaDetailsPage(){
     });
   }
 }
-function closeStravaDetailsPage(){const page=document.getElementById('strava-activity-details-page');if(page)page.style.display='none';}
-    async function deleteEditedSession() {
-      const id=document.getElementById('edit-session-id')?.value;
-      const session=findDopamineSessionById(id);
-      if(!session){alert('Cette séance est introuvable dans l’historique actif. Recharge la page et vérifie la synchronisation avant de réessayer.');closeEditSession();return;}
-      if(!confirm('Supprimer définitivement cette séance ?'))return;
-      registerDeletedSessionTombstone(session);
-      appData.sessionsHistory=getLiveDopamineSessions().filter(item=>item!==session && String(item.id)!==String(session.id));
-      let cloudDeleteError='';
-      try {
-        const isStrava = String(session.source || '').toLowerCase() === 'strava' || String(session.id || '').startsWith('strava_');
-        const cloudId = session.supabaseId ?? session.id;
-        if(supabaseClient && activeUserId && !isStrava && Number.isFinite(Number(cloudId)) && String(cloudId).trim()!=='') {
-          const result=await supabaseClient.from('sessions').delete().eq('id',Number(cloudId)).eq('user_id',String(activeUserId));
-          if(result.error) throw result.error;
-        }
-      } catch(error) { cloudDeleteError=error.message||String(error); console.error('Suppression Supabase de la séance impossible :',error); }
-      ensureXpBaseline();recalculateStatsFromHistory();recalculateXpFromHistory();checkTrophiesUnlock({strict:true});
-      if(typeof renderHistory==='function')renderHistory();if(typeof renderChart==='function')renderChart();if(typeof renderHomeCalendar==='function')renderHomeCalendar();if(typeof updateRaceCountdown==='function')updateRaceCountdown();
-      saveAppData();const saveStatus = window.lastDopamineSaveStatus || {};closeEditSession();
-      showDopamineSaveToast(cloudDeleteError ? 'Séance supprimée localement. Attention : suppression Supabase à vérifier : ' + cloudDeleteError : (saveStatus.localSaved ? 'Séance supprimée. Statistiques, XP et trophées recalculés.' : (saveStatus.cloudQueued ? 'Séance supprimée. Synchronisation cloud en cours.' : 'Séance supprimée en mémoire, mais aucun stockage persistant disponible : exporte immédiatement le JSON.')), cloudDeleteError || !saveStatus.localSaved ? 'warning' : 'success');
+async function deleteEditedSession() {
+    const modalEl = document.getElementById('edit-session-modal');
+    const id =
+      document.getElementById('edit-session-id')?.value ||
+      modalEl?.dataset?.sessionId ||
+      window.activeDopamineSessionId ||
+      '';
+    const session = typeof findDopamineSessionById === 'function' ? findDopamineSessionById(id) : null;
+    if (!session) {
+      alert(`Cette séance est introuvable dans l'historique actif (ID : "${id || 'vide'}"). Recharge la page et vérifie la synchronisation avant de réessayer.`);
+      closeEditSession();
+      return;
     }
+    if (!confirm('Supprimer définitivement cette séance ?')) return;
+    registerDeletedSessionTombstone(session);
+    appData.sessionsHistory = getLiveDopamineSessions().filter(item => item !== session && String(item.id) !== String(session.id));
+    let cloudDeleteError = '';
+    try {
+      const isStrava = String(session.source || '').toLowerCase() === 'strava' || String(session.id || '').startsWith('strava_');
+      const cloudId = session.supabaseId ?? session.id;
+      if (supabaseClient && activeUserId && !isStrava && Number.isFinite(Number(cloudId)) && String(cloudId).trim() !== '') {
+        const result = await supabaseClient.from('sessions').delete().eq('id', Number(cloudId)).eq('user_id', String(activeUserId));
+        if (result.error) throw result.error;
+      }
+    } catch (error) { cloudDeleteError = error.message || String(error); console.error('Suppression Supabase de la séance impossible :', error); }
+    ensureXpBaseline(); recalculateStatsFromHistory(); recalculateXpFromHistory(); checkTrophiesUnlock({ strict: true });
+    if (typeof renderHistory === 'function') renderHistory(); if (typeof renderChart === 'function') renderChart(); if (typeof renderHomeCalendar === 'function') renderHomeCalendar(); if (typeof saveAppData === 'function') saveAppData();
+    const saveStatus = window.lastDopamineSaveStatus || {};
+    closeEditSession();
+    showDopamineSaveToast(cloudDeleteError ? `Séance supprimée localement. Attention : suppression Supabase à vérifier : ${cloudDeleteError}` : (saveStatus.localSaved ? 'Séance supprimée.' : 'Séance supprimée.'));
+  }
 
-function saveEditedSession() {
-      const val=id=>document.getElementById('edit-session-'+id)?.value;
-      const session = findDopamineSessionById(val('id'));
-      if (!session) { alert('Cette activité est introuvable dans l’historique actif. Recharge la page et vérifie la synchronisation avant de réessayer.'); closeEditSession(); return; }
-      const annexValue = key => document.getElementById(`ad-extra-${key}`)?.value;
+  function saveEditedSession() {
+    const modalEl = document.getElementById('edit-session-modal');
+    const val = key => document.getElementById('edit-session-' + key)?.value;
+    const resolvedId =
+      val('id') ||
+      modalEl?.dataset?.sessionId ||
+      window.activeDopamineSessionId ||
+      '';
+    const session = typeof findDopamineSessionById === 'function' ? findDopamineSessionById(resolvedId) : null;
+    if (!session) {
+      alert(`Cette activité est introuvable dans l'historique actif (ID : "${resolvedId || 'vide'}"). Recharge la page et vérifie la synchronisation avant de réessayer.`);
+      closeEditSession();
+      return;
+    }const annexValue = key => document.getElementById(`ad-extra-${key}`)?.value;
       const title=String(val('title')||'').trim(), date=val('date'), sport=String(annexValue('sport') ?? val('sport') ?? 'hiit');
       const h=Number(val('hours')||0),m=Number(val('minutes')||0),sec=Number(val('seconds')||0),durationSeconds=h*3600+m*60+sec,durationMinutes=durationSeconds/60;
       const distance=Number(val('distance')||0),elevation=Number(val('elevation')||0),bpm=Number(val('bpm')||0),rpe=Number(val('rpe')||5),calories=Number(val('calories')||0),watts=Number(val('watts')||0),cadence=Number(val('cadence')||0),averageSpeedKmh=Number(val('average-speed')||0),maxSpeedKmh=Number(val('max-speed')||0);
