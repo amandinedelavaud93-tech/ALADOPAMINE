@@ -6038,7 +6038,7 @@ async function deleteEditedSession() {
     closeEditSession();
     showDopamineSaveToast(cloudDeleteError ? `Séance supprimée localement. Attention : suppression Supabase à vérifier : ${cloudDeleteError}` : (saveStatus.localSaved ? 'Séance supprimée.' : 'Séance supprimée.'));
   }
-  function saveEditedSession() {
+function saveEditedSession() {
     const modalEl = document.getElementById('edit-session-modal');
     const val = key => document.getElementById('edit-session-' + key)?.value;
     const resolvedId =
@@ -6051,8 +6051,9 @@ async function deleteEditedSession() {
       alert(`Cette activité est introuvable dans l'historique actif (ID : "${resolvedId || 'vide'}"). Recharge la page et vérifie la synchronisation avant de réessayer.`);
       closeEditSession();
       return;
-    }const annexValue = key => document.getElementById(`ad-extra-${key}`)?.value;
-const title = String(
+    }
+    const annexValue = key => document.getElementById(`ad-extra-${key}`)?.value;
+    const title = String(
       val('title') ??
       document.getElementById('ad-session-title')?.value ??
       session.title ??
@@ -6070,90 +6071,170 @@ const title = String(
       session.sport ??
       session.discipline ??
       'hiit'
-    ).trim();      const h=Number(val('hours')||0),m=Number(val('minutes')||0),sec=Number(val('seconds')||0),durationSeconds=h*3600+m*60+sec,durationMinutes=durationSeconds/60;
-      const distance=Number(val('distance')||0),elevation=Number(val('elevation')||0),bpm=Number(val('bpm')||0),rpe=Number(val('rpe')||5),calories=Number(val('calories')||0),watts=Number(val('watts')||0),cadence=Number(val('cadence')||0),averageSpeedKmh=Number(val('average-speed')||0),maxSpeedKmh=Number(val('max-speed')||0);
-      if(!title||!date||!['natation','velo','course','marche','hiit','autres','competition'].includes(sport)){alert('Vérifie le titre, la date et la discipline.');return;}
-      if(durationSeconds<=0||h>999||m>59||sec>59||distance<0||distance>1000||elevation<0||elevation>20000||bpm<0||bpm>250||!Number.isInteger(rpe)||rpe<1||rpe>10||calories<0||calories>50000||watts<0||watts>3000||cadence<0||cadence>300||averageSpeedKmh<0||averageSpeedKmh>200||maxSpeedKmh<0||maxSpeedKmh>200){alert('Vérifie la durée, la distance, le D+, le BPM, le RPE, les calories et les vitesses.');return;}
-      const previousSport=session.sport;
-      const disciplineChangedByUser = String(sport) !== String(previousSport || '');
-      const isCompetition=sport==='competition';
-      Object.assign(session,{
-        title,date,sport,discipline:sport,disciplineManuallySet:session.disciplineManuallySet===true || disciplineChangedByUser,type:isCompetition?'competition':'activity',
-        startTime:String(val('start-time')||'').trim()||session.startTime||null,
-        activityType:String(annexValue('activity-type') ?? val('activity-type') ?? '').trim()||null,
-        durationSeconds,duration:`${String(h).padStart(2,'0')} h ${String(m).padStart(2,'0')} min ${String(sec).padStart(2,'0')} s`,
-        distance:`${distance} km`,rawVal:['hiit','autres'].includes(sport)?durationMinutes:distance,
-        elevationM:Math.round(elevation),averageBpm:bpm,rpe,feeling:val('feeling')||getRPEFeeling(rpe),
-        comment:String(val('comment')||'').trim().slice(0,1500),calories:Math.round(calories),
-        source:val('source')||'manual',partners:String(val('partners')||'').split(',').map(x=>x.trim()).filter(Boolean),
-        watts:watts||null,averageWatts:watts||session.averageWatts||null,cadence:cadence||null,
-        averageCadence:cadence||session.averageCadence||null,averageSpeedKmh:averageSpeedKmh||null,
-        maxSpeedKmh:maxSpeedKmh||null,terrain:String(annexValue('terrain') ?? val('terrain') ?? '').trim()||null,
-        weather:String(annexValue('weather') ?? val('weather') ?? '').trim()||null,waterPlace:val('water-place')||null,
-        waterCondition:val('water-condition')||null,swimWeather:val('swim-weather')||null,
-        format:String(val('format')||'').trim()||session.format||null,updatedAt:new Date().toISOString()
-      });      if(isCompetition){
-        const previousDetails=session.competitionDetails||{}, detailValues={...(previousDetails.details||{})};
-        ['swim','swim-distance','t1','bike','bike-distance','bike-elevation','t2','run1','run1-distance','run1-elevation','run','run-distance','run-elevation','other-duration','other-distance'].forEach(k=>{const el=document.getElementById('edit-session-comp-'+k);if(el){const n=Number(el.value);if(el.value.trim()===''||!Number.isFinite(n)||n===0)delete detailValues[k];else detailValues[k]=n;}});
-        const contextValues={};
-        ['water-place','water-condition','bike-terrain','run-terrain','weather-condition','place'].forEach(k=>{const el=document.getElementById('edit-session-comp-'+k);if(el&&el.value.trim())contextValues[k.replace(/-([a-z])/g,(_,c)=>c.toUpperCase())]=el.value.trim();});
-        session.eventKind=document.getElementById('edit-session-comp-kind')?.value||session.eventKind||'triathlon';
-        session.is_competition=true;
-        session.competitionDetails={...previousDetails,...contextValues,kind:session.eventKind,format:session.format||previousDetails.format||'',details:detailValues,durationMinutes,durationSeconds,totalDistanceKm:distance,totalElevationM:Math.round(elevation),averageBpm:bpm,rpe,notes:session.comment};
-      } else {session.is_competition=false; delete session.competitionDetails; delete session.eventKind;}
-      session.xp=calculateSessionXp({sport:isCompetition?'competition':sport,isCompetition,durationMinutes,distanceKm:distance,elevationM:elevation,averageBpm:bpm});
-      updateSessionDerivedMetrics(session);
-      ensureXpBaseline(); recalculateStatsFromHistory(); recalculateXpFromHistory(); checkTrophiesUnlock({strict:true});
-      renderHistory(); if(typeof renderChart==='function')renderChart(); if(typeof renderHomeCalendar==='function')renderHomeCalendar(); if(typeof updateRaceCountdown==='function')updateRaceCountdown();
-      saveAppData();
-      const saveStatus = window.lastDopamineSaveStatus || {};
-      closeEditSession();
-      showDopamineSaveToast(saveStatus.localSaved ? 'Séance enregistrée. Statistiques, XP et trophées recalculés.' : (saveStatus.cloudQueued ? 'Séance modifiée. Synchronisation cloud en cours ; vérifie le statut de synchronisation.' : 'Séance modifiée en mémoire, mais aucun stockage persistant disponible : exporte immédiatement le JSON.'), saveStatus.localSaved ? 'success' : 'warning');
+    ).trim();
+
+    if (!title || !date || !['natation','velo','course','marche','hiit','autres','competition'].includes(sport)) {
+      alert('Vérifie le titre, la date et la discipline.');
+      return;
     }
 
-    document.addEventListener('DOMContentLoaded', () => { document.querySelectorAll('.activity-date-input').forEach(input => { if (!input.value) input.value = localDateISO(new Date()); }); calendarDisplayDate = new Date(); calendarSelectedDate = localDateISO(calendarDisplayDate); renderHomeCalendar(); showDayDetails(calendarSelectedDate); });
-function normalizeHistorySportCategory(s) {
-  if (!s) return '';
-  const rawSport = String(s.discipline || s.sport || s.sport_type || s.type || '')
-    .trim()
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
-  if (rawSport === 'competition' || Boolean(s.isCompetition || s.competitionName || s.competitionKind)) {
-    return 'competition';
-  }
-  if (['natation', 'swim', 'openwaterswim', 'nat'].includes(rawSport)) {
-    return 'natation';
-  }
-  if (
-    rawSport === 'velo' ||
-    rawSport.includes('velo') ||
-    ['bike', 'ride', 'virtualride', 'mountainbikeride', 'gravelride', 'ebikeride', 'ht', 'home-trainer', 'zwift', 'rouvy'].includes(rawSport)
-  ) {
-    return 'velo';
-  }
-  if (['course', 'course a pied', 'cap', 'run', 'trailrun', 'trail', 'virtualrun', 'running'].includes(rawSport)) {
-    return 'course';
-  }
-  if (['marche', 'marche / rando', 'rando', 'walk', 'hike', 'snowshoe'].includes(rawSport)) return 'marche';
-  if (['hiit', 'hiit / renfo', 'crossfit', 'autres', 'autre', 'workout', 'weighttraining', 'autre sport', 'autres sports', 'hiit & autres sports', 'hiit et autres sports'].includes(rawSport)) return 'hiit-autres';
-  return rawSport;
-}
+    const fallbackMinutes =
+      typeof getSessionDurationMinutes === 'function'
+        ? Number(getSessionDurationMinutes(session) || 0)
+        : 0;
+    const fallbackSecondsTotal = Math.max(
+      0,
+      Math.round(Number(session.durationSeconds || fallbackMinutes * 60 || 0))
+    );
+    const hasDurationInputs =
+      val('hours') !== undefined ||
+      val('minutes') !== undefined ||
+      val('seconds') !== undefined;
+    const h = hasDurationInputs
+      ? Number(val('hours') || 0)
+      : Math.floor(fallbackSecondsTotal / 3600);
+    const m = hasDurationInputs
+      ? Number(val('minutes') || 0)
+      : Math.floor((fallbackSecondsTotal % 3600) / 60);
+    const sec = hasDurationInputs
+      ? Number(val('seconds') || 0)
+      : fallbackSecondsTotal % 60;
+    const durationSeconds = h * 3600 + m * 60 + sec;
+    const durationMinutes = durationSeconds / 60;
 
-function isSessionMissingUsefulInfo(session) {
-  const missing = (value) => {
-    const v = String(value ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    return !v || ['0','non renseigne','non renseignee','non renseigne / autre','non renseignee / autre','--','—'].includes(v);
-  };
-  return missing(session?.terrain) || missing(session?.weather || session?.weatherCondition || session?.meteo) || missing(session?.activityType || session?.workoutType);
-}
+    const fallbackDistance =
+      typeof getSessionDistanceKm === 'function'
+        ? Number(getSessionDistanceKm(session) || 0)
+        : Number(parseFloat(String(session.distance || '0').replace(',', '.')) || 0);
+    const rawDistance = val('distance');
+    const distance =
+      rawDistance !== undefined && String(rawDistance).trim() !== ''
+        ? Number(String(rawDistance).replace(',', '.'))
+        : fallbackDistance;
 
-function updateIncompleteSessionsCounter() {
-  const count = (Array.isArray(appData?.sessionsHistory) ? appData.sessionsHistory : []).filter(isSessionMissingUsefulInfo).length;
-  const button = document.getElementById('history-incomplete-filter');
-  if (button) button.textContent = `À compléter (${count})`;
-  return count;
-}
+    const rawElevation = val('elevation');
+    const elevation =
+      rawElevation !== undefined && String(rawElevation).trim() !== ''
+        ? Number(String(rawElevation).replace(',', '.'))
+        : Number(session.elevationM ?? session.elevationGain ?? session.elevation ?? 0);
+
+    const rawBpm = val('bpm');
+    const bpm =
+      rawBpm !== undefined && String(rawBpm).trim() !== ''
+        ? Number(rawBpm)
+        : Number(session.averageBpm ?? session.bpm ?? 0);
+
+    const rawRpe = val('rpe');
+    const rpe =
+      rawRpe !== undefined && String(rawRpe).trim() !== ''
+        ? Number(rawRpe)
+        : Number(session.rpe ?? 5);
+
+    const rawCalories = val('calories');
+    const calories =
+      rawCalories !== undefined && String(rawCalories).trim() !== ''
+        ? Number(rawCalories)
+        : Number(session.calories ?? 0);
+
+    const watts = Number(session.watts ?? session.averageWatts ?? 0) || 0;
+    const cadence = Number(session.cadence ?? session.averageCadence ?? 0) || 0;
+    const averageSpeedKmh =
+      Number(session.averageSpeedKmh ?? 0) ||
+      (durationSeconds > 0 && distance > 0 ? Number((distance / (durationSeconds / 3600)).toFixed(2)) : 0);
+    const maxSpeedKmh = Number(session.maxSpeedKmh ?? 0) || 0;
+
+    if (
+      durationSeconds < 0 || h > 999 || m > 59 || sec > 59 ||
+      !Number.isFinite(distance) || distance < 0 || distance > 1000 ||
+      !Number.isFinite(elevation) || elevation < 0 || elevation > 20000 ||
+      !Number.isFinite(bpm) || bpm < 0 || bpm > 250 ||
+      !Number.isInteger(rpe) || rpe < 1 || rpe > 10 ||
+      !Number.isFinite(calories) || calories < 0
+    ) {
+      alert('Vérifie la durée, la distance, le D+, le BPM, le RPE, les calories et les vitesses.');
+      return;
+    }
+
+    const previousSport = session.sport;
+    const disciplineChangedByUser = String(sport) !== String(previousSport || '');
+    const isCompetition = sport === 'competition';
+    Object.assign(session, {
+      title, date, sport, discipline: sport,
+      disciplineManuallySet: session.disciplineManuallySet === true || disciplineChangedByUser,
+      type: isCompetition ? 'competition' : 'activity',
+      startTime: String(val('start-time') || '').trim() || session.startTime || null,
+      activityType: String(annexValue('activity-type') ?? val('activity-type') ?? '').trim() || null,
+      durationSeconds,
+      duration: `${String(h).padStart(2, '0')} h ${String(m).padStart(2, '0')} min ${String(sec).padStart(2, '0')} s`,
+      distance: `${distance} km`,
+      rawVal: ['hiit', 'autres'].includes(sport) ? durationMinutes : distance,
+      elevationM: Math.round(elevation),
+      averageBpm: bpm,
+      rpe,
+      feeling: val('feeling') || getRPEFeeling(rpe),
+      comment: String(val('comment') || '').trim().slice(0, 1500),
+      calories: Math.round(calories),
+      source: val('source') || session.source || 'manual',
+      partners: String(val('partners') || '').split(',').map(x => x.trim()).filter(Boolean),
+      watts: watts || null,
+      averageWatts: watts || session.averageWatts || null,
+      cadence: cadence || null,
+      averageCadence: cadence || session.averageCadence || null,
+      averageSpeedKmh: averageSpeedKmh || null,
+      maxSpeedKmh: maxSpeedKmh || null,
+      terrain: String(annexValue('terrain') ?? val('terrain') ?? '').trim() || null,
+      weather: String(annexValue('weather') ?? val('weather') ?? '').trim() || null,
+      waterPlace: val('water-place') || null,
+      waterCondition: val('water-condition') || null,
+      swimWeather: val('swim-weather') || null,
+      format: String(val('format') || '').trim() || session.format || null,
+      updatedAt: new Date().toISOString()
+    });
+    if (isCompetition) {
+      const previousDetails = session.competitionDetails || {}, detailValues = { ...(previousDetails.details || {}) };
+      ['swim', 'swim-distance', 't1', 'bike', 'bike-distance', 'bike-elevation', 't2', 'run1', 'run1-distance', 'run1-elevation', 'run', 'run-distance', 'run-elevation', 'other-duration', 'other-distance'].forEach(k => {
+        const el = document.getElementById('edit-session-comp-' + k);
+        if (el) {
+          const n = Number(el.value);
+          if (el.value.trim() === '' || !Number.isFinite(n) || n === 0) delete detailValues[k];
+          else detailValues[k] = n;
+        }
+      });
+      const contextValues = {};
+      ['water-place', 'water-condition', 'bike-terrain', 'run-terrain', 'weather-condition', 'place'].forEach(k => {
+        const el = document.getElementById('edit-session-comp-' + k);
+        if (el && el.value.trim()) contextValues[k.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = el.value.trim();
+      });
+      session.eventKind = document.getElementById('edit-session-comp-kind')?.value || session.eventKind || 'triathlon';
+      session.is_competition = true;
+      session.competitionDetails = {
+        ...previousDetails,
+        ...contextValues,
+        kind: session.eventKind,
+        format: session.format || previousDetails.format || '',
+        details: detailValues,
+        durationMinutes,
+        durationSeconds,
+        totalDistanceKm: distance,
+        totalElevationM: Math.round(elevation),
+        averageBpm: bpm,
+        rpe,
+        notes: session.comment
+      };
+    } else {
+      session.is_competition = false;
+      delete session.competitionDetails;
+      delete session.eventKind;
+    }
+    session.xp = calculateSessionXp({ sport: isCompetition ? 'competition' : sport, isCompetition, durationMinutes, distanceKm: distance, elevationM: elevation, averageBpm: bpm });
+    updateSessionDerivedMetrics(session);
+    ensureXpBaseline(); recalculateStatsFromHistory(); recalculateXpFromHistory(); checkTrophiesUnlock({ strict: true });
+    renderHistory(); if (typeof renderChart === 'function') renderChart(); if (typeof renderHomeCalendar === 'function') renderHomeCalendar(); if (typeof updateRaceCountdown === 'function') updateRaceCountdown();
+    saveAppData();
+    const saveStatus = window.lastDopamineSaveStatus || {};
+    closeEditSession();
+    showDopamineSaveToast(saveStatus.localSaved ? 'Séance enregistrée. Statistiques, XP et trophées recalculés.' : (saveStatus.cloudQueued ? 'Séance modifiée. Synchronisation cloud en cours ; vérifie le statut de synchronisation.' : 'Séance modifiée en mémoire, mais aucun stockage persistant disponible : exporte immédiatement le JSON.'), saveStatus.localSaved ? 'success' : 'warning');
+  }
 
 function filterHistory(filter, btn) {
   historyFilter = filter || 'all';
