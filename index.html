@@ -4925,7 +4925,26 @@ window.getDopamineCoachContext = function(session = {}, root = document) {
     }
 
     // Le contrôleur de fiche (consultation / modification) est défini dans le bloc dédié plus bas.
-    function openEditSession(id) {
+    // V43 — fiche activité inline : le bandeau et les onglets globaux restent visibles.
+window.dopamineInlinePanelState=window.dopamineInlinePanelState||{container:null,hidden:[]};
+window.showDopamineInlineActivityPanel=function(modal){
+ if(!modal)return;
+ const appContainer=document.getElementById('view-home')?.closest('.container')||document.querySelector('body > .container');
+ if(!appContainer)return;
+ const state=window.dopamineInlinePanelState;
+ if(modal.parentElement!==appContainer||appContainer.firstElementChild!==modal)appContainer.insertBefore(modal,appContainer.firstElementChild);
+ if(state.container!==appContainer||!state.hidden.length){state.container=appContainer;state.hidden=[];Array.from(appContainer.children).forEach(el=>{if(el===modal)return;state.hidden.push({el,display:el.style.display});el.dataset.dopamineHiddenForActivity='1';el.style.setProperty('display','none','important');});}
+ modal.style.setProperty('display','block','important');modal.setAttribute('aria-hidden','false');
+ window.scrollTo({top:Math.max(0,appContainer.getBoundingClientRect().top+window.scrollY-8),behavior:'smooth'});
+};
+window.hideDopamineInlineActivityPanel=function(modal){
+ const state=window.dopamineInlinePanelState||{};
+ if(modal){modal.style.setProperty('display','none','important');modal.setAttribute('aria-hidden','true');}
+ (state.hidden||[]).forEach(item=>{if(!item.el)return;item.el.style.removeProperty('display');if(item.display)item.el.style.display=item.display;delete item.el.dataset.dopamineHiddenForActivity;});
+ state.hidden=[];state.container=null;
+};
+
+function openEditSession(id) {
       const session = findDopamineSessionById(id);
       if (!session) { alert('Cette activité est introuvable.'); return; }
       const stableId = normalizeDopamineSessionId(session.id ?? session.supabaseId ?? session.supabase_id ?? session.stravaActivityId ?? id);
@@ -4969,7 +4988,7 @@ if (reminderEl) {
     reminderEl.textContent = '';
   }
 }
-      document.getElementById('edit-session-modal').style.display='block'; updateEditSessionFields(); refreshEditSessionFriendSuggestions();
+      window.showDopamineInlineActivityPanel(document.getElementById('edit-session-modal')); updateEditSessionFields(); refreshEditSessionFriendSuggestions();
 const resolvedStravaId = session.stravaActivityId || session.strava_id || session.externalId || (String(session.source || '').toLowerCase() === 'strava' && session.stravaDetails?.raw?.id ? session.stravaDetails.raw.id : null);
       if (resolvedStravaId && !session.stravaActivityId) session.stravaActivityId = resolvedStravaId;
       const detailBox=document.getElementById('edit-session-strava-details');
@@ -5330,10 +5349,9 @@ if (extraSource) {
       if (typeof populateDopamineSheetDetails === 'function') {
         populateDopamineSheetDetails(session);
       }
-      // Le mode édition direct doit lui aussi passer par le positionnement commun de la modale.
-      const modalForPosition = document.getElementById('edit-session-modal');
-      if (typeof window.positionModalBelowRibbon === 'function') window.positionModalBelowRibbon(modalForPosition);
+      // La fiche est désormais inline et pleine largeur : aucun positionnement flottant.
       if (typeof window.setDopamineSheetMode === 'function') window.setDopamineSheetMode('edit');
+      if (typeof window.refreshDopamineActivityMapSize === 'function') window.refreshDopamineActivityMapSize();
     }
     window.openEditSession = openEditSession;
 
@@ -5795,6 +5813,16 @@ const mapBox = document.getElementById('ad-map-box');
     };
 
     let dopamineActivityLeafletMap = null;
+    window.refreshDopamineActivityMapSize=function(){
+      const map=dopamineActivityLeafletMap;if(!map)return;
+      const refresh=()=>{if(!map.getContainer||!map.getContainer().isConnected)return;try{map.invalidateSize({animate:false,pan:false});}catch(e){try{map.invalidateSize();}catch(_){}}};
+      requestAnimationFrame(()=>{refresh();setTimeout(refresh,120);setTimeout(refresh,450);});
+    };
+    document.addEventListener('click',event=>{
+      const tab=event.target.closest('#dopamine-session-sheet [data-tab="allure"]');if(!tab)return;
+      setTimeout(()=>window.refreshDopamineActivityMapSize?.(),0);setTimeout(()=>window.refreshDopamineActivityMapSize?.(),180);setTimeout(()=>window.refreshDopamineActivityMapSize?.(),550);
+    },true);
+
     window.renderDopamineActivityLeaflet = async function(container, rawPoints, fallbackHtml) {
       const points = (rawPoints || []).map(p => [Number(p?.[0]), Number(p?.[1])]).filter(p => Number.isFinite(p[0]) && Number.isFinite(p[1]) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180);
       if (!container || points.length < 2) return;
@@ -5821,7 +5849,9 @@ const mapBox = document.getElementById('ad-map-box');
         window.L.control.scale({metric:true,imperial:false,position:'bottomleft'}).addTo(map);
         const fit = () => map.fitBounds(route.getBounds(), {padding:[22,22]}); fit();
         container.querySelector('[data-gps-recenter]')?.addEventListener('click', fit);
-        setTimeout(() => map.invalidateSize(), 120);
+        const refreshMapSize=()=>{if(!container.isConnected||dopamineActivityLeafletMap!==map)return;try{map.invalidateSize({animate:false,pan:false});}catch(_){try{map.invalidateSize();}catch(__){}}try{map.fitBounds(route.getBounds(),{padding:[22,22]});}catch(_){}};
+        requestAnimationFrame(()=>{refreshMapSize();setTimeout(refreshMapSize,180);setTimeout(refreshMapSize,650);});
+        tiles.on('load',refreshMapSize);
         let tileLoaded = false;
         tiles.once('load', () => { tileLoaded = true; });
         tiles.once('tileerror', () => { if (!tileLoaded) setTimeout(() => { if (!tileLoaded && container.isConnected && dopamineActivityLeafletMap === map) { try { map.remove(); } catch (_) {} dopamineActivityLeafletMap = null; container.innerHTML = fallbackHtml || '<p>Carte indisponible.</p>'; } }, 1800); });
@@ -8159,6 +8189,18 @@ document.addEventListener('DOMContentLoaded', () => {
       setTimeout(() => { if (window.supabaseClient && typeof refreshFriendHub === 'function') refreshFriendHub(); }, 900);
     });
 </script>
+<style id="dopamine-inline-activity-panel-v43">
+#edit-session-modal{display:none;position:relative!important;inset:auto!important;z-index:20!important;width:100%!important;max-width:none!important;margin:0 0 18px!important;padding:0!important;overflow:visible!important;background:transparent!important;box-sizing:border-box!important}
+#edit-session-modal .edit-session-dialog,#edit-session-modal #dopamine-session-sheet{width:100%!important;max-width:none!important;margin:0!important;box-sizing:border-box!important}
+#edit-session-modal .edit-session-dialog{border-radius:14px!important}
+#edit-session-modal .ad-grid-2{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)!important;align-items:start}
+#edit-session-modal #ad-map-box{min-height:300px!important;width:100%}
+#edit-session-modal #ad-map-box .leaflet-container{width:100%!important;min-height:280px!important}
+#edit-session-modal #ad-splits-body,#edit-session-modal #ad-splits-body td,#edit-session-modal #ad-splits-body th,#edit-session-modal table.ad-table th,#edit-session-modal table.ad-table td{white-space:nowrap}
+#edit-session-modal .ad-card:has(#ad-splits-body){overflow-x:auto}
+#edit-session-modal .ad-footer{position:sticky!important;bottom:0!important;z-index:30!important}
+@media(max-width:900px){#edit-session-modal .ad-grid-2{grid-template-columns:minmax(0,1fr)!important}#edit-session-modal #ad-map-box{min-height:240px!important}}
+</style>
 <div id="edit-session-modal" style="display:none;position:fixed;inset:0;z-index:10050;background:rgba(0,0,0,.82);padding:12px;overflow:auto;">
  <div class="edit-session-dialog" style="max-width:860px;margin:3vh auto;background:var(--card-bg,#101923);border:1px solid var(--card-border);border-radius:16px;padding:20px;">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;gap:10px;flex-wrap:wrap;">
@@ -9397,6 +9439,8 @@ window.isIndoorStravaActivity = function(act) {
 
   window.positionModalBelowRibbon = function(modalEl){
     if(!modalEl) return;
+    // V43 : la fiche activité est un panneau inline, elle ne doit plus être repositionnée comme une modale.
+    if(modalEl.id === 'edit-session-modal') return;
     const candidates = Array.from(document.querySelectorAll(
       '#main-header,.main-header,.app-header,.topbar,.navbar,header,nav'
     )).filter(el=>{
@@ -9520,7 +9564,8 @@ window.isIndoorStravaActivity = function(act) {
     if(!modal) return;
     window.currentEditingSessionId = null;
     delete modal.dataset.sessionId;
-    modal.style.display = 'none';
+    if(typeof window.hideDopamineInlineActivityPanel === 'function') window.hideDopamineInlineActivityPanel(modal);
+    else modal.style.display = 'none';
     modal.classList.remove('open', 'active', 'show', 'dopamine-inspect-mode');
     modal.style.removeProperty('--dopamine-sheet-top');
     delete modal.dataset.sheetMode;
