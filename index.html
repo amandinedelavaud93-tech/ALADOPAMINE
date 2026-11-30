@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>À LA DOPAMINE - Application Sportive Gamifiée (V44.1)</title>
+  <title>À LA DOPAMINE - Application Sportive Gamifiée (V44.1 - Étape 3)</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22%3E%3Crect width=%22128%22 height=%22128%22 rx=%2224%22 fill=%22%230b1422%22/%3E%3Cpath d=%22M68 13 29 70h27l-5 45 48-65H70z%22 fill=%22%23f97316%22 stroke=%22%23ffd08a%22 stroke-width=%223%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
@@ -989,7 +989,7 @@ header .nav-actions {gap:5px!important;min-width:0;}
                   <input type="number" id="natation-s" min="0" max="59" step="1" inputmode="numeric" placeholder="0" oninput="actualiserNatation()" class="form-control">
                 </div>
               </div>
-              <small id="natation-duration-preview" style="display:block;color:var(--text-sub);margin-top:4px;font-weight:600;">00 h 00 min 00 s</small>
+              <input type="hidden" id="natation-time" value="0"><small id="natation-duration-preview" style="display:block;color:var(--text-sub);margin-top:4px;font-weight:600;">00 h 00 min 00 s</small>
             </div>
             <!-- Plan d'eau & Lieu -->
             <div class="form-group">
@@ -1828,7 +1828,7 @@ header .nav-actions {gap:5px!important;min-width:0;}
       <hr style="border:0;border-top:1px solid var(--card-border);margin:12px 0;">
       <h4 style="font-size:.82rem;color:var(--bike-orange);margin-bottom:8px;"><i class="fa-solid fa-gauge-high"></i> Références de performance pour les zones</h4>
       <div class="calc-inputs-grid">
-        <div class="form-group"><label for="user-profile-ftp-watts">FTP / puissance seuil (watts)</label><input type="number" id="user-profile-ftp-watts" min="0" max="1000" step="1" placeholder="Ex. 230"><small style="color:var(--text-sub);font-size:.68rem;">Référence de puissance personnelle pour calculer les zones.</small></div>
+        <div class="form-group"><label for="user-profile-ftp-watts">FTP vélo (watts)</label><input type="number" id="user-profile-ftp-watts" min="0" max="1000" step="1" placeholder="Ex. 230"><small style="color:var(--text-sub);font-size:.68rem;">Référence de puissance personnelle pour calculer les zones.</small></div>
         <div class="form-group"><label for="user-profile-threshold-pace">Allure seuil course (min/km)</label><input type="hidden" id="user-profile-threshold-pace"><div style="display:flex;gap:8px;align-items:center"><select id="v441-pace-min" aria-label="Minutes"></select><span>:</span><select id="v441-pace-sec" aria-label="Secondes"></select><span>min/km</span></div><small style="color:var(--text-sub);font-size:.68rem;">Format minutes:secondes par km.</small></div>
       </div>
       <hr style="border:0;border-top:1px solid var(--card-border);margin:12px 0;">
@@ -3578,7 +3578,7 @@ function actualiserNatation() {
   // 3. Affichage de l'aperçu distance en direct
   const previewDist = document.getElementById('natation-dist-preview');
   if (previewDist) {
-    if (!kmEl.value && !mEl.value) {
+    if (!kmEl?.value && !mEl?.value) {
       previewDist.textContent = '0 km';
     } else {
       previewDist.textContent = totalKm.toLocaleString('fr-FR', { maximumFractionDigits: 3 }) + ' km';
@@ -3588,7 +3588,7 @@ function actualiserNatation() {
   // 4. Affichage de l'aperçu durée en direct
   const previewDur = document.getElementById('natation-duration-preview');
   if (previewDur) {
-    if (!hEl.value && !mTimeEl.value && !sEl.value) {
+    if (!hEl?.value && !mTimeEl?.value && !sEl?.value) {
       previewDur.textContent = '00 h 00 min 00 s';
     } else {
       const pad = (n) => n.toString().padStart(2, '0');
@@ -3854,17 +3854,18 @@ function isSameCalendarDay(d1, d2) {
       }
       const selectedActivity = formSport === 'autres' ? (document.getElementById('autres-sport-select')?.value || 'Autre') : '';
       const actualSport = formSport === 'autres' ? (selectedActivity === 'HIIT' ? 'hiit' : 'autres') : formSport;
+      const field = id => document.getElementById(id)?.value ?? '';
       let dist = 0, time = 0, elev = 0;
-      if (formSport === 'natation') { dist = parseLocalizedNumber(document.getElementById('natation-dist').value); time = parseFloat(document.getElementById('natation-time').value); }
+      if (formSport === 'natation') { dist = parseLocalizedNumber(field('natation-dist')); time = parseFloat(field('natation-time')); }
       else if (formSport === 'velo' || formSport === 'course' || formSport === 'marche') {
-        dist = parseLocalizedNumber(document.getElementById(`${formSport}-dist`).value);
-        time = parseFloat(document.getElementById(`${formSport}-time`).value);
+        dist = parseLocalizedNumber(field(`${formSport}-dist`));
+        time = parseFloat(field(`${formSport}-time`));
         elev = parseFloat(document.getElementById(`${formSport}-elev`)?.value) || 0;
       } else {
         time = actualSport === 'hiit'
           ? (parseFloat(document.getElementById('hiit-time')?.value) || 0)
-          : parseFloat(document.getElementById('autres-time').value);
-        dist = actualSport === 'hiit' ? 0 : (parseLocalizedNumber(document.getElementById('autres-dist').value) || 0);
+          : parseFloat(field('autres-time'));
+        dist = actualSport === 'hiit' ? 0 : (parseLocalizedNumber(field('autres-dist')) || 0);
       }
       if (!Number.isFinite(time) || time <= 0) { alert("La durée doit être un nombre supérieur à zéro."); return; }
       if (!['hiit', 'autres'].includes(actualSport) && (!Number.isFinite(dist) || dist <= 0)) { alert("La distance doit être un nombre supérieur à zéro."); return; }
@@ -3928,6 +3929,8 @@ function isSameCalendarDay(d1, d2) {
       recalculateStatsFromHistory(); checkTrophiesUnlock(); renderHistory();
       triggerAchievementPopup(`Séance validée ! +${baseXp} XP`);
       showPage('stats');
+      const status=window.lastDopamineSaveStatus||{};
+      showDopamineSaveToast(status.localSaved?'Séance enregistrée localement.'+(status.cloudQueued?' Synchronisation en cours.':''): 'Séance en mémoire : sauvegarde persistante à vérifier.',status.localSaved?'success':'warning');
     }
 
     function competitionTimeField(id, label, defaults = {}) {
@@ -5390,7 +5393,7 @@ async function loadStravaActivityDetails(session) {
         hasHeartrate:!!d.has_heartrate,averageHeartrate:d.average_heartrate??null,maxHeartrate:d.max_heartrate??null,
         averageCadence:d.average_cadence??null,deviceWatts:!!d.device_watts,averageWatts:d.average_watts??null,
         maxWatts:d.max_watts??null,weightedAverageWatts:d.weighted_average_watts??null,kilojoules:d.kilojoules??null,
-        calories:d.calories??null,sufferScore:d.suffer_score??null,workoutType:d.workout_type??null,
+        calories:d.calories??null,sufferScore:d.suffer_score??null,perceivedExertion:d.perceived_exertion??previousDetails.perceivedExertion??null,workoutType:d.workout_type??null,
         trainer:!!d.trainer,commute:!!d.commute,private:!!d.private,manual:!!d.manual,gear:d.gear||null,
         deviceName:d.device_name||null,map:d.map||null,startLatlng:d.start_latlng||null,endLatlng:d.end_latlng||null,
         kudosCount:d.kudos_count??0,commentCount:d.comment_count??0,photoCount:d.total_photo_count??0,
@@ -5447,6 +5450,8 @@ function populateDopamineSheetDetails(session) {
         const hasPower = splits.some(x => Number(x.average_watts) > 0);
         const hasCadence = splits.some(x => Number(x.average_cadence) > 0);
         const hasVap = !isBike && splits.some(x => Number(x.average_grade_adjusted_speed || x.vap || x.adjusted_speed) > 0);
+        let cumulative=0;
+        const metricSplits = splits === d.splitsMetric || isBike;
         if (head) head.innerHTML = headers.map((h,i) => `<th data-col-index="${i}">${h}</th>`).join('');
         const visibleHeaders = headers.filter(h => !(h==='Puissance'&&!hasPower) && !(h==='Cadence'&&!hasCadence) && !(h==='VAP'&&!hasVap));
         splitsBody.innerHTML = splits.length ? splits.map((part, idx) => {
@@ -5461,6 +5466,8 @@ function populateDopamineSheetDetails(session) {
           const bpm = Number(part.average_heartrate) > 0 ? `${Math.round(part.average_heartrate)} bpm` : '--';
           const kmLabel = isBike ? `Km ${idx+1}` : `Km ${idx+1}`;
           const cells = isBike ? [kmLabel,stravaTime(part.moving_time || part.elapsed_time),speedValue,power,elevation,bpm,cadenceValue] : [kmLabel,stravaTime(part.moving_time || part.elapsed_time),pace,vap,speedValue,elevation,bpm,cadenceValue];
+          const from=cumulative; cumulative+=Number(part.distance)||0;
+          if(metricSplits && cumulative>from) cells[0]=`<button type="button" class="ad-lap-gps" data-from="${from}" data-to="${cumulative}" title="Repérer sur la carte">${kmLabel}</button>`;
           return `<tr>${cells.map((v,i)=>`<td data-col-index="${i}">${v}</td>`).join('')}</tr>`;
         }).join('') : `<tr><td colspan="${visibleHeaders.length}" style="color:#a9bdc8;">${isBike?'Flux GPS détaillé absent : les kilomètres vélo ne peuvent pas être reconstruits pour cette sortie.':'Aucun temps intermédiaire transmis par Strava pour cette sortie.'}</td></tr>`;
         const hide = new Set();
@@ -5477,6 +5484,13 @@ function populateDopamineSheetDetails(session) {
       const averagesBox = document.getElementById('ad-chart-averages');
       const streams = Array.isArray(d.streams) ? Object.fromEntries(d.streams.filter(x=>x?.type).map(x=>[x.type,x])) : (d.streams || {});
       const streamData = key => Array.isArray(streams?.[key]?.data) ? streams[key].data : (Array.isArray(streams?.[key]) ? streams[key] : []);
+      const vapToggle=document.querySelector('#ad-chart-toggles input[data-stream="vap"]');
+      const vapSplits=Array.isArray(d.splitsMetric)?d.splitsMetric:[];
+      const vapRows=vapSplits.map((p,i)=>({x:i+1,y:Number(p.average_grade_adjusted_speed)>0?1000/Number(p.average_grade_adjusted_speed)/60:null}));
+      let vapFallback=document.getElementById('ad-vap-splits-v443');
+      if(!vapFallback&&toggles){vapFallback=document.createElement('div');vapFallback.id='ad-vap-splits-v443';toggles.after(vapFallback);}
+      if(vapFallback){vapFallback.textContent='';if(!streamData('grade_adjusted_speed').length){const valid=vapRows.filter(p=>p.y!==null);if(valid.length){const button=document.createElement('button');button.type='button';button.textContent='VAP par kilomètre';button.onclick=()=>{const text=valid.map(p=>'Km '+p.x+' : '+formatActivityPace(p.y)+' /km').join(' · ');out.textContent=out.textContent?'':text;};const out=document.createElement('p');vapFallback.append(button,out);}else{vapFallback.textContent='VAP non transmise pour cette séance.';}}}
+
       const distanceStream = streamData('distance');
       const timeStream=streamData('time'); const labels = distanceStream.length>=2?distanceStream.map(v=>(Number(v)/1000).toFixed(2)):timeStream.map(v=>(Number(v)/60).toFixed(1));
       const isBikeActivity = String(session.sport || '').toLowerCase() === 'velo';
@@ -5529,6 +5543,7 @@ function populateDopamineSheetDetails(session) {
       }
 
 const mapBox = document.getElementById('ad-map-box');
+      window.adLapGps = null;
       if (mapBox) {
         const fallbackMapHtml = buildGpsSvgTrace(d, session);
         mapBox.innerHTML = fallbackMapHtml;
@@ -5536,7 +5551,7 @@ const mapBox = document.getElementById('ad-map-box');
         const encoded = d.map?.polyline || d.map?.summary_polyline || session.routePolyline || session.polyline || '';
         const gpsPoints = latlngData.length >= 2 ? latlngData : (typeof decodeStravaPolyline === 'function' ? decodeStravaPolyline(encoded) : []);
         if (gpsPoints.length >= 2 && typeof window.renderDopamineActivityLeaflet === 'function') {
-          window.renderDopamineActivityLeaflet(mapBox, gpsPoints, fallbackMapHtml).catch(err => {
+          window.renderDopamineActivityLeaflet(mapBox, gpsPoints, fallbackMapHtml, latlngData.length===distanceStream.length ? distanceStream : []).catch(err => {
             console.warn('Carte Leaflet indisponible, affichage du tracé de secours :', err);
             mapBox.innerHTML = fallbackMapHtml;
           });
@@ -5590,7 +5605,7 @@ const mapBox = document.getElementById('ad-map-box');
           ];
           paceZoneHtml = `<div style="margin:12px 0 16px"><h4 style="margin:0 0 8px;color:#f97316;font-size:.88rem">Zones d’allure indicatives · seuil ${Math.floor(paceSeconds/60)}:${String(paceSeconds%60).padStart(2,'0')} /km</h4>${paceBands.map(b=>{const pct=Math.round(validSpeeds.filter(v=>v>=thresholdSpeed*b.min&&v<thresholdSpeed*b.max).length/validSpeeds.length*100);return `<div style="margin:6px 0"><div style="display:flex;justify-content:space-between;font-size:.75rem"><span>${b.name}</span><strong>${pct}%</strong></div><div style="height:7px;background:rgba(255,255,255,.1);border-radius:8px;overflow:hidden"><div style="height:100%;width:${pct}%;background:${b.color}"></div></div></div>`}).join('')}<p style="font-size:.68rem;color:#94a3b8;margin:6px 0 0">Répartition indicative calculée à partir de la vitesse GPS et de ton allure seuil de référence.</p></div>`;
         }
-        const ftp = Number(appData?.user?.ftpWatts || 0);
+        const ftp = paceDiscipline === 'velo' ? Number(appData?.user?.ftpWatts || 0) : 0;
         let ftpZoneHtml = '';
         if (validWatts.length && ftp > 0) {
           const powerBands = [
@@ -5622,7 +5637,7 @@ const mapBox = document.getElementById('ad-map-box');
       if (zonesMetrics) {
         zonesMetrics.innerHTML = `
           <div class="ad-grid-4">
-            <div class="ad-stat"><span>Effort relatif · Strava</span><strong>${d.sufferScore ?? '--'}</strong><small>Indice d’intensité globale estimé par Strava. Plus il est élevé, plus la séance a représenté une charge importante.</small></div>
+            <div class="ad-stat"><span>Ressenti transmis · Strava</span><strong>${stravaSafeText(d.perceivedExertion ?? "Non transmis")}</strong><small>Distinct du RPE saisi et de l’effort relatif.</small></div><div class="ad-stat"><span>Effort relatif · Strava</span><strong>${d.sufferScore ?? '--'}</strong><small>Indice d’intensité globale estimé par Strava. Plus il est élevé, plus la séance a représenté une charge importante.</small></div>
             <div class="ad-stat"><span>Puissance pondérée</span><strong>${d.weightedAverageWatts ? `${d.weightedAverageWatts} W` : '--'}</strong><small>Puissance qui tient compte des variations d’effort. Surtout pertinente avec un capteur vélo ; en course sans capteur dédié, elle peut ne pas être disponible.</small></div>
             <div class="ad-stat"><span>Énergie mécanique</span><strong>${d.kilojoules ? `${d.kilojoules} kJ` : '--'}</strong><small>Travail mécanique estimé pendant l’activité. Ce n’est pas la même chose que les calories alimentaires.</small></div>
             <div class="ad-stat"><span>Appareil</span><strong>${stravaSafeText(d.deviceName || '--')}</strong><small>Montre, compteur ou appareil transmis par la source.</small></div>
@@ -5805,7 +5820,7 @@ const mapBox = document.getElementById('ad-map-box');
       setTimeout(()=>window.refreshDopamineActivityMapSize?.(),0);setTimeout(()=>window.refreshDopamineActivityMapSize?.(),180);setTimeout(()=>window.refreshDopamineActivityMapSize?.(),550);
     },true);
 
-    window.renderDopamineActivityLeaflet = async function(container, rawPoints, fallbackHtml) {
+    window.renderDopamineActivityLeaflet = async function(container, rawPoints, fallbackHtml, distances=[]) {
       const points = (rawPoints || []).map(p => [Number(p?.[0]), Number(p?.[1])]).filter(p => Number.isFinite(p[0]) && Number.isFinite(p[1]) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180);
       if (!container || points.length < 2) return;
       const ensureLeaflet = () => new Promise((resolve, reject) => {
@@ -5829,7 +5844,14 @@ const mapBox = document.getElementById('ad-map-box');
         window.L.circleMarker(points[0], {radius:6,color:'#052e16',weight:2,fillColor:'#22c55e',fillOpacity:1}).bindTooltip('Départ').addTo(map);
         window.L.circleMarker(points[points.length-1], {radius:6,color:'#450a0a',weight:2,fillColor:'#ef4444',fillOpacity:1}).bindTooltip('Arrivée').addTo(map);
         window.L.control.scale({metric:true,imperial:false,position:'bottomleft'}).addTo(map);
-        const fit = () => map.fitBounds(route.getBounds(), {padding:[22,22]}); fit();
+        let highlight=null;
+        const fit = () => {if(highlight){highlight.remove();highlight=null;} map.fitBounds(route.getBounds(), {padding:[22,22]});}; fit();
+        if(distances.length===points.length && points.length===rawPoints.length && distances.every((v,i)=>v!=null&&Number.isFinite(Number(v))&&(!i||Number(v)>=Number(distances[i-1])))) window.adLapGps=(from,to)=>{
+          if(dopamineActivityLeafletMap!==map || !container.contains(map.getContainer())) return false;
+          const selected=points.filter((p,i)=>Number(distances[i])>=from&&Number(distances[i])<=to);
+          if(selected.length<2)return false;
+          if(highlight)highlight.remove(); highlight=window.L.polyline(selected,{color:'#ff7900',weight:8}).addTo(map);map.fitBounds(highlight.getBounds(),{padding:[25,25]});return true;
+        };
         container.querySelector('[data-gps-recenter]')?.addEventListener('click', fit);
         const refreshMapSize=()=>{if(!container.isConnected||dopamineActivityLeafletMap!==map)return;try{map.invalidateSize({animate:false,pan:false});}catch(_){try{map.invalidateSize();}catch(__){}}try{map.fitBounds(route.getBounds(),{padding:[22,22]});}catch(_){}};
         requestAnimationFrame(()=>{refreshMapSize();setTimeout(refreshMapSize,180);setTimeout(refreshMapSize,650);});
@@ -7515,9 +7537,9 @@ let cloudSaveTimer = null;
       toast.style.borderColor = kind === 'warning' ? '#f59e0b' : '#22c55e';
       toast.style.background = kind === 'warning' ? '#30220d' : '#10251c';
       toast.style.color = kind === 'warning' ? '#fde68a' : '#dcfce7';
-      toast.textContent = message; toast.style.display = 'block';
+      toast.setAttribute('role','status'); toast.setAttribute('aria-live','polite'); toast.textContent = message; toast.style.display = 'block';
       clearTimeout(window.__dopamineToastTimer);
-      window.__dopamineToastTimer = setTimeout(() => { if (toast) toast.style.display = 'none'; }, 3600);
+      window.__dopamineToastTimer = setTimeout(() => { if (toast) toast.style.display = 'none'; }, 6500);
     }
 
     function saveAppData() {
@@ -9681,3 +9703,5 @@ window.isIndoorStravaActivity = function(act) {
  window.refreshStravaToken=async function(auth){if(!auth?.refresh_token)return null;try{const r=await fetch('/api/strava/callback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refresh_token:auth.refresh_token})});if(!r.ok)return null;const data=await r.json();if(!data.access_token)return null;const merged={...auth,...data};localStorage.setItem(window.getStravaStorageKey(),JSON.stringify(merged));return merged;}catch(e){console.warn('Renouvellement Strava impossible');return null;}};
 })();
 </script>
+
+<style>.ad-lap-gps{background:transparent;color:inherit;border:1px solid #64748b;border-radius:6px;padding:5px;cursor:pointer}.ad-lap-gps:focus-visible{outline:2px solid #ff7900}</style><script>document.addEventListener('click',function(e){const b=e.target.closest('.ad-lap-gps');if(!b)return;if(!window.adLapGps?.(Number(b.dataset.from),Number(b.dataset.to)))showDopamineSaveToast('Position du kilomètre indisponible : flux GPS et distance nécessaires.','warning');});</script>
