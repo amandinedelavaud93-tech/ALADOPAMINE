@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>À LA DOPAMINE - Application Sportive Gamifiée (V44)</title>
+  <title>À LA DOPAMINE - Application Sportive Gamifiée (V44.1)</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22%3E%3Crect width=%22128%22 height=%22128%22 rx=%2224%22 fill=%22%230b1422%22/%3E%3Cpath d=%22M68 13 29 70h27l-5 45 48-65H70z%22 fill=%22%23f97316%22 stroke=%22%23ffd08a%22 stroke-width=%223%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
@@ -1829,7 +1829,7 @@ header .nav-actions {gap:5px!important;min-width:0;}
       <h4 style="font-size:.82rem;color:var(--bike-orange);margin-bottom:8px;"><i class="fa-solid fa-gauge-high"></i> Références de performance pour les zones</h4>
       <div class="calc-inputs-grid">
         <div class="form-group"><label for="user-profile-ftp-watts">FTP / puissance seuil (watts)</label><input type="number" id="user-profile-ftp-watts" min="0" max="1000" step="1" placeholder="Ex. 230"><small style="color:var(--text-sub);font-size:.68rem;">Référence de puissance personnelle pour calculer les zones.</small></div>
-        <div class="form-group"><label for="user-profile-threshold-pace">Allure seuil course (min/km)</label><input type="text" id="user-profile-threshold-pace" inputmode="decimal" placeholder="Ex. 4:30"><small style="color:var(--text-sub);font-size:.68rem;">Format minutes:secondes par km.</small></div>
+        <div class="form-group"><label for="user-profile-threshold-pace">Allure seuil course (min/km)</label><input type="hidden" id="user-profile-threshold-pace"><div style="display:flex;gap:8px;align-items:center"><select id="v441-pace-min" aria-label="Minutes"></select><span>:</span><select id="v441-pace-sec" aria-label="Secondes"></select><span>min/km</span></div><small style="color:var(--text-sub);font-size:.68rem;">Format minutes:secondes par km.</small></div>
       </div>
       <hr style="border:0;border-top:1px solid var(--card-border);margin:12px 0;">
       <!-- 📡 PASSERELLES ET CONNEXIONS GPS -->
@@ -2457,6 +2457,7 @@ Progression prévue avec semaines allégées et affûtage lorsque la durée le p
         if (!window.profileCityAutocompleteReady) { setupProfileCityAutocomplete(); window.profileCityAutocompleteReady = true; }
         set('user-profile-age', u.age || ''); set('user-profile-weight', u.weight || ''); set('user-profile-height', u.height || ''); set('user-profile-sex', u.sex);
         set('user-profile-level', u.levelSportif || 'debutant'); set('user-profile-fcmax-course', u.fcmaxCourse || ''); set('user-profile-fcmax-velo', u.fcmaxVelo || ''); set('user-profile-fcmax-natation', u.fcmaxNatation || ''); set('user-profile-ftp-watts', u.ftpWatts || ''); set('user-profile-threshold-pace', u.thresholdPace || '');
+        if(window.syncV441Pace) window.syncV441Pace();
         set('user-profile-visibility', u.visibility || 'private');
         set('user-profile-phone', u.phone || '');
         updatePhoneVerificationBadge();
@@ -2677,7 +2678,7 @@ async function saveUserProfile() {
             visibility: val('user-profile-visibility') || 'private'
         });
 
-        u.favoriteSports = Array.from(document.querySelectorAll('input[name="favorite-sport"]:checked, input[name="favorite_sports"]:checked, input[name*="sport"]:checked'))            .filter(v => v && v !== 'on' && v !== 'true');
+        u.favoriteSports = Array.from(document.querySelectorAll('input[name="favorite-sport"]:checked'), el => el.value);
         u.privacy = {
             age: !!document.getElementById('privacy-show-age')?.checked,
             weight: !!document.getElementById('privacy-show-weight')?.checked,
@@ -5380,7 +5381,7 @@ async function loadStravaActivityDetails(session) {
       const activityId = session?.stravaActivityId || session?.strava_id || session?.externalId;
       if(!activityId) return;
       session.stravaActivityId = activityId;
-      const hasFullDetails = session.stravaDetailsLoaded && session.stravaDetails && ((Array.isArray(session.stravaDetails.splitsMetric) && session.stravaDetails.splitsMetric.length > 0) || session.stravaDetails.streams);
+      const hasFullDetails = session.stravaDetailsLoaded && Object.values(session.stravaDetails?.streams || {}).some(v => (Array.isArray(v) ? v : v?.data || []).length > 1);
       if(hasFullDetails){
         renderStravaActivityDetails(session);
         if(typeof populateDopamineSheetDetails==='function') populateDopamineSheetDetails(session);
@@ -5518,7 +5519,7 @@ function populateDopamineSheetDetails(session) {
       const chartEmpty = document.getElementById('ad-curves-empty');
       const toggles = document.getElementById('ad-chart-toggles');
       const averagesBox = document.getElementById('ad-chart-averages');
-      const streams = d.streams || {};
+      const streams = Array.isArray(d.streams) ? Object.fromEntries(d.streams.filter(x=>x?.type).map(x=>[x.type,x])) : (d.streams || {});
       const streamData = key => Array.isArray(streams?.[key]?.data) ? streams[key].data : (Array.isArray(streams?.[key]) ? streams[key] : []);
       const distanceStream = streamData('distance');
       const labels = distanceStream.map(v => (Number(v) / 1000).toFixed(2));
@@ -5542,12 +5543,13 @@ function populateDopamineSheetDetails(session) {
       if (paceLabel) paceLabel.textContent = isBikeActivity ? 'Vitesse' : 'Allure';
       if (toggles) toggles.querySelectorAll('label').forEach(label => {
         const input = label.querySelector('input[data-stream]');
-        if (input) label.style.display = available.some(def => def.key === input.dataset.stream) || input.dataset.stream === 'vap' ? '' : 'none';
+        if (input) { const ok=available.some(def => def.key === input.dataset.stream); label.style.display=''; input.disabled=!ok; label.title=ok?'':'Donnée non disponible'; if(!ok) input.checked=false; }
       });
       if (window.adDopamineActivityChart) { window.adDopamineActivityChart.destroy(); window.adDopamineActivityChart = null; }
       if (chartCanvas && window.Chart && available.length) {
         if (chartEmpty) chartEmpty.style.display = 'none';
         const selected = () => Array.from(toggles?.querySelectorAll('input[data-stream]:checked') || []).map(el => el.dataset.stream);
+        if (!available.some(def=>selected().includes(def.key))) { const first=toggles?.querySelector(`input[data-stream="${available[0].key}"]`); if(first) first.checked=true; }
         const buildDatasets = () => available.filter(def => selected().includes(def.key)).map(def => ({
           label:def.label, data:def.values.map(def.convert), yAxisID:def.axis, borderColor:def.color, backgroundColor:def.color,
           pointRadius:0, borderWidth:2, tension:.22, spanGaps:true
@@ -5678,7 +5680,7 @@ const mapBox = document.getElementById('ad-map-box');
           if (effortHeaders?.[2]) effortHeaders[2].textContent = isBikeEffort ? 'Vitesse moyenne' : 'Allure';
           let efforts = Array.isArray(d.bestEfforts) ? d.bestEfforts.slice() : [];
           if (!efforts.length && String(session.sport || '').toLowerCase() === 'velo') {
-            const streams = d.streams || {};
+            const streams = Array.isArray(d.streams) ? Object.fromEntries(d.streams.filter(x=>x?.type).map(x=>[x.type,x])) : (d.streams || {});
             const getStream = key => Array.isArray(streams?.[key]?.data) ? streams[key].data : (Array.isArray(streams?.[key]) ? streams[key] : []);
             const distances = getStream('distance').map(Number);
             const times = getStream('time').map(Number);
@@ -6100,7 +6102,10 @@ function saveEditedSession() {
       const session = findDopamineSessionById(activeId || val('id'));
       if (!session) { alert('Cette activité est introuvable dans l’historique actif. Recharge la page et vérifie la synchronisation avant de réessayer.'); closeEditSession(); return; }
       const annexValue = key => document.getElementById(`ad-extra-${key}`)?.value;
-      const title=String(val('title')||'').trim(), date=val('date'), sport=String(annexValue('sport') ?? val('sport') ?? 'hiit');
+      const title=String(val('title')||session.title||'').trim(), date=String(val('date')||session.date||'').slice(0,10);
+      const rawSport=String(annexValue('sport') || val('sport') || session.sport || '');
+      const category=normalizeHistorySportCategory({sport:rawSport});
+      const sport=category==='hiit-autres' ? (rawSport==='autres'?'autres':'hiit') : category;
       const h=Number(val('hours')||0),m=Number(val('minutes')||0),sec=Number(val('seconds')||0),durationSeconds=h*3600+m*60+sec,durationMinutes=durationSeconds/60;
       const distance=Number(val('distance')||0),elevation=Number(val('elevation')||0),bpm=Number(val('bpm')||0),rpe=Number(val('rpe')||5),calories=Number(val('calories')||0),watts=Number(val('watts')||0),cadence=Number(val('cadence')||0),averageSpeedKmh=Number(val('average-speed')||0),maxSpeedKmh=Number(val('max-speed')||0);
       if(!title||!date||!['natation','velo','course','marche','hiit','autres','competition'].includes(sport)){alert('Vérifie le titre, la date et la discipline.');return;}
@@ -6116,7 +6121,7 @@ function saveEditedSession() {
         distance:`${distance} km`,rawVal:['hiit','autres'].includes(sport)?durationMinutes:distance,
         elevationM:Math.round(elevation),averageBpm:bpm,rpe,feeling:val('feeling')||getRPEFeeling(rpe),
         comment:String(val('comment')||'').trim().slice(0,1500),calories:Math.round(calories),
-        source:val('source')||'manual',partners:String(val('partners')||'').split(',').map(x=>x.trim()).filter(Boolean),
+        source:val('source')||'manual',partners:Array.from(new Map(String(val('partners')||'').split(',').map(x=>x.trim()).filter(Boolean).map(x=>[x.toLocaleLowerCase('fr'),x])).values()),
         watts:watts||null,averageWatts:watts||session.averageWatts||null,cadence:cadence||null,
         averageCadence:cadence||session.averageCadence||null,averageSpeedKmh:averageSpeedKmh||null,
         maxSpeedKmh:maxSpeedKmh||null,terrain:String(annexValue('terrain') ?? val('terrain') ?? '').trim()||null,
@@ -9049,7 +9054,7 @@ const esc = (value) =>
       const last = series[series.length - 1] || { ctl: 0, atl: 0, tsb: 0 };
 
       const cards = [
-        ['CTL', last.ctl.toFixed(1), 'Charge chronique'],
+        ['CTL', last.ctl.toFixed(1), 'Condition physique : charge sur 42 jours'],
         ['ATL', last.atl.toFixed(1), 'Charge récente'],
         [
           'TSB',
@@ -9697,5 +9702,17 @@ window.isIndoorStravaActivity = function(act) {
       alert(`Erreur connexion Strava : ${err.message || err}`);
     }
   };
+})();
+</script>
+<style>#history-incomplete-filter{color:#ef4444;border-color:#ef4444} #profile-friends-v44[hidden]{display:none!important} #ad-chart-averages{display:flex;flex-wrap:wrap;gap:8px} .ad-chart-average{padding:6px 9px;border:1px solid var(--card-border);border-radius:6px}</style>
+<script>
+(function(){
+ const menu=document.getElementById('activity-submenu-bar'), btn=document.getElementById('discipline-toggle');
+ function close(){if(menu)menu.hidden=true;if(btn)btn.setAttribute('aria-expanded','false');}
+ if(btn&&menu){btn.addEventListener('click',e=>{e.stopPropagation();menu.hidden=!menu.hidden;btn.setAttribute('aria-expanded',String(!menu.hidden));});menu.addEventListener('click',e=>{if(e.target.closest('button'))close();});document.addEventListener('click',e=>{if(!menu.contains(e.target)&&!btn.contains(e.target))close();});document.addEventListener('keydown',e=>{if(e.key==='Escape')close();});}
+ window.openProfileFriendsV44=window.openProfileFriendsModal=function(tab='friends'){const modal=document.getElementById('user-profile-modal');if(modal&&getComputedStyle(modal).display==='none')toggleProfileModal(true);const panel=document.getElementById('profile-friends-v44');if(panel){panel.hidden=false;switchFriendTab(tab);panel.scrollIntoView({block:'nearest'});}};
+ const m=document.getElementById('v441-pace-min'), sec=document.getElementById('v441-pace-sec'), hidden=document.getElementById('user-profile-threshold-pace');
+ if(m&&sec&&hidden){m.add(new Option('—',''));for(let i=1;i<=30;i++)m.add(new Option(i,i));for(let i=0;i<60;i++)sec.add(new Option(String(i).padStart(2,'0'),i));window.syncV441Pace=()=>{const match=String(hidden.value).match(/^(\d{1,2})[:.,](\d{1,2})$/);m.value=match?String(Number(match[1])):'';sec.value=match?String(Number(match[2])):'0';};m.onchange=sec.onchange=()=>{hidden.value=m.value?`${m.value}:${String(sec.value).padStart(2,'0')}`:'';};}
+ window.refreshStravaToken=async function(auth){if(!auth?.refresh_token)return null;try{const r=await fetch('/api/strava/callback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refresh_token:auth.refresh_token})});if(!r.ok)return null;const data=await r.json();if(!data.access_token)return null;const merged={...auth,...data};localStorage.setItem(window.getStravaStorageKey(),JSON.stringify(merged));return merged;}catch(e){console.warn('Renouvellement Strava impossible');return null;}};
 })();
 </script>
