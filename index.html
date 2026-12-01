@@ -3806,6 +3806,7 @@ function isSameCalendarDay(d1, d2) {
   return kept;
 }
     function saveCurrentSession(sport) {
+      if(window.v484Busy?.(sport)){alert('Patiente pendant la preparation des photos.');return;}
       const supportedSports = ['natation', 'velo', 'course', 'marche', 'hiit', 'autres'];
       if (!supportedSports.includes(sport)) { alert("Le sport sélectionné n'est pas reconnu."); return; }
 
@@ -3871,7 +3872,7 @@ function isSameCalendarDay(d1, d2) {
         waterCondition: formSport === 'natation' ? (document.getElementById('natation-water')?.value || null) : null,
         waterPlace: formSport === 'natation' ? (document.getElementById('natation-location')?.value || 'piscine') : null,
         weather: formSport==='natation' && field('natation-location')==='piscine' && field('natation-pool-environment')==='interieur' ? 'interieur' : (document.getElementById(`${formSport}-weather`)?.value || null),
-        calories: Math.round(time * 9), source: 'manual', partners: window.v48Partners?.(formSport) || [], is_competition: false
+        calories: Math.round(time * 9), source: 'manual', partners: window.v48Partners?.(formSport) || [], photos: window.v484Photos?.(formSport) || [], is_competition: false
       };
       const duplicate = null; // Aucune validation Strava obligatoire pour une saisie manuelle.
       if (duplicate && duplicate.source && duplicate.source !== 'manual') {
@@ -3894,7 +3895,7 @@ function isSameCalendarDay(d1, d2) {
       if(formSport==='natation') actualiserNatation(); else actualiserDistanceActivite(formSport);
       resetActivityDuration(formSport);
       resetManualRpeV46(formSport);
-      window.v483ResetManual?.(formSport);
+      window.v483ResetManual?.(formSport); window.v484Reset?.(formSport);
       if (actualSport === 'hiit') {
         const hiitTime = document.getElementById('hiit-time'); if (hiitTime) hiitTime.value = '';
         const hiitBpm = document.getElementById('hiit-bpm'); if (hiitBpm) hiitBpm.value = '';
@@ -6675,7 +6676,7 @@ async function loadFriendsList() {
     const { data: rows, error } = await supabaseClient.from('friendships').select('id,sender_id,receiver_id')
       .eq('status','accepted').or(`sender_id.eq.${user.id},receiver_id.eq.${user.id}`);
     if (error) throw error;
-    if (!rows?.length) { container.innerHTML='<div style="padding:15px;color:var(--text-sub);text-align:center;">Tu n’as pas encore d’amis. Recherche un pseudo pour commencer !</div>'; return; }
+    if (!rows?.length) { window.currentFriends=[]; container.innerHTML='<div style="padding:15px;color:var(--text-sub);text-align:center;">Tu n’as pas encore d’amis. Recherche un pseudo pour commencer !</div>'; return; }
     const friendIds = rows.map(r=>r.sender_id===user.id?r.receiver_id:r.sender_id);
     const { data: profiles, error: pError } = await supabaseClient.from('profiles').select('id,username,city,photo_url').in('id',friendIds);
     if (pError) throw pError;
@@ -9815,7 +9816,7 @@ g('view-competition')?.addEventListener('input',e=>{if(e.target.id?.startsWith('
  const bands=page.querySelectorAll('.v48-band'),ctx=bands[0]?.querySelector('.calc-inputs-grid'),perf=bands[1]?.querySelector('.calc-inputs-grid');if(!ctx||!perf)continue;
  for(const [k,c] of [['date','v483-date'],['manual-clock','v483-clock'],['manual-type','v483-type']])group(sp+'-'+k)?.classList.add(c);
  for(const k of ['bpm','elev','watts','cadence'])group(sp+'-'+k)?.classList.add('v483-small');
- if(sp==='natation'){const water=group('natation-location');if(water){const br=document.createElement('div');br.className='v483-break';br.setAttribute('aria-hidden','true');water.before(br);}}
+ 
  }
  window.v483ResetManual=function(sp){
  for(const k of ['manual-type','terrain','location','water','weather','sport-select']){const el=g(sp+'-'+k);if(el?.tagName==='SELECT')el.selectedIndex=0;}
@@ -9832,3 +9833,33 @@ g('view-competition')?.addEventListener('input',e=>{if(e.target.id?.startsWith('
  };
 })();
 </script>
+<style>
+.v481-manual .v48-band .v484-context,.v481-manual .v48-band .v484-performance{display:grid!important;grid-template-columns:var(--v484-columns)!important;gap:10px!important;align-items:start!important}
+.v481-manual .v48-band .v484-context>.form-group,.v481-manual .v48-band .v484-performance>.form-group{grid-column:auto!important;min-width:0!important;padding:0!important;margin:0!important}
+.v481-manual .v484-performance>.form-group>label{height:20px;min-height:20px;white-space:nowrap;font-size:.76rem}
+.v481-manual .v484-performance>.form-group:not(.distance-picker-group):not(.duration-group)>label{margin-bottom:24px!important}
+.v481-manual .v484-performance .distance-picker label,.v481-manual .v484-performance .duration-inputs label{display:block;height:19px;margin:0!important;white-space:nowrap}
+.v481-manual .v484-performance .distance-picker,.v481-manual .v484-performance .duration-inputs{margin:0!important;align-items:start}
+.v484-friends,.v484-photos{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.v484-friends button,.v484-photos button{background:#101923;color:inherit;border:1px solid #475569;border-radius:6px;padding:7px;cursor:pointer}.v484-friends img{width:26px;height:26px;border-radius:50%;object-fit:cover;vertical-align:middle}.v484-photos img{width:100px;height:75px;object-fit:cover;border-radius:6px;display:block}
+@media(max-width:850px){.v481-manual .v48-band .v484-context,.v481-manual .v48-band .v484-performance{grid-template-columns:repeat(2,minmax(0,1fr))!important}.v481-manual .v484-performance>.distance-picker-group,.v481-manual .v484-performance>.duration-group{grid-column:1/-1!important}.v481-manual .v484-performance>.form-group:not(.distance-picker-group):not(.duration-group)>label{margin-bottom:5px!important}}
+</style><script>
+(function(){
+const g=id=>document.getElementById(id), states={};
+window.v484Photos=sp=>[...(states[sp]?.photos||[])];window.v484Busy=sp=>!!states[sp]?.busy;
+window.v484Reset=sp=>{const st=states[sp];if(st){st.photos=[];st.selected=[];st.render();st.draw();}};
+window.v48Partners=sp=>{const st=states[sp];if(!st)return [];const q=st.input.value.trim();return [...st.selected,...(q&&!st.selected.some(f=>f.username.toLowerCase()===q.toLowerCase())?[q]:[])];};
+for(const sp of ['natation','velo','course','marche','hiit','autres']){
+const page=g('view-'+sp), bands=page?.querySelectorAll('.v48-band'),ctx=bands?.[0]?.querySelector('.calc-inputs-grid'),perf=bands?.[1]?.querySelector('.calc-inputs-grid');if(!ctx||!perf)continue;
+const group=k=>g(sp+'-'+k)?.closest('.form-group');ctx.classList.add('v484-context');perf.classList.add('v484-performance');ctx.querySelectorAll('.v483-break').forEach(e=>e.remove());
+const contextKeys=['date','manual-clock','sport-select','manual-type',sp==='natation'?'location':'terrain','water','weather'];for(const k of contextKeys){const el=group(k);if(el)ctx.append(el);}
+const order=['bpm','dist-km','hours','watts','cadence','elev'];for(const k of order){const el=group(k);if(el)perf.append(el);}const bpm=group('bpm');if(bpm)perf.prepend(bpm);
+const visible=el=>!el.hidden&&el.style.display!=='none';const c=[...ctx.children].filter(e=>e.classList.contains('form-group')&&visible(e));ctx.style.setProperty('--v484-columns',c.map(e=>e===group('date')?'minmax(105px,1fr)':e===group('manual-clock')?'minmax(72px,.65fr)':e===group('manual-type')?'minmax(120px,1.5fr)':'minmax(0,1fr)').join(' '));
+const p=[...perf.children].filter(e=>e.classList.contains('form-group')&&visible(e));perf.style.setProperty('--v484-columns',p.map(e=>e.classList.contains('distance-picker-group')?'minmax(0,2fr)':e.classList.contains('duration-group')?'minmax(0,3fr)':'minmax(0,1fr)').join(' '));
+const input=g(sp+'-manual-partner');if(!input)continue;input.removeAttribute('list');const results=document.createElement('div'),chips=document.createElement('div');results.className=chips.className='v484-friends';input.after(results,chips);const st=states[sp]={input,selected:[],photos:[],busy:false};let seq=0;
+st.draw=()=>{chips.replaceChildren();for(const f of st.selected){const b=document.createElement('button');b.type='button';b.textContent=f.username+' ×';b.onclick=()=>{st.selected=st.selected.filter(x=>x.id!==f.id);st.draw();};chips.append(b);}results.replaceChildren();};
+input.addEventListener('input',async()=>{const n=++seq,q=input.value.trim().toLowerCase();results.replaceChildren();if(q.length<2)return;try{await loadFriendsList();if(n!==seq||input.value.trim().toLowerCase()!==q)return;for(const f of (window.currentFriends||[]).filter(f=>f.id&&String(f.username||'').toLowerCase().includes(q)&&!st.selected.some(x=>x.id===f.id)).slice(0,8)){const b=document.createElement('button');b.type='button';if(/^https?:\/\//i.test(f.photo_url||'')){const im=document.createElement('img');im.src=f.photo_url;im.alt='';b.append(im);}b.append(document.createTextNode(' '+f.username));b.onclick=()=>{st.selected.push({id:f.id,username:f.username});input.value='';++seq;st.draw();};results.append(b);}}catch(e){if(n===seq)results.textContent='Recherche indisponible';}});
+const photo=document.createElement('div');photo.className='form-group';photo.innerHTML='<label>Photos de la séance (3 max)</label><input type="file" accept="image/*" multiple><div class="v484-photos"></div>';const comment=group('comment');if(comment)comment.after(photo);else input.closest('.form-group').after(photo);const picker=photo.querySelector('input'),gallery=photo.lastElementChild;
+st.render=()=>{gallery.replaceChildren();st.photos.forEach((src,i)=>{const b=document.createElement('button');b.type='button';const im=document.createElement('img');im.src=src;im.alt='Photo '+(i+1);b.append(im,document.createTextNode('Retirer'));b.onclick=()=>{st.photos.splice(i,1);st.render();};gallery.append(b);});picker.disabled=st.busy||st.photos.length>=3;};
+picker.onchange=async()=>{st.busy=true;st.render();try{for(const file of [...picker.files].slice(0,3-st.photos.length)){if(!file.type.startsWith('image/')||file.size>20000000)throw Error('Image invalide ou trop volumineuse');const url=URL.createObjectURL(file);try{const im=new Image();im.src=url;await im.decode();const scale=Math.min(1,1000/Math.max(im.width,im.height)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(im.width*scale));canvas.height=Math.max(1,Math.round(im.height*scale));canvas.getContext('2d').drawImage(im,0,0,canvas.width,canvas.height);st.photos.push(canvas.toDataURL('image/jpeg',.65));}finally{URL.revokeObjectURL(url);}}}catch(e){alert('Photo non ajoutée : '+e.message);}finally{st.busy=false;picker.value='';st.render();}};
+}
+})();</script>
