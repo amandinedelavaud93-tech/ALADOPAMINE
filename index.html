@@ -3813,6 +3813,7 @@ function isSameCalendarDay(d1, d2) {
       const formSport = sport;
       const day=document.getElementById(`${sport}-date`)?.value || localDateISO(new Date());
       const clock=document.getElementById(`${sport}-manual-clock`)?.value;
+      if(!v481Clock(clock)){alert('Indique une heure valide (HH:MM).');return;}
       if(day>localDateISO(new Date()) || (clock && new Date(day+"T"+clock)>new Date())) {alert("Une activité réalisée ne peut pas être dans le futur.");return;}
       if (formSport === 'natation') {
         // Recalculer les champs cachés depuis les champs visibles juste avant validation.
@@ -3843,6 +3844,7 @@ function isSameCalendarDay(d1, d2) {
       if (dist > 1000) { alert("La distance semble trop élevée. Vérifie la valeur saisie."); return; }
       if (elev > 20000) { alert("Le dénivelé semble trop élevé. Vérifie la valeur saisie."); return; }
 
+      if(!v481Validate(day,clock,time*60,dist,actualSport,selectedActivity))return;
       const bpmInput = document.getElementById(`${formSport}-bpm`);
       const averageBpm = bpmInput ? (parseFloat(bpmInput.value) || 0) : 0;
       if (averageBpm < 0 || averageBpm > 250) { alert('Le BPM moyen doit être compris entre 0 et 250.'); return; }
@@ -3865,6 +3867,7 @@ function isSameCalendarDay(d1, d2) {
         terrain: formSport === 'natation'
           ? ((document.getElementById('natation-location')?.value || 'piscine').startsWith('piscine-')?'piscine':(document.getElementById('natation-location')?.value || 'piscine'))
           : (document.getElementById(`${formSport}-terrain`)?.value || null),
+        poolEnvironment: formSport === 'natation' ? (field('natation-location')==='piscine'?field('natation-pool-environment'):null) : null,
         waterCondition: formSport === 'natation' ? (document.getElementById('natation-water')?.value || null) : null,
         waterPlace: formSport === 'natation' ? (document.getElementById('natation-location')?.value || 'piscine') : null,
         weather: document.getElementById(`${formSport}-weather`)?.value || null,
@@ -3993,8 +3996,8 @@ function isSameCalendarDay(d1, d2) {
         <div class="competition-context-fields" style="grid-column:1/-1;margin-top:10px;padding-top:14px;border-top:1px solid var(--card-border);">
           <h4 style="margin:0 0 10px;color:var(--text-main);font-size:.9rem;">Conditions de l’épreuve</h4>
           <div class="calc-inputs-grid">
-            ${kind === 'triathlon' ? `
-              <div class="form-group"><label for="competition-water-place">Plan d’eau</label><select id="competition-water-place" class="form-control"><option value="piscine_25">Piscine 25 m</option><option value="piscine_50">Piscine 50 m</option><option value="eau_libre_mer">Eau libre / Mer</option><option value="lac_etang">Lac / Étang</option></select></div>
+            ${(kind === 'triathlon' || kind === 'natation') ? `
+              <div class="form-group"><label for="competition-water-place">Plan d’eau</label><select id="competition-water-place" class="form-control"><option value="piscine">Piscine</option><option value="eau_libre_mer">Eau libre / Mer</option><option value="lac_etang">Lac / Étang</option></select></div>
               <div class="form-group"><label for="competition-water-condition">État de l’eau</label><select id="competition-water-condition" class="form-control"><option value="calme">Calme / Lisse</option><option value="agite">Agité / Clapot</option><option value="vagues">Vagues / Houle</option></select></div>` : ''}
             ${kind === 'duathlon' || kind === 'triathlon' || kind === 'velo' ? `
               <div class="form-group"><label for="competition-bike-terrain">Terrain vélo</label><select id="competition-bike-terrain" class="form-control"><option value="route">Route / Asphalte</option><option value="foret">Forêt / Gravel / Bois</option><option value="montagne">Montagne / Col</option><option value="hometrainer">Home-Trainer / Virtuel</option></select></div>` : ''}
@@ -4005,6 +4008,7 @@ function isSameCalendarDay(d1, d2) {
           </div>
         </div>`;
       wrap.innerHTML = html + contextFields;
+      window.v481CompetitionConditions?.();
     }
 
     function renderLastCompetitionCard() {
@@ -4066,7 +4070,7 @@ function isSameCalendarDay(d1, d2) {
       });
       const notes=(val('notes')||'').trim().slice(0,1500);
       const context = {};
-      ['water-place','water-condition','bike-terrain','run-terrain','weather-condition','place'].forEach(k => {
+      ['water-place','water-condition','bike-terrain','run-terrain','weather-condition','place','pool-environment','swim-weather','bike-weather','run-weather','run1-weather'].forEach(k => {
         const el = document.getElementById('competition-' + k);
         if (el && el.value) context[k.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = el.value.trim();
       });
@@ -5070,7 +5074,7 @@ loadStravaActivityDetails(session).catch(err => {
       const keyOf=f=>typeof f==='object'&&f.id?'id:'+f.id:'name:'+nameOf(f).trim().toLowerCase();
       const syncFriends=()=>{session.partners=[...new Map(selectedFriends.map(f=>[keyOf(f),f])).values()];selectedFriends=[...session.partners];if(!friendsListBox)return;friendsListBox.replaceChildren();selectedFriends.forEach((f,i)=>{const chip=document.createElement('span');chip.className='ad-friend-chip';chip.textContent=nameOf(f)+' ';const btn=document.createElement('button');btn.type='button';btn.textContent='×';btn.onclick=()=>{selectedFriends.splice(i,1);syncFriends();};chip.append(btn);friendsListBox.append(chip);});};
       document.querySelectorAll('.ad-friend-suggestions').forEach(el=>el.remove());const suggestions=document.createElement('div');suggestions.className='ad-friend-suggestions';friendCustomInput?.parentElement?.after(suggestions);
-      const drawFriends=()=>{suggestions.replaceChildren();const q=(friendCustomInput?.value||'').trim().toLowerCase();if(q.length===1)return;const counts=new Map();(appData.sessionsHistory||[]).forEach(s=>(s.partners||[]).forEach(f=>counts.set(keyOf(f),(counts.get(keyOf(f))||0)+1)));const list=(window.currentFriends||[]).filter(f=>f.id&&(!q||nameOf(f).toLowerCase().includes(q))).sort((a,b)=>(counts.get(keyOf(b))||0)-(counts.get(keyOf(a))||0));list.slice(0,8).forEach(f=>{const btn=document.createElement('button');btn.type='button';btn.className='ad-friend-chip';if(f.photo_url&&/^https?:\/\//i.test(f.photo_url)){const img=document.createElement('img');img.src=f.photo_url;img.alt='';img.style.cssText='width:32px;height:32px;border-radius:50%;object-fit:cover';btn.append(img);}btn.append(document.createTextNode(' '+nameOf(f)+(f.city?' · '+f.city:'')));btn.onclick=()=>{if(!selectedFriends.some(x=>keyOf(x)===keyOf(f))){selectedFriends=selectedFriends.filter(x=>typeof x!=='string'||nameOf(x).toLowerCase()!==nameOf(f).toLowerCase());selectedFriends.push({id:f.id,username:nameOf(f)});}syncFriends();if(friendCustomInput)friendCustomInput.value='';drawFriends();};suggestions.append(btn);});};
+      const drawFriends=()=>{suggestions.replaceChildren();const q=(friendCustomInput?.value||'').trim().toLowerCase();if(q.length<2)return;const counts=new Map();(appData.sessionsHistory||[]).forEach(s=>(s.partners||[]).forEach(f=>counts.set(keyOf(f),(counts.get(keyOf(f))||0)+1)));const list=(window.currentFriends||[]).filter(f=>f.id&&(!q||nameOf(f).toLowerCase().includes(q))).sort((a,b)=>(counts.get(keyOf(b))||0)-(counts.get(keyOf(a))||0));list.slice(0,8).forEach(f=>{const btn=document.createElement('button');btn.type='button';btn.className='ad-friend-chip';if(f.photo_url&&/^https?:\/\//i.test(f.photo_url)){const img=document.createElement('img');img.src=f.photo_url;img.alt='';img.style.cssText='width:32px;height:32px;border-radius:50%;object-fit:cover';btn.append(img);}btn.append(document.createTextNode(' '+nameOf(f)+(f.city?' · '+f.city:'')));btn.onclick=()=>{if(!selectedFriends.some(x=>keyOf(x)===keyOf(f))){selectedFriends=selectedFriends.filter(x=>typeof x!=='string'||nameOf(x).toLowerCase()!==nameOf(f).toLowerCase());selectedFriends.push({id:f.id,username:nameOf(f)});}syncFriends();if(friendCustomInput)friendCustomInput.value='';drawFriends();};suggestions.append(btn);});};
       if(friendSelect)friendSelect.style.display='none';if(friendCustomInput){friendCustomInput.placeholder='Rechercher un ami (2 lettres)';friendCustomInput.oninput=drawFriends;}if(friendAddBtn)friendAddBtn.onclick=()=>{const v=friendCustomInput?.value.trim();if(v&&!selectedFriends.some(f=>nameOf(f).toLowerCase()===v.toLowerCase())){selectedFriends.push(v);syncFriends();}if(friendCustomInput)friendCustomInput.value='';drawFriends();};syncFriends();drawFriends();if(typeof loadFriendsList==='function')loadFriendsList().then(()=>{if(suggestions.isConnected)drawFriends();});
 
           // Onglets
@@ -5187,6 +5191,7 @@ if (extraSource) {
       editSourceEl.disabled = false;
     }
     extraSource.onchange = () => {
+      if(isManualSession){extraSource.value='manual';return;}
       session.source = extraSource.value;
       const el = document.getElementById('edit-session-source');
       if (el) el.value = extraSource.value;
@@ -6084,6 +6089,7 @@ function saveEditedSession() {
       if(invalid){alert('Champ à vérifier : '+invalid[0]);return;}
       const editClock=String(val('start-time')||session.startTime||'').trim();
       if(session.source==='manual' && (date>localDateISO(new Date()) || (/^\d{2}:\d{2}/.test(editClock)&&new Date(date+'T'+editClock.slice(0,5)).getTime()+durationSeconds*1000>Date.now()))){alert('La fin de séance ne peut pas être dans le futur.');return;}
+      if(session.source==='manual' && editClock && !v481Validate(date,editClock,durationSeconds,distance,sport,session.subSport,session.id))return;
       const previousSport=session.sport;
       const disciplineChangedByUser = String(sport) !== String(previousSport || '');
       const isCompetition=sport==='competition';
@@ -9727,14 +9733,42 @@ const sports=[['natation','Natation','person-swimming','#00a2ff'],['velo','Vélo
 window.v48Partners=sp=>{const el=document.getElementById(sp+'-manual-partner');const f=(window.currentFriends||[]).find(x=>String(x.username||x.name||'').toLowerCase()===String(el?.value||'').trim().toLowerCase());return f?[{id:f.id,username:f.username||f.name}]:el?.value.trim()?[el.value.trim().slice(0,120)]:[];};
 for(const sp of ['natation','velo','course','marche','hiit','autres','competition']){
 const page=document.getElementById('view-'+sp);if(!page)continue;
-const g=page.querySelector('.v46-manual-grid');const nav=document.createElement('div');nav.className='v48-sports';for(const [id,label,icon,color] of sports){const b=document.createElement('button');b.type='button';b.style.color=color;b.setAttribute('aria-current',String(id===sp||(sp==='hiit'&&id==='autres')));b.innerHTML=`<i class="fa-solid fa-${icon}" aria-hidden="true"></i> ${label}`;b.onclick=()=>id==='competition'?showPage(id):openCalc(id);nav.append(b);}if(g)g.before(nav);else page.prepend(nav);if(!g)continue;
+const g=page.querySelector('.v46-manual-grid');const nav=document.createElement('div');nav.className='v48-sports';for(const [id,label,icon,color] of sports){const b=document.createElement('button');b.type='button';b.style.color=color;b.setAttribute('aria-current',String(id===sp||(sp==='hiit'&&id==='autres')));b.innerHTML=`<i class="fa-solid fa-${icon}" aria-hidden="true"></i> ${label}`;b.onclick=()=>id==='competition'?showPage(id):openCalc(id);nav.append(b);}page.prepend(nav);if(!g)continue;
 const get=k=>document.getElementById(sp+'-'+k);const t=get(sp==='natation'?'location':'terrain'),w=get('weather');if(sp==='natation'&&t){t.add(new Option('Piscine intérieure','piscine-interieure'));t.add(new Option('Piscine extérieure','piscine-exterieure'));}if(sp==='course'&&t){for(const o of Array.from(t.options))if(/trail|montagne/.test(norm(o.value)))o.textContent='Sentier / chemin vallonné';}if(sp==='marche'){const sel=get('manual-type');if(sel){for(const o of Array.from(sel.options))if(/competition/.test(norm(o.text)))o.remove();for(const x of ['Sortie du dimanche','Sortie en famille','Balade'])if(!Array.from(sel.options).some(o=>o.text===x))sel.add(new Option(x,x));}}
 t?.addEventListener('change',()=>weather(t,w));weather(t,w);
 const title=document.createElement('div');title.className='form-group';title.innerHTML=`<label for="${sp}-manual-title">Nom de la séance</label><input id="${sp}-manual-title" maxlength="120" placeholder="Nom de la séance (facultatif)">`;g.before(title);
 const context=document.createElement('section');context.className='v48-band';context.innerHTML='<h3>Aperçu &amp; saisie</h3><div class="calc-inputs-grid"></div>';g.before(context);const cg=context.lastElementChild;for(const k of ['date','manual-clock','sport-select','manual-type',sp==='natation'?'location':'terrain','water','weather']){const el=get(k)?.closest('.form-group');if(el&&g.contains(el))cg.append(el);}const perf=document.createElement('section');perf.className='v48-band';perf.innerHTML='<h3>Performances</h3>';g.before(perf);perf.append(g);g.classList.remove('v46-manual-grid');
-const rpe=get('rpe-slider')?.closest('.rpe-container');if(rpe){const f=document.createElement('div');f.className='form-group';f.innerHTML=`<label for="${sp}-manual-partner">Ami ou partenaire (facultatif)</label><input id="${sp}-manual-partner" list="${sp}-v48-friends" maxlength="120" placeholder="Nom ou pseudo"><datalist id="${sp}-v48-friends"></datalist>`;rpe.before(f);const input=f.querySelector('input');input.addEventListener('focus',()=>{const dl=f.querySelector('datalist');dl.replaceChildren(...(window.currentFriends||[]).map(x=>new Option(x.username||x.name||'')));});}
+const rpe=get('rpe-slider')?.closest('.rpe-container');if(rpe){const f=document.createElement('div');f.className='form-group';f.innerHTML=`<label for="${sp}-manual-partner">Ami ou partenaire (facultatif)</label><input id="${sp}-manual-partner" list="${sp}-v48-friends" maxlength="120" placeholder="Nom ou pseudo"><datalist id="${sp}-v48-friends"></datalist>`;rpe.before(f);const input=f.querySelector('input');input.addEventListener('input',()=>{const dl=f.querySelector('datalist'),q=input.value.trim().toLowerCase();dl.replaceChildren(...(q.length<2?[]:(window.currentFriends||[]).filter(x=>String(x.username||x.name||'').toLowerCase().includes(q)).map(x=>new Option(x.username||x.name||''))));});}
 }
-const modal=document.getElementById('edit-session-modal');function locks(){if(!modal||getComputedStyle(modal).display==='none')return;const s=findDopamineSessionById(getActiveEditingSessionId());if(!s)return;const inspect=modal.dataset.sheetMode==='inspect';for(const id of ['ad-extra-sport','edit-session-sport','edit-session-source']){const el=document.getElementById(id);if(el&&(inspect||s.source==='manual'))el.disabled=true;}weather(document.getElementById('ad-extra-terrain'),document.getElementById('ad-extra-weather'),inspect);}
+const modal=document.getElementById('edit-session-modal');function locks(){if(!modal||getComputedStyle(modal).display==='none')return;const s=findDopamineSessionById(getActiveEditingSessionId());if(!s)return;const inspect=modal.dataset.sheetMode==='inspect';for(const id of ['ad-extra-sport','edit-session-sport','edit-session-source','ad-extra-source']){const el=document.getElementById(id);if(el&&(inspect||s.source==='manual'))el.disabled=true;}weather(document.getElementById('ad-extra-terrain'),document.getElementById('ad-extra-weather'),inspect);}
 modal?.addEventListener('change',e=>{if(e.target.matches('#ad-extra-terrain,#ad-extra-sport'))locks();});for(const key of ['openEditSession','setDopamineSheetMode']){const old=window[key];if(typeof old==='function')window[key]=function(...args){const result=old.apply(this,args);requestAnimationFrame(locks);return result;};}
+})();
+</script>
+
+<style>
+.v481-manual .calc-grid-layout{grid-template-columns:minmax(0,1fr)!important;gap:12px!important}.v481-manual .calc-grid-layout>*{min-width:0;grid-column:1/-1!important}.v481-manual .v48-band{margin:0}.v481-manual .v48-band .calc-inputs-grid{grid-template-columns:repeat(6,minmax(0,1fr))!important}.v481-manual .form-group input:not([type=range]),.v481-manual .form-group select,.v481-manual textarea{box-sizing:border-box;min-width:0;width:100%;background:var(--card-bg,#101923);color:var(--text-main,#fff);border:1px solid var(--card-border,#334155);border-radius:7px;padding:8px}.v481-manual .v48-band .form-group{min-width:0}.v481-manual .v48-band .duration-group,.v481-manual .v48-band .distance-picker-group{grid-column:span 2!important}.v48-sports button{min-height:40px;cursor:pointer}.v481-manual [hidden]{display:none!important}@media(max-width:850px){.v481-manual .v48-band .calc-inputs-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+</style>
+<script>
+function v481Clock(v){return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v||''));}
+function v481Validate(day,clock,seconds,dist,sport,sub,id){
+ if(!v481Clock(clock)||!Number.isFinite(seconds)||seconds<=0)return false;
+ const start=new Date(day+'T'+clock).getTime(),end=start+seconds*1000;
+ if(!Number.isFinite(start)||end>Date.now()){alert('Vérifie la date et la fin de séance.');return false;}
+ if(!Number.isFinite(dist)||dist<0){alert('Distance invalide.');return false;}
+ for(const a of appData.sessionsHistory||[]){if(id!=null&&String(a.id)===String(id))continue;const raw=String(a.startDateLocal||a.stravaDetails?.startDateLocal||a.startTime||'');const match=raw.match(/(?:^|T)(\d{2}:\d{2})/);if(!match||!v481Clock(match[1]))continue;const d=String(a.date||raw.slice(0,10)).slice(0,10);const t=new Date(d+'T'+match[1]).getTime();const dur=Number(a.stravaDetails?.elapsedTime||a.stravaSummary?.elapsedTime||a.durationSeconds)||getSessionDurationMinutes(a)*60;if(dur>0&&start<t+dur*1000&&end>t){alert('Conflit horaire avec '+(a.title||'une activité')+' ('+d+' '+match[1]+'). Corrige les horaires ou vérifie un éventuel doublon.');return false;}}
+ const limit={natation:8,velo:65,course:25,marche:10,hiit:20,autres:20}[sport];const max=/tennis/i.test(sub||'')?12:/basket/i.test(sub||'')?15:limit;
+ return !(max&&dist*3600/seconds>max)||confirm('Distance / durée inhabituelle pour cette discipline. Confirmer les valeurs saisies ?');
+}
+(function(){
+ const get=id=>document.getElementById(id);
+ function label(el,text){const l=el?.closest('.form-group')?.querySelector('label');if(l)l.textContent=text;}
+ function pool(place,water,weather,env){if(!place||!water||!weather||!env)return;const update=()=>{const p=place.value==='piscine';env.closest('.form-group').hidden=!p;water.disabled=p;if(p)water.value='calme';const inside=p&&env.value==='interieur';const opt=Array.from(weather.options).find(o=>o.value==='interieur');if(opt){opt.hidden=!inside;opt.disabled=!inside;}if(inside)weather.value='interieur';else if(weather.value==='interieur')weather.value='';weather.disabled=inside;};place.addEventListener('change',update);env.addEventListener('change',update);update();}
+ function environment(id,after){const f=document.createElement('div');f.className='form-group';f.innerHTML='<label for="'+id+'">Emplacement piscine</label><select id="'+id+'" class="form-control"><option value="interieur">Intérieur</option><option value="exterieur">Extérieur</option></select>';after.after(f);return f.lastElementChild;}
+ for(const sp of ['natation','velo','course','marche','hiit','autres']){const page=get('view-'+sp);if(!page)continue;page.classList.add('v481-manual');page.querySelectorAll('.card-title-flex .medal-tab').forEach(b=>b.remove());const clock=get(sp+'-manual-clock');if(clock){clock.type='text';clock.required=true;clock.inputMode='numeric';clock.placeholder='HH:MM';clock.maxLength=5;clock.addEventListener('input',()=>{const v=clock.value.replace(/[^0-9]/g,'').slice(0,4);clock.value=v.length>2?v.slice(0,2)+':'+v.slice(2):v;});label(clock,'Heure *');}const partner=get(sp+'-manual-partner')?.closest('.form-group'),comment=get(sp+'-comment')?.closest('.form-group');if(partner&&comment)comment.before(partner);
+ const t=get(sp+'-terrain');if(t){const seen=new Set();for(const o of Array.from(t.options)){const k=o.textContent.trim().toLowerCase();if(seen.has(k))o.remove();else seen.add(k);}if(sp==='course'){for(const o of t.options){if(o.value==='foret')o.textContent='Chemin / Sous-bois';if(o.value==='trail')o.textContent='Trail / Montagne';}}}
+ }
+ const p=get('natation-location'),w=get('natation-water'),m=get('natation-weather');if(p&&w&&m){for(const o of Array.from(p.options)){if(o.value.startsWith('piscine-'))o.remove();else if(o.value==='piscine')o.textContent='Piscine';}label(p,'Plan d’eau');label(w,'État de l’eau');const e=environment('natation-pool-environment',p.closest('.form-group'));pool(p,w,m,e);}
+ window.v481CompetitionConditions=()=>{const p=get('competition-water-place'),w=get('competition-water-condition'),m=get('competition-weather-condition');if(!m)return;const kind=get('competition-kind')?.value;const multi=['triathlon','duathlon'].includes(kind);const add=(key,title,after)=>{const f=document.createElement('div');f.className='form-group';const l=document.createElement('label');l.textContent=title;const sel=get('natation-weather').cloneNode(true);sel.id='competition-'+key;sel.disabled=false;for(const o of sel.options){o.hidden=false;o.disabled=false;}sel.value='';f.append(l,sel);after.after(f);return sel;};if(p&&w){const e=environment('competition-pool-environment',p.closest('.form-group'));const swim=add('swim-weather','Météo natation',w.closest('.form-group'));pool(p,w,swim,e);}if(multi){const bike=get('competition-bike-terrain'),run=get('competition-run-terrain');if(bike)add('bike-weather','Météo vélo',bike.closest('.form-group'));if(run)add('run-weather',kind==='duathlon'?'Météo course 2':'Météo course',run.closest('.form-group'));if(kind==='duathlon'&&run)add('run1-weather','Météo course 1',run.closest('.form-group'));}};
+ window.v481CompetitionConditions();
 })();
 </script>
