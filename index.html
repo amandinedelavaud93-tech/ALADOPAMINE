@@ -3838,6 +3838,7 @@ function isSameCalendarDay(d1, d2) {
       if (!Number.isFinite(time) || time <= 0) { alert("La durée doit être un nombre supérieur à zéro."); return; }
       if (!['hiit', 'autres'].includes(actualSport) && (!Number.isFinite(dist) || dist <= 0)) { alert("La distance doit être un nombre supérieur à zéro."); return; }
       if (!Number.isFinite(elev) || elev < 0) { alert("Le dénivelé ne peut pas être négatif."); return; }
+      if (clock && new Date(day+"T"+clock).getTime()+time*60000>Date.now()) { alert("La fin de séance ne peut pas être dans le futur."); return; }
       if (time > 1440) { alert("La durée doit être inférieure ou égale à 24 heures."); return; }
       if (dist > 1000) { alert("La distance semble trop élevée. Vérifie la valeur saisie."); return; }
       if (elev > 20000) { alert("Le dénivelé semble trop élevé. Vérifie la valeur saisie."); return; }
@@ -3853,7 +3854,7 @@ function isSameCalendarDay(d1, d2) {
       const session = {
         id: Date.now(), sport: actualSport, feeling: getRPEFeeling(rpeValue), rpe: rpeValue, rpeConfirmed:true,
         comment: commentEl ? commentEl.value.trim().slice(0, 1000) : '',
-        title: `Séance ${activityName}`, subSport: selectedActivity || null, activityType: field(`${formSport}-manual-type`) || null, location: field(`${formSport}-manual-location`).trim(), lieu: field(`${formSport}-manual-location`).trim(), startTime: field(`${formSport}-manual-clock`) || null, distanceKm: dist, distance: ['hiit','autres'].includes(actualSport) ? `${time} min` : `${Number(dist.toFixed(3))} km`,
+        title: field(`${formSport}-manual-title`).trim() || `Séance ${activityName}`, subSport: selectedActivity || null, activityType: field(`${formSport}-manual-type`) || null, location: field(`${formSport}-manual-location`).trim(), lieu: field(`${formSport}-manual-location`).trim(), startTime: field(`${formSport}-manual-clock`) || null, distanceKm: dist, distance: ['hiit','autres'].includes(actualSport) ? `${time} min` : `${Number(dist.toFixed(3))} km`,
         rawVal: ['hiit','autres'].includes(actualSport) ? time : dist,
         durationSeconds: Math.round(time * 60),
         duration: `${String(Math.floor(Math.round(time*60)/3600)).padStart(2,'0')} h ${String(Math.floor((Math.round(time*60)%3600)/60)).padStart(2,'0')} min ${String(Math.round(time*60)%60).padStart(2,'0')} s`,
@@ -3862,12 +3863,12 @@ function isSameCalendarDay(d1, d2) {
         cadence: parseFloat(document.getElementById(`${formSport}-cadence`)?.value) || null,
         // Natation : le lieu est un champ dédié ; on le normalise pour les trophées.
         terrain: formSport === 'natation'
-          ? (document.getElementById('natation-location')?.value || 'piscine')
+          ? ((document.getElementById('natation-location')?.value || 'piscine').startsWith('piscine-')?'piscine':(document.getElementById('natation-location')?.value || 'piscine'))
           : (document.getElementById(`${formSport}-terrain`)?.value || null),
         waterCondition: formSport === 'natation' ? (document.getElementById('natation-water')?.value || null) : null,
         waterPlace: formSport === 'natation' ? (document.getElementById('natation-location')?.value || 'piscine') : null,
         weather: document.getElementById(`${formSport}-weather`)?.value || null,
-        calories: Math.round(time * 9), source: 'manual', partners: [], is_competition: false
+        calories: Math.round(time * 9), source: 'manual', partners: window.v48Partners?.(formSport) || [], is_competition: false
       };
       const duplicate = null; // Aucune validation Strava obligatoire pour une saisie manuelle.
       if (duplicate && duplicate.source && duplicate.source !== 'manual') {
@@ -3886,7 +3887,7 @@ function isSameCalendarDay(d1, d2) {
         return;
       }
       if (commentEl) commentEl.value = '';
-      ['manual-type','manual-location','manual-clock','elev','watts','cadence','dist-km','dist-m'].forEach(k=>{const el=document.getElementById(`${formSport}-${k}`);if(el)el.value='';});
+      ['manual-title','manual-partner','manual-type','manual-location','manual-clock','elev','watts','cadence','dist-km','dist-m'].forEach(k=>{const el=document.getElementById(`${formSport}-${k}`);if(el)el.value='';});
       if(formSport==='natation') actualiserNatation(); else actualiserDistanceActivite(formSport);
       resetActivityDuration(formSport);
       resetManualRpeV46(formSport);
@@ -5032,7 +5033,7 @@ loadStravaActivityDetails(session).catch(err => {
       const rawStart = session.startDateLocal || session.stravaDetails?.startDateLocal || session.start_date_local || session.startTime || '';
       const parsedTime = typeof rawStart === 'string' && rawStart.includes('T')
         ? rawStart.split('T')[1].slice(0, 5)
-        : (session.time || '--:--');
+        : (/^\d{2}:\d{2}/.test(rawStart) ? rawStart.slice(0,5) : (session.time || '--:--'));
       if (adTime) adTime.textContent = parsedTime;
 
       // RPE & Commentaire
@@ -6072,7 +6073,7 @@ function saveEditedSession() {
       if (!session) { alert('Cette activité est introuvable dans l’historique actif. Recharge la page et vérifie la synchronisation avant de réessayer.'); closeEditSession(); return; }
       const annexValue = key => document.getElementById(`ad-extra-${key}`)?.value;
       const title=String(val('title')||session.title||'').trim(), date=String(val('date')||session.date||'').slice(0,10);
-      const rawSport=String(annexValue('sport') || val('sport') || session.sport || '');
+      const rawSport=String(session.source==='manual' ? session.sport : annexValue('sport') || val('sport') || session.sport || '');
       const category=normalizeHistorySportCategory({sport:rawSport});
       const sport=category==='hiit-autres' ? (rawSport==='autres'?'autres':'hiit') : category;
       const originalSeconds=Math.round(Number(session.durationSeconds)||getSessionDurationMinutes(session)*60);
@@ -6081,6 +6082,8 @@ function saveEditedSession() {
       if(!title||!date||!['natation','velo','course','marche','hiit','autres','competition'].includes(sport)){alert('Vérifie le titre, la date et la discipline.');return;}
       const invalid=[['Durée',durationSeconds,1],['Distance',distance,0],['D+',elevation,0],['BPM',bpm,0,250],['RPE',rpe,1,10],['Calories',calories,0],['Puissance',watts,0],['Cadence',cadence,0],['Vitesse moyenne',averageSpeedKmh,0],['Vitesse maximale',maxSpeedKmh,0]].find(([k,v,min,max])=>!Number.isFinite(v)||v<min||(max!=null&&v>max));
       if(invalid){alert('Champ à vérifier : '+invalid[0]);return;}
+      const editClock=String(val('start-time')||session.startTime||'').trim();
+      if(session.source==='manual' && (date>localDateISO(new Date()) || (/^\d{2}:\d{2}/.test(editClock)&&new Date(date+'T'+editClock.slice(0,5)).getTime()+durationSeconds*1000>Date.now()))){alert('La fin de séance ne peut pas être dans le futur.');return;}
       const previousSport=session.sport;
       const disciplineChangedByUser = String(sport) !== String(previousSport || '');
       const isCompetition=sport==='competition';
@@ -6096,7 +6099,7 @@ function saveEditedSession() {
         watts:watts||null,averageWatts:watts||session.averageWatts||null,cadence:cadence||null,
         averageCadence:cadence||session.averageCadence||null,averageSpeedKmh:averageSpeedKmh||null,
         maxSpeedKmh:maxSpeedKmh||null,terrain:String(annexValue('terrain') ?? val('terrain') ?? '').trim()||null,
-        weather:String(annexValue('weather') ?? val('weather') ?? '').trim()||null,waterPlace:val('water-place')??session.waterPlace??null,
+        weather:window.v48Indoor?.(annexValue('terrain') ?? val('terrain')) ? 'interieur' : String(annexValue('weather') ?? val('weather') ?? '').trim()||null,waterPlace:val('water-place')??session.waterPlace??null,
         waterCondition:val('water-condition')??session.waterCondition??null,swimWeather:val('swim-weather')??session.swimWeather??null,
         format:String(val('format')||'').trim()||session.format||null,updatedAt:new Date().toISOString()
       });      if(isCompetition){
@@ -6400,7 +6403,7 @@ function calendarSportColor(item) {
             const cell=document.createElement('button'); cell.type='button'; cell.textContent=String(d);
             const isToday=dateStr===localDateISO(today); const isSelected=dateStr===calendarSelectedDate;
             cell.style.cssText=`min-width:0;width:100%;aspect-ratio:1;padding:0;border:1px solid ${isSelected?'var(--bike-orange)':'transparent'};border-radius:5px;background:${isToday?'rgba(255,107,0,.16)':'transparent'};color:var(--text-main);font-size:.61rem;cursor:pointer;position:relative;`;
-            if(daySessions.length) { daySessions.slice(0,3).forEach((item,index)=>{ const dot=document.createElement('i'); dot.style.cssText=`position:absolute;width:4px;height:4px;border-radius:50%;background:${calendarSportColor(item)};bottom:1px;left:calc(50% - ${((daySessions.length-1)*3)/2-index*3}px);`; cell.appendChild(dot); }); }
+            if(daySessions.length) { daySessions.slice(0,4).forEach((item,index)=>{ const dot=document.createElement('i'); dot.style.cssText=`position:absolute;width:4px;height:4px;border-radius:50%;background:${calendarSportColor(item)};bottom:1px;left:calc(50% - ${((Math.min(daySessions.length,4)-1)*5)/2-index*5}px);`; cell.appendChild(dot); }); if(daySessions.length>4){const more=document.createElement("small");more.textContent="+"+(daySessions.length-4);more.style.cssText="position:absolute;right:0;top:0;font-size:7px;line-height:1";cell.appendChild(more);} }
             cell.title=`${dateStr} · ${daySessions.length} séance(s)`;
             cell.className='calendar-year-day'; cell.dataset.date=dateStr;
             mini.appendChild(cell);
@@ -9713,3 +9716,25 @@ function weatherCodeV46(v){return ({couvert:'nuageux',frais:'froid',exterieur_so
 </script><style>.v47-vap-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:7px;margin:8px 0}#ad-zones-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}#ad-zones-list>div{min-width:0}#dopamine-session-sheet [data-panel=zones]>.ad-grid-2{grid-template-columns:1fr!important}@media(max-width:650px){#ad-zones-list{grid-template-columns:1fr}}</style><script>
 document.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;const b=e.target.closest('.ad-lap-gps');if(b&&!b.contains(e.relatedTarget))window.adLapGps?.(Number(b.dataset.from),Number(b.dataset.to),true);});
 </script><script>(function(){const nav=document.querySelector('.navbar');if(!nav)return;const bell=document.createElement('button');bell.type='button';bell.textContent='🔔';bell.title='Notifications Dopamine';const sync=document.createElement('button');sync.type='button';sync.textContent='↻';sync.title='Synchronisation avec toutes les plateformes que vous avez renseignées dans profil';const panel=document.createElement('dialog');panel.style.cssText='max-width:min(95vw,650px);max-height:80vh;overflow:auto;background:#101923;color:white;border:1px solid #64748b;border-radius:12px;padding:18px';document.body.append(panel);nav.append(sync,bell);let busy=false;async function run(){if(busy)return;busy=true;sync.disabled=true;try{const auth=JSON.parse(localStorage.getItem(getStravaStorageKey())||'null');if(auth?.access_token)await syncStravaActivities(auth);else alert('Aucune connexion Strava active. Les autres plateformes ne sont pas encore configurées.');}finally{busy=false;sync.disabled=false;}}sync.onclick=run;bell.onclick=()=>{panel.replaceChildren();const h=document.createElement('h3');h.textContent='Notifications Dopamine';panel.append(h);const list=appData.sessionsHistory||[];const incomplete=list.filter(isSessionMissingUsefulInfo);const p=document.createElement('p');p.textContent=incomplete.length+' séance(s) à compléter';panel.append(p);const manual=list.filter(x=>x.source==='manual'&&!x.stravaActivityId),external=list.filter(x=>x.stravaActivityId);for(const a of manual){for(const b of external){if(a.sport!==b.sport||a.date!==b.date)continue;const ad=getSessionDistanceKm(a),bd=getSessionDistanceKm(b),at=getSessionDurationMinutes(a),bt=getSessionDurationMinutes(b);if(!(at>0&&bt>0&&Math.abs(at-bt)<=Math.max(at,bt)*.05))continue;if(ad>0&&bd>0&&Math.abs(ad-bd)>Math.max(ad,bd)*.05)continue;const line=document.createElement('p');line.textContent='Rapprochement à vérifier : '+a.title+' / '+b.title+' — '+a.date;panel.append(line);}}const close=document.createElement('button');close.textContent='Fermer';close.onclick=()=>panel.close();panel.append(close);panel.showModal();};})();</script>
+<style>
+.v48-band{margin:12px 0;padding:14px;border:1px solid var(--card-border,#334155);border-radius:12px}.v48-band h3{margin:0 0 12px;font-size:1rem}.v48-band .calc-inputs-grid{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:14px!important}.v48-band .form-group{min-width:0;grid-column:auto!important}.v48-band .duration-group,.v48-band .distance-picker-group{grid-column:span 2!important}.v48-band input,.v48-band select{width:100%;min-width:0}.v48-sports{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:12px 0}.v48-sports button{padding:9px 3px;border:1px solid currentColor;border-radius:8px;background:transparent;font:inherit;font-size:.8rem}.v48-sports button[aria-current=true]{background:rgba(128,128,128,.15)}@media(max-width:850px){.v48-band .calc-inputs-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}.v48-sports{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style><script>
+(function(){
+const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+window.v48Indoor=v=>/salle|interieur|indoor|hometrainer|home.trainer|tapis|gymnase/.test(norm(v));
+function weather(t,w,inspect=false){if(!t||!w)return;const inside=v48Indoor(t.value);const opt=Array.from(w.options).find(o=>norm(o.value)==='interieur');if(opt){opt.disabled=!inside;opt.hidden=!inside;if(inside)w.value=opt.value;else if(w.value===opt.value&&!inspect)w.value='';}w.disabled=inside||inspect;}
+const sports=[['natation','Natation','person-swimming','#00a2ff'],['velo','Vélo','bicycle','#ff6b00'],['course','Course','person-running','#22c55e'],['marche','Marche','person-walking','#14b8a6'],['autres','HIIT & Autres sports','bolt','#8854d0'],['competition','Compétition','trophy','#ef4444']];
+window.v48Partners=sp=>{const el=document.getElementById(sp+'-manual-partner');const f=(window.currentFriends||[]).find(x=>String(x.username||x.name||'').toLowerCase()===String(el?.value||'').trim().toLowerCase());return f?[{id:f.id,username:f.username||f.name}]:el?.value.trim()?[el.value.trim().slice(0,120)]:[];};
+for(const sp of ['natation','velo','course','marche','hiit','autres','competition']){
+const page=document.getElementById('view-'+sp);if(!page)continue;
+const g=page.querySelector('.v46-manual-grid');const nav=document.createElement('div');nav.className='v48-sports';for(const [id,label,icon,color] of sports){const b=document.createElement('button');b.type='button';b.style.color=color;b.setAttribute('aria-current',String(id===sp||(sp==='hiit'&&id==='autres')));b.innerHTML=`<i class="fa-solid fa-${icon}" aria-hidden="true"></i> ${label}`;b.onclick=()=>id==='competition'?showPage(id):openCalc(id);nav.append(b);}if(g)g.before(nav);else page.prepend(nav);if(!g)continue;
+const get=k=>document.getElementById(sp+'-'+k);const t=get(sp==='natation'?'location':'terrain'),w=get('weather');if(sp==='natation'&&t){t.add(new Option('Piscine intérieure','piscine-interieure'));t.add(new Option('Piscine extérieure','piscine-exterieure'));}if(sp==='course'&&t){for(const o of Array.from(t.options))if(/trail|montagne/.test(norm(o.value)))o.textContent='Sentier / chemin vallonné';}if(sp==='marche'){const sel=get('manual-type');if(sel){for(const o of Array.from(sel.options))if(/competition/.test(norm(o.text)))o.remove();for(const x of ['Sortie du dimanche','Sortie en famille','Balade'])if(!Array.from(sel.options).some(o=>o.text===x))sel.add(new Option(x,x));}}
+t?.addEventListener('change',()=>weather(t,w));weather(t,w);
+const title=document.createElement('div');title.className='form-group';title.innerHTML=`<label for="${sp}-manual-title">Nom de la séance</label><input id="${sp}-manual-title" maxlength="120" placeholder="Nom de la séance (facultatif)">`;g.before(title);
+const context=document.createElement('section');context.className='v48-band';context.innerHTML='<h3>Aperçu &amp; saisie</h3><div class="calc-inputs-grid"></div>';g.before(context);const cg=context.lastElementChild;for(const k of ['date','manual-clock','sport-select','manual-type',sp==='natation'?'location':'terrain','water','weather']){const el=get(k)?.closest('.form-group');if(el&&g.contains(el))cg.append(el);}const perf=document.createElement('section');perf.className='v48-band';perf.innerHTML='<h3>Performances</h3>';g.before(perf);perf.append(g);g.classList.remove('v46-manual-grid');
+const rpe=get('rpe-slider')?.closest('.rpe-container');if(rpe){const f=document.createElement('div');f.className='form-group';f.innerHTML=`<label for="${sp}-manual-partner">Ami ou partenaire (facultatif)</label><input id="${sp}-manual-partner" list="${sp}-v48-friends" maxlength="120" placeholder="Nom ou pseudo"><datalist id="${sp}-v48-friends"></datalist>`;rpe.before(f);const input=f.querySelector('input');input.addEventListener('focus',()=>{const dl=f.querySelector('datalist');dl.replaceChildren(...(window.currentFriends||[]).map(x=>new Option(x.username||x.name||'')));});}
+}
+const modal=document.getElementById('edit-session-modal');function locks(){if(!modal||getComputedStyle(modal).display==='none')return;const s=findDopamineSessionById(getActiveEditingSessionId());if(!s)return;const inspect=modal.dataset.sheetMode==='inspect';for(const id of ['ad-extra-sport','edit-session-sport','edit-session-source']){const el=document.getElementById(id);if(el&&(inspect||s.source==='manual'))el.disabled=true;}weather(document.getElementById('ad-extra-terrain'),document.getElementById('ad-extra-weather'),inspect);}
+modal?.addEventListener('change',e=>{if(e.target.matches('#ad-extra-terrain,#ad-extra-sport'))locks();});for(const key of ['openEditSession','setDopamineSheetMode']){const old=window[key];if(typeof old==='function')window[key]=function(...args){const result=old.apply(this,args);requestAnimationFrame(locks);return result;};}
+})();
+</script>
