@@ -3870,7 +3870,7 @@ function isSameCalendarDay(d1, d2) {
         poolEnvironment: formSport === 'natation' ? (field('natation-location')==='piscine'?field('natation-pool-environment'):null) : null,
         waterCondition: formSport === 'natation' ? (document.getElementById('natation-water')?.value || null) : null,
         waterPlace: formSport === 'natation' ? (document.getElementById('natation-location')?.value || 'piscine') : null,
-        weather: document.getElementById(`${formSport}-weather`)?.value || null,
+        weather: formSport==='natation' && field('natation-location')==='piscine' && field('natation-pool-environment')==='interieur' ? 'interieur' : (document.getElementById(`${formSport}-weather`)?.value || null),
         calories: Math.round(time * 9), source: 'manual', partners: window.v48Partners?.(formSport) || [], is_competition: false
       };
       const duplicate = null; // Aucune validation Strava obligatoire pour une saisie manuelle.
@@ -3975,7 +3975,7 @@ function isSameCalendarDay(d1, d2) {
       const showSplits = kind === 'triathlon' || kind === 'duathlon';
       panel.style.display = showSplits ? 'block' : 'none';
       lastCard.style.display = showSplits ? 'none' : 'block';
-      if (!showSplits) { renderLastCompetitionCard(); return; }
+      if (!showSplits) { wrap.innerHTML=''; window.v482SetupCompetition?.(); renderLastCompetitionCard(); return; }
       if (title) title.textContent = kind === 'triathlon' ? 'Détail du triathlon : natation, vélo, course et transitions' : 'Détail du duathlon : course, vélo, course et transitions';
       let html = '';
       if (kind === 'triathlon') {
@@ -4008,7 +4008,7 @@ function isSameCalendarDay(d1, d2) {
           </div>
         </div>`;
       wrap.innerHTML = html + contextFields;
-      window.v481CompetitionConditions?.();
+      window.v481CompetitionConditions?.(); window.v482SetupCompetition?.();
     }
 
     function renderLastCompetitionCard() {
@@ -4049,6 +4049,7 @@ function isSameCalendarDay(d1, d2) {
       const num=id=>Math.max(0,parseLocalizedNumber(val(id)));
       const name=(val('name')||'').trim(), date=val('date'), kind=val('kind')||'triathlon';
       const f=val('format')||'M', format=f==='personnalise'?(val('custom-format')||'').trim():f;
+      window.v482Totals?.();
       const timeParts=updateCompetitionDuration(), duration=timeParts.totalMinutes, durationSeconds=timeParts.hours*3600+timeParts.minutes*60+timeParts.seconds, distance=num('distance'), elevation=num('elevation'), bpm=num('bpm'), rpe=num('rpe')||5;
       if(!name||!date||!format){alert("Renseigne le type, le nom, la date et le format de l'épreuve.");return;}
       if(bpm>250){alert('Le BPM moyen doit être inférieur ou égal à 250.');return;}
@@ -4081,7 +4082,8 @@ function isSameCalendarDay(d1, d2) {
       const today=localDateISO(new Date());
       if(date<=today&&effectiveDuration<=0){alert('Indique la durée totale ou les temps détaillés pour enregistrer un résultat.');return;}
       const title=name, sportMap={triathlon:'triathlon',duathlon:'duathlon',trail:'trail',course:'course',velo:'velo',natation:'natation',autre:'competition'}, eventSport=sportMap[kind]||'competition';
-      const record={kind,format,details,...context,totalDistanceKm:totalDistance,totalElevationM:totalElevation,durationMinutes:effectiveDuration,durationSeconds,durationHours:timeParts.hours,durationRemainderMinutes:timeParts.minutes,durationRemainderSeconds:timeParts.seconds,averageBpm:bpm,rpe,notes};
+      const segmentBpm=Object.fromEntries(['swim','bike','run1','run'].filter(k=>document.getElementById('competition-'+k+'-bpm')).map(k=>[k,num(k+'-bpm')||null]));
+      const record={kind,format,details,segmentBpm,cardioCoverage:window.v482Coverage||null,...context,totalDistanceKm:totalDistance,totalElevationM:totalElevation,durationMinutes:effectiveDuration,durationSeconds,durationHours:timeParts.hours,durationRemainderMinutes:timeParts.minutes,durationRemainderSeconds:timeParts.seconds,averageBpm:bpm,rpe,notes};
       if(date>today){if(!Array.isArray(appData.plannedSessions))appData.plannedSessions=[];appData.plannedSessions.push({id:Date.now(),title,date,time:'',sport:eventSport,type:'competition',format,details:record});saveAppData();renderHomeCalendar();updateRaceCountdown();renderLastCompetitionCard();alert('Compétition ajoutée au calendrier. Les détails sont conservés ; aucun XP avant le résultat.');}
       else {const xp=calculateSessionXp({sport:'competition',isCompetition:true,durationMinutes:effectiveDuration,distanceKm:totalDistance,elevationM:totalElevation,averageBpm:bpm});ensureXpBaseline();appData.sessionsHistory.unshift({id:Date.now(),type:'competition',sport:'competition',title,date,format,eventKind:kind,duration:`${String(timeParts.hours).padStart(2,'0')} h ${String(timeParts.minutes).padStart(2,'0')} min ${String(timeParts.seconds).padStart(2,'0')} s`,durationSeconds,distance:`${totalDistance} km`,rawVal:0,xp,averageBpm:bpm,elevationM:totalElevation,rpe,competitionDetails:record,comment:notes,calories:Math.round(effectiveDuration*9),source:'manual',partners:[],is_competition:true});updateSessionDerivedMetrics(appData.sessionsHistory[0]);recalculateXpFromHistory();saveAppData();renderHistory();renderChart();renderLastCompetitionCard();checkCompetitionTrophies();checkTrophiesUnlock();triggerAchievementPopup(`Compétition enregistrée ! +${xp} XP`);}
       ['name','custom-format','duration','distance','elevation','bpm','notes'].forEach(k=>{const el=document.getElementById('competition-'+k);if(el)el.value='';});['hours','minutes','seconds'].forEach(k=>{const el=document.getElementById('competition-duration-'+k);if(el)el.value='00';});const durationHidden=document.getElementById('competition-duration');if(durationHidden)durationHidden.value='0';const rpeInput=document.getElementById('competition-rpe');if(rpeInput)rpeInput.value=5;updateCompetitionDuration();document.getElementById('competition-date').value=today;document.getElementById('competition-format').value='M';document.getElementById('competition-kind').value='triathlon';document.getElementById('competition-rpe-value').textContent='5/10';updateCompetitionFields();
@@ -6488,7 +6490,7 @@ function calendarSportColor(item) {
           const rawTime = String(item.time || item.startTime || item.heure || (isoTimeMatch ? isoTimeMatch[1] : '') || '').trim();
           const time = escapeHTML(rawTime || 'Heure non renseignée');
           const duration = escapeHTML(String(item.duration || (item.durationMinutes ? `${item.durationMinutes} min` : '')));
-          const distance = escapeHTML(String(item.distance || ''));
+          const km = getSessionDistanceKm(item); const distance = km > 0 ? escapeHTML(km.toLocaleString('fr-FR',{maximumFractionDigits:3})+' km') : '';
           const detail = escapeHTML(String(item.description || item.planGoal || item.comment || ''));
           const isCompleted = item.calendarStatus === 'completed';
           const isPastPlanned = !isCompleted && String(item.date || '') < localDateISO(new Date());
@@ -9770,5 +9772,18 @@ function v481Validate(day,clock,seconds,dist,sport,sub,id){
  const p=get('natation-location'),w=get('natation-water'),m=get('natation-weather');if(p&&w&&m){for(const o of Array.from(p.options)){if(o.value.startsWith('piscine-'))o.remove();else if(o.value==='piscine')o.textContent='Piscine';}label(p,'Plan d’eau');label(w,'État de l’eau');const e=environment('natation-pool-environment',p.closest('.form-group'));pool(p,w,m,e);}
  window.v481CompetitionConditions=()=>{const p=get('competition-water-place'),w=get('competition-water-condition'),m=get('competition-weather-condition');if(!m)return;const kind=get('competition-kind')?.value;const multi=['triathlon','duathlon'].includes(kind);const add=(key,title,after)=>{const f=document.createElement('div');f.className='form-group';const l=document.createElement('label');l.textContent=title;const sel=get('natation-weather').cloneNode(true);sel.id='competition-'+key;sel.disabled=false;for(const o of sel.options){o.hidden=false;o.disabled=false;}sel.value='';f.append(l,sel);after.after(f);return sel;};if(p&&w){const e=environment('competition-pool-environment',p.closest('.form-group'));const swim=add('swim-weather','Météo natation',w.closest('.form-group'));pool(p,w,swim,e);}if(multi){const bike=get('competition-bike-terrain'),run=get('competition-run-terrain');if(bike)add('bike-weather','Météo vélo',bike.closest('.form-group'));if(run)add('run-weather',kind==='duathlon'?'Météo course 2':'Météo course',run.closest('.form-group'));if(kind==='duathlon'&&run)add('run1-weather','Météo course 1',run.closest('.form-group'));}};
  window.v481CompetitionConditions();
+})();
+</script>
+
+<style>
+.v481-manual .v48-band input:not([type=range]),.v481-manual .v48-band select{background:#070d14!important;min-height:36px}.v481-manual .v48-band .calc-inputs-grid{align-items:start}.v482-perf .form-group{align-self:start}.v482-perf .duration-group,.v482-perf .distance-picker-group{padding:9px;border:1px solid var(--v482-color);border-radius:8px;background:color-mix(in srgb,var(--v482-color) 12%,transparent)}.v482-perf .form-group>label{display:block;min-height:18px}.v482-summary{font-size:.8rem;color:var(--text-sub);margin:8px 0}.v482-swim-context .form-group:nth-child(-n+3){grid-column:span 2!important}@media(min-width:851px){.v482-swim-context .form-group:nth-child(n+4){grid-column:span 1!important}.v482-swim-context .form-group:nth-child(4){grid-column:span 2!important}}@media(max-width:850px){.v482-swim-context .form-group:nth-child(-n+3){grid-column:span 1!important}}
+</style><script>
+(function(){
+const g=id=>document.getElementById(id), group=id=>g(id)?.closest('.form-group'), colors={natation:'#00a2ff',velo:'#ff6b00',course:'#22c55e',marche:'#14b8a6',hiit:'#8854d0',autres:'#8854d0'};
+for(const [sp,color] of Object.entries(colors)){const page=g('view-'+sp);if(!page)continue;page.style.setProperty('--v482-color',color);const bands=page.querySelectorAll('.v48-band'),ctx=bands[0]?.querySelector('.calc-inputs-grid'),perf=bands[1]?.querySelector('.calc-inputs-grid');if(!ctx||!perf)continue;perf.classList.add('v482-perf');const loc=group(sp+'-manual-location');if(loc)loc.hidden=true;const bpm=group(sp+'-bpm');if(bpm)perf.prepend(bpm);if(sp==='natation'){ctx.classList.add('v482-swim-context');for(const k of ['date','manual-clock','manual-type','location','pool-environment','water','weather']){const el=group(sp+'-'+k);if(el)ctx.append(el);}}else{for(const k of ['date','manual-clock','sport-select','manual-type','terrain','weather']){const el=group(sp+'-'+k);if(el)ctx.append(el);}}}
+const num=id=>Math.max(0,Number(g('competition-'+id)?.value)||0), put=(id,v)=>{const e=g('competition-'+id);if(e)e.value=v;}, multi=()=>['triathlon','duathlon'].includes(g('competition-kind')?.value), legs=()=>g('competition-kind')?.value==='duathlon'?['run1','bike','run']:['swim','bike','run'];
+window.v482Totals=function(){if(!multi())return;const ls=legs();let sec=0,km=0,elev=0,weighted=0,covered=0,active=0;for(const k of [...ls,'t1','t2']){syncCompetitionSplit(k);const t=num(k+'-hours')*3600+num(k+'-minutes')*60+num(k+'-seconds');sec+=t;if(ls.includes(k)){syncCompetitionDistance(k+'-distance');km+=num(k+'-distance');elev+=num(k+'-elevation');active+=t;const bpm=num(k+'-bpm');if(bpm>0&&bpm<=250){weighted+=bpm*t;covered+=t;}}}put('duration-hours',Math.floor(sec/3600));put('duration-minutes',Math.floor(sec%3600/60));put('duration-seconds',sec%60);updateCompetitionDuration();const meters=Math.round(km*1000);put('distance-km',Math.floor(meters/1000));put('distance-m',meters%1000);put('distance',meters/1000);const dp=g('competition-distance-preview');if(dp)dp.textContent=(meters/1000).toLocaleString('fr-FR')+' km';put('elevation',elev);put('bpm',covered?Math.round(weighted/covered):'');window.v482Coverage={coveredSeconds:covered,activeSeconds:active,excludesTransitions:true};const info=g('v482-cardio-info');if(info)info.textContent=covered?'Cardio pondéré hors transitions'+(covered<active?' (partiel)':''):'Cardio non renseigné';};
+window.v482SetupCompetition=function(){const isMulti=multi();for(const k of ['duration-hours','duration-minutes','duration-seconds','distance-km','distance-m','elevation','bpm']){const e=g('competition-'+k);if(e)e.readOnly=isMulti;}if(!isMulti){window.v482Coverage=null;g('v482-cardio-info')?.remove();return;}for(const k of legs()){const target=group('competition-'+k+'-distance')||g('competition-'+k+'-distance-km')?.closest('.form-group');if(!target||g('competition-'+k+'-bpm'))continue;const f=document.createElement('div');f.className='form-group';f.innerHTML='<label>BPM moyen (facultatif)</label><input class="form-control" type="number" min="1" max="250" id="competition-'+k+'-bpm">';target.after(f);}let info=g('v482-cardio-info');if(!info){info=document.createElement('small');info.id='v482-cardio-info';info.className='v482-summary';g('competition-bpm')?.after(info);}window.v482Totals();};
+g('view-competition')?.addEventListener('input',e=>{if(e.target.id?.startsWith('competition-'))window.v482Totals();});window.v482SetupCompetition();
 })();
 </script>
