@@ -5410,9 +5410,7 @@ function populateDopamineSheetDetails(session) {
       const d = session?.stravaDetails || {};
 
       const adTime = document.getElementById('ad-session-time');
-      if (adTime && d.startDateLocal && d.startDateLocal.includes('T')) {
-        adTime.textContent = (dopamineActivityClock(session)||d.startDateLocal.split('T')[1]).slice(0,5);
-      }
+      if(adTime)adTime.textContent=dopamineActivityClock(session).slice(0,5)||'--:--';
 
       const splitsBody = document.getElementById('ad-splits-body');
       if (splitsBody) {
@@ -6205,7 +6203,7 @@ function dopamineActivityClock(s){
 }
 function activityOrderTime(s){const day=String(s.date||'').slice(0,10);return Date.parse(day+'T'+(dopamineActivityClock(s)||'00:00:00')+'Z')||0;}
 function dopamineMissingClock(s){return !dopamineActivityClock(s);}
-function dopamineEditClock(id){const s=findDopamineSessionById(id);if(!s)return;const value=prompt('Heure locale de départ (HH:MM ou HH:MM:SS) — '+(s.title||'Séance'),dopamineActivityClock(s)||'');if(value===null)return;const clock=dopamineActivityClock({startTime:value.trim()});if(!clock){alert('Heure invalide. Exemple : 09:30');return;}if(s.date===localDateISO(new Date())&&new Date(s.date+'T'+clock)>new Date()){alert('Le départ ne peut pas être dans le futur.');return;}s.startTime=clock;saveAppData();renderHomeCalendar();if(typeof calendarSelectedDate!=='undefined'&&calendarSelectedDate)showDayDetails(calendarSelectedDate);renderHistory();window.refreshDopamineNotifications?.();const badge=document.getElementById('ad-session-time');if(badge&&String(getActiveEditingSessionId())===String(id))badge.textContent=clock.slice(0,5);}
+function dopamineEditClock(id){const s=findDopamineSessionById(id);if(!s)return;const value=prompt('Heure locale de départ (HH:MM ou HH:MM:SS) — '+(s.title||'Séance'),dopamineActivityClock(s)||'');if(value===null)return;const clock=dopamineActivityClock({startTime:value.trim()});if(!clock){alert('Heure invalide. Exemple : 09:30');return;}if(new Date(s.date+'T'+clock)>new Date()){alert('Le départ ne peut pas être dans le futur.');return;}s.startTime=clock;saveAppData();renderHomeCalendar();if(typeof calendarSelectedDate!=='undefined'&&calendarSelectedDate)showDayDetails(calendarSelectedDate);renderHistory();window.refreshDopamineNotifications?.();const badge=document.getElementById('ad-session-time');if(badge&&String(getActiveEditingSessionId())===String(id))badge.textContent=clock.slice(0,5);}
 
      function renderHistory() {
       if (typeof window.reconcileDopamineDisciplines === 'function') window.reconcileDopamineDisciplines();
@@ -7317,6 +7315,16 @@ async function refreshFriendHub(){
 let cloudSaveTimer = null;
     let cloudSaveInFlight = Promise.resolve();
     let cloudSyncLastError = '';
+    let cloudBaseline814 = null;
+    let cloudRevision814 = 0;
+    let cloudLoading814=false;
+    function cloudStatus814(text, title) {
+      const b=document.getElementById('cloud-sync-status'); if(b){b.textContent=text;b.title=title||text;}
+    }
+    function cloudSnapshot814(data){const x=JSON.parse(JSON.stringify(data));delete x._cloudPendingAt;return x;}
+    function cloudPending814(message){cloudSyncLastError=message;cloudStatus814('⚠ Synchronisation en attente',message);}
+    function retryCloud814(){if(!activeUserId)return;queueCloudSave();}
+    window.exportDopamineBackup814=function(){const blob=new Blob([JSON.stringify(appData,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='dopamine-sauvegarde-'+localDateISO(new Date())+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
     function sessionToSupabaseRow(session, userId) {
       const distanceKm = getSessionDistanceKm(session);
       const durationMin = getSessionDurationMinutes(session);
@@ -7340,9 +7348,21 @@ let cloudSaveTimer = null;
     async function syncAppDataToSupabase() {
       if (!supabaseClient || !activeUserId) return {skipped:true};
       const userId=String(activeUserId);
-      const snapshot=JSON.parse(JSON.stringify(appData)); delete snapshot._cloudPendingAt;
-      const {error:dataError}=await supabaseClient.from('user_data').upsert({user_id:userId,data:snapshot,updated_at:new Date().toISOString()},{onConflict:'user_id'});
-      if(dataError) throw new Error(`user_data : ${dataError.message}`);
+      const revision=cloudRevision814;
+      const snapshot=cloudSnapshot814(appData);
+      const serialized=JSON.stringify(snapshot);
+      if(!cloudBaseline814 || cloudBaseline814.userId!==userId) throw new Error('Lecture cloud non confirmée : reconnecte-toi avant toute écriture.');
+      const baseline=cloudBaseline814;
+      if(baseline.serialized!==serialized){
+        const stamp=new Date().toISOString();
+        const payload={user_id:userId,data:snapshot,updated_at:stamp};
+        const result=baseline.exists
+          ? await supabaseClient.from('user_data').update(payload).eq('user_id',userId).eq('updated_at',baseline.updatedAt).select('updated_at').maybeSingle()
+          : await supabaseClient.from('user_data').insert(payload).select('updated_at').single();
+        if(result.error)throw new Error('user_data : '+result.error.message);
+        if(!result.data)throw new Error('Données cloud modifiées ailleurs : sauvegarde locale conservée, recharge après export.');
+        baseline.exists=true;baseline.updatedAt=result.data.updated_at;baseline.serialized=serialized;
+      }
       const sessions=Array.isArray(snapshot.sessionsHistory)?snapshot.sessionsHistory:[];
       for(let i=0;i<sessions.length;i+=100){
         const rows=sessions.slice(i,i+100).filter(x=>Number.isFinite(Number(x.id))).map(x=>sessionToSupabaseRow(x,userId));
@@ -7358,21 +7378,20 @@ let cloudSaveTimer = null;
         }
       }
       const trophies=Array.from(uniqueTrophiesMap.values());
+      const unlockedRows=[], lockedIds=[];
       for(const trophy of trophies){
         const trophyId=String(trophy?.id ?? trophy?.title ?? '').trim();
-        if(!trophyId) continue;
-        if(trophy.unlocked){
-          const payload={user_id:userId,trophy_id:trophyId,unlocked_at:trophy.unlockedAt||new Date().toISOString(),progress:Number(trophy.progress)||0};
-          const {error}=await supabaseClient.from('user_trophies').upsert(payload,{onConflict:'user_id,trophy_id'});
-          if(error)throw new Error(`user_trophies (écriture) : ${error.message}`);
-        } else {
-          const {error}=await supabaseClient.from('user_trophies').delete().eq('user_id',userId).eq('trophy_id',trophyId);
-          if(error)throw new Error(`user_trophies (révocation) : ${error.message}`);
-        }
+        if(!trophyId)continue;
+        if(trophy.unlocked)unlockedRows.push({user_id:userId,trophy_id:trophyId,unlocked_at:trophy.unlockedAt||new Date().toISOString(),progress:Number(trophy.progress)||0});
+        else lockedIds.push(trophyId);
       }
-      cloudSyncLastError='';
-      if(activeUserId===userId){delete appData._cloudPendingAt;try{writeCompactLocalCache(`dopamine_app_data_${userId}`,appData,true);}catch(e){console.warn('Cache local non actualisé après synchronisation',e);}}
-      const badge=document.getElementById('cloud-sync-status'); if(badge){badge.textContent='☁ Synchronisé';badge.title='Données enregistrées dans Supabase';}
+      for(let i=0;i<unlockedRows.length;i+=100){const {error}=await supabaseClient.from('user_trophies').upsert(unlockedRows.slice(i,i+100),{onConflict:'user_id,trophy_id'});if(error)throw new Error('user_trophies : '+error.message);}
+      for(let i=0;i<lockedIds.length;i+=50){const {error}=await supabaseClient.from('user_trophies').delete().eq('user_id',userId).in('trophy_id',lockedIds.slice(i,i+50));if(error)throw new Error('user_trophies : '+error.message);}
+      if(activeUserId===userId && revision===cloudRevision814){
+        cloudSyncLastError='';delete appData._cloudPendingAt;
+        try{writeCompactLocalCache(`dopamine_app_data_${userId}`,appData,true);}catch(e){console.warn('Cache local non actualisé',e);}
+        cloudStatus814('☁ Synchronisé','Écritures cloud terminées sans erreur');
+      }
       return {saved:true,sessions:sessions.length,trophies:trophies.length};
     }
 
@@ -7390,6 +7409,7 @@ let cloudSaveTimer = null;
     async function hydrateAppDataFromSupabase(userId) {
       if (!supabaseClient || !userId) return { loaded: false };
       const userKey = `dopamine_app_data_${userId}`;
+      cloudBaseline814=null;cloudStatus814('↻ Chargement cloud…');
       let local = null;
       try { const raw = localStorage.getItem(userKey); if (raw) local = JSON.parse(raw); }
       catch (e) { console.warn('Cache local illisible pendant le chargement cloud :', e); }
@@ -7401,6 +7421,7 @@ let cloudSaveTimer = null;
       const base = createEmptyAppData();
       const remote = cloud?.data && typeof cloud.data === 'object' ? cloud.data : {};
       const localPending = Boolean(local?._cloudPendingAt);
+      cloudBaseline814={userId:String(userId),exists:!!cloud,updatedAt:cloud?.updated_at,serialized:JSON.stringify(remote)};
       const merged = {
         ...base,
         ...remote,
@@ -7432,7 +7453,7 @@ let cloudSaveTimer = null;
         const key = String(item.id);
         // Un cache local non marqué « en attente » peut être ancien : ne pas le laisser
         // réintroduire des séances volontairement supprimées du snapshot cloud.
-        if (localPending) byId.set(key, { ...(byId.get(key) || {}), ...item });
+        if (localPending) {const previous=byId.get(key)||{};const combined={...previous,...item};for(const field of ['stravaDetails','stravaSummary'])if(previous[field]||item[field])combined[field]={...(previous[field]||{}),...(item[field]||{})};byId.set(key,combined);}
         else if (!cloud?.data && !byId.has(key)) byId.set(key, item);
       });
 
@@ -7468,25 +7489,15 @@ let cloudSaveTimer = null;
       merged.plannedSessions = Array.isArray(merged.plannedSessions) ? merged.plannedSessions : [];
       appData = merged;
 
-      try {
-        const cache = JSON.parse(JSON.stringify(appData));
-        delete cache._cloudPendingAt;
-        writeCompactLocalCache(userKey, cache, true);
-      } catch (e) { console.warn('Cache local indisponible après fusion :', e); }
-
-      // Si un cache local était en attente, ou si des séances ont été restaurées depuis la table,
-      // réécrit le snapshot fusionné plutôt que d'écraser l'historique par un cache incomplet.
-      if (localPending || byId.size > remoteSessions.length) {
-        await syncAppDataToSupabase();
-        return { loaded: true, source: localPending ? 'fusion_cache_cloud' : 'fusion_sessions_table', sessions: merged.sessionsHistory.length };
-      }
-      if (cloud?.data) return { loaded: true, source: 'user_data_fusion', sessions: merged.sessionsHistory.length };
-      if (local) {
-        await syncAppDataToSupabase();
-        return { loaded: true, source: 'migration_locale', sessions: merged.sessionsHistory.length };
-      }
-      return { loaded: merged.sessionsHistory.length > 0, source: 'sessions_table', sessions: merged.sessionsHistory.length };
+      const needsSave=localPending || byId.size>remoteSessions.length || (!cloud?.data && !!local);
+      if(needsSave)appData._cloudPendingAt=local?._cloudPendingAt||Date.now();
+      else delete appData._cloudPendingAt;
+      try{writeCompactLocalCache(userKey,appData,true);}catch(e){console.warn('Cache local indisponible après fusion',e);}
+      if(needsSave)cloudPending814('Données fusionnées en mémoire. Sauvegarde cloud à confirmer : clique sur le statut pour réessayer après export.');
+      else cloudStatus814('☁ Cloud chargé','Lecture cloud réussie ; aucune écriture nécessaire au démarrage');
+      return {loaded:!!cloud?.data||merged.sessionsHistory.length>0,source:'fusion_814',sessions:merged.sessionsHistory.length};
     }
+
     function makeCompactLocalSnapshot(source) {
       const snapshot = JSON.parse(JSON.stringify(source || {}));
       const sessions = Array.isArray(snapshot.sessionsHistory) ? snapshot.sessionsHistory : [];
@@ -7544,7 +7555,7 @@ let cloudSaveTimer = null;
 
     function saveAppData() {
       const storageKey = activeUserId ? `dopamine_app_data_${activeUserId}` : 'dopamine_app_data_guest';
-      if (activeUserId) appData._cloudPendingAt = Date.now();
+      if (activeUserId) {appData._cloudPendingAt = Date.now();cloudRevision814++;}
       let localSaved = false;
       const cloudQueued = Boolean(activeUserId && supabaseClient);
       try {
@@ -7557,7 +7568,7 @@ let cloudSaveTimer = null;
       }
       // Une panne de localStorage ne doit jamais annuler une modification ou une suppression en mémoire.
       // Le snapshot complet est envoyé à Supabase lorsque le compte est connecté.
-      try { queueCloudSave(); } catch (error) { console.error('Mise en file de la sauvegarde cloud impossible :', error); }
+      try { if(!cloudLoading814)queueCloudSave();else cloudPending814('Modifications locales pendant le chargement : sauvegarde à confirmer'); } catch (error) { console.error('Mise en file de la sauvegarde cloud impossible :', error); }
       window.lastDopamineSaveStatus = { localSaved, cloudQueued };
       return true;
     }
@@ -7839,16 +7850,17 @@ window.onload = async function() {
       } catch (error) { console.warn('Données invitées illisibles :', error); }
       if (typeof supabaseClient !== 'undefined' && supabaseClient) {
         const { data: { session } } = await supabaseClient.auth.getSession();
-        if (session?.user?.id) { loadAppDataForUser(session.user.id); try { await hydrateAppDataFromSupabase(session.user.id); } catch(e) { console.error('Chargement cloud impossible :',e); } if (!appData.user.joinedAt) appData.user.joinedAt = session.user.created_at || ''; }
+        if (session?.user?.id) { cloudLoading814=true;loadAppDataForUser(session.user.id); try { await hydrateAppDataFromSupabase(session.user.id); } catch(e) { console.error('Chargement cloud impossible :',e); } if (!appData.user.joinedAt) appData.user.joinedAt = session.user.created_at || ''; }
       }
       buildTrophyCatalogue();
       updateCompetitionDuration?.();
       refreshAppAfterAccountLoad();
+      cloudLoading814=false;
       const weatherBox = document.getElementById('dopamine-weather-widget'); if (weatherBox && activeUserId) weatherBox.style.display = 'block';
     };
  </script>
  
-<div id="cloud-sync-status" role="status" aria-live="polite" style="position:fixed;bottom:10px;right:10px;z-index:9000;padding:5px 9px;border-radius:8px;background:rgba(15,23,42,.85);color:#cbd5e1;font-size:11px;pointer-events:none;">☁ Données locales</div>
+<div id="cloud-sync-status" role="status" aria-live="polite" style="position:fixed;bottom:10px;right:10px;z-index:9000;padding:5px 9px;border-radius:8px;background:rgba(15,23,42,.85);color:#cbd5e1;font-size:11px;cursor:pointer;" tabindex="0" onclick="retryCloud814()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();retryCloud814();}">☁ Données locales</div>
   <!-- MODALE DE CONNEXION / INSCRIPTION SUPABASE -->
   <div class="modal-overlay" id="auth-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:9999; justify-content:center; align-items:center;">
     <div class="modal-content" style="background:var(--card-bg); padding:24px; border-radius:12px; width:90%; max-width:400px; border:1px solid var(--card-border);">
