@@ -3160,6 +3160,7 @@ const newSession = {
   calories: calorieValue || null, averageCadence: avgCadence, cadence: avgCadence,
   averageWatts: avgWatts, watts: avgWatts, averageSpeedKmh, maxSpeedKmh,
   workoutType: act.workout_type ?? null, routePolyline: polyline,
+  startTime:dopamineActivityClock({startDateLocal:act.start_date_local})||null,
   stravaSummary: {
     id: act.id, athleteId: act.athlete?.id || auth.athlete?.id || null,
     name: act.name || null, description: act.description || null,
@@ -6203,7 +6204,7 @@ function dopamineActivityClock(s){
 }
 function activityOrderTime(s){const day=String(s.date||'').slice(0,10);return Date.parse(day+'T'+(dopamineActivityClock(s)||'00:00:00')+'Z')||0;}
 function dopamineMissingClock(s){return !dopamineActivityClock(s);}
-function dopamineEditClock(id){const s=findDopamineSessionById(id);if(!s)return;const value=prompt('Heure locale de départ (HH:MM ou HH:MM:SS) — '+(s.title||'Séance'),dopamineActivityClock(s)||'');if(value===null)return;const clock=dopamineActivityClock({startTime:value.trim()});if(!clock){alert('Heure invalide. Exemple : 09:30');return;}if(new Date(s.date+'T'+clock)>new Date()){alert('Le départ ne peut pas être dans le futur.');return;}s.startTime=clock;saveAppData();renderHomeCalendar();if(typeof calendarSelectedDate!=='undefined'&&calendarSelectedDate)showDayDetails(calendarSelectedDate);renderHistory();window.refreshDopamineNotifications?.();const badge=document.getElementById('ad-session-time');if(badge&&String(getActiveEditingSessionId())===String(id))badge.textContent=clock.slice(0,5);}
+function dopamineEditClock(id){const s=findDopamineSessionById(id);if(!s)return;const value=prompt('Heure locale de départ (HH:MM ou HH:MM:SS) — '+(s.title||'Séance'),dopamineActivityClock(s)||'');if(value===null)return;const clock=dopamineActivityClock({startTime:value.trim()});if(!clock){alert('Heure invalide. Exemple : 09:30');return;}if(new Date(s.date+'T'+clock)>new Date()){alert('Le départ ne peut pas être dans le futur.');return;}s.startTime=clock;s.startTimeSource="manual";saveAppData();renderHomeCalendar();if(typeof calendarSelectedDate!=='undefined'&&calendarSelectedDate)showDayDetails(calendarSelectedDate);renderHistory();window.refreshDopamineNotifications?.();const badge=document.getElementById('ad-session-time');if(badge&&String(getActiveEditingSessionId())===String(id))badge.textContent=clock.slice(0,5);}
 
      function renderHistory() {
       if (typeof window.reconcileDopamineDisciplines === 'function') window.reconcileDopamineDisciplines();
@@ -7318,6 +7319,7 @@ let cloudSaveTimer = null;
     let cloudBaseline814 = null;
     let cloudRevision814 = 0;
     let cloudLoading814=false;
+    let rowCache815=new Map();
     function cloudStatus814(text, title) {
       const b=document.getElementById('cloud-sync-status'); if(b){b.textContent=text;b.title=title||text;}
     }
@@ -7342,6 +7344,7 @@ let cloudSaveTimer = null;
         route_polyline:session.routePolyline || session.route_polyline || null,
         rpe:Number(session.rpe)>0?Math.min(10,Math.max(1,Math.round(Number(session.rpe)))):null,
         terrain:session.terrain?String(session.terrain).slice(0,80):null, weather_condition:session.weather??null, partners:session.partners||[], source:session.source||'manual', strava_activity_id:session.stravaActivityId??null, max_hr:session.maxHr??session.stravaDetails?.maxHeartrate??session.stravaSummary?.maxHeartrate??null, average_cadence:session.averageCadence??null, average_watts:session.averageWatts??null, max_speed:session.maxSpeedKmh??null, strava_details:session.stravaDetails||{}, is_competition:!!session.is_competition, competition_type:session.competitionDetails?.kind||null, official_format:session.competitionDetails?.format||session.format||null, competition_details:session.competitionDetails||{}, photo_urls:session.photos||[],
+        start_time:dopamineActivityClock(session)||null,
         created_at:session.created_at||new Date().toISOString()
       };
     }
@@ -7350,6 +7353,7 @@ let cloudSaveTimer = null;
       const userId=String(activeUserId);
       const revision=cloudRevision814;
       const snapshot=cloudSnapshot814(appData);
+      for(const item of snapshot.sessionsHistory||[]){const clock=dopamineActivityClock(item);if(clock)item.startTime=clock;}
       const serialized=JSON.stringify(snapshot);
       if(!cloudBaseline814 || cloudBaseline814.userId!==userId) throw new Error('Lecture cloud non confirmée : reconnecte-toi avant toute écriture.');
       const baseline=cloudBaseline814;
@@ -7364,9 +7368,11 @@ let cloudSaveTimer = null;
         baseline.exists=true;baseline.updatedAt=result.data.updated_at;baseline.serialized=serialized;
       }
       const sessions=Array.isArray(snapshot.sessionsHistory)?snapshot.sessionsHistory:[];
-      for(let i=0;i<sessions.length;i+=100){
-        const rows=sessions.slice(i,i+100).filter(x=>Number.isFinite(Number(x.id))).map(x=>sessionToSupabaseRow(x,userId));
-        if(rows.length){const {error}=await supabaseClient.from('sessions').upsert(rows,{onConflict:'id'});if(error)throw new Error(`sessions : ${error.message}`);}
+      const changed=sessions.filter(x=>rowCache815.get(String(x.id))!==JSON.stringify(x));
+      for(let i=0;i<changed.length;i+=20){
+        const batch=changed.slice(i,i+20).filter(x=>Number.isFinite(Number(x.id)));
+        const rows=batch.map(x=>sessionToSupabaseRow(x,userId));
+        if(rows.length){const {error}=await supabaseClient.from('sessions').upsert(rows,{onConflict:'id'});if(error)throw new Error(`sessions : ${error.message}`);for(const x of batch)rowCache815.set(String(x.id),JSON.stringify(x));}
       }
       const rawTrophies=Array.isArray(snapshot.trophies)?snapshot.trophies:[];
       const uniqueTrophiesMap=new Map();
@@ -7409,7 +7415,7 @@ let cloudSaveTimer = null;
     async function hydrateAppDataFromSupabase(userId) {
       if (!supabaseClient || !userId) return { loaded: false };
       const userKey = `dopamine_app_data_${userId}`;
-      cloudBaseline814=null;cloudStatus814('↻ Chargement cloud…');
+      rowCache815.clear();cloudBaseline814=null;cloudStatus814('↻ Chargement cloud…');
       let local = null;
       try { const raw = localStorage.getItem(userKey); if (raw) local = JSON.parse(raw); }
       catch (e) { console.warn('Cache local illisible pendant le chargement cloud :', e); }
@@ -7462,7 +7468,7 @@ let cloudSaveTimer = null;
       try {
         const { data: rows, error: rowsError } = await supabaseClient
           .from('sessions')
-          .select('id,user_id,sport,title,date,duration,distance,raw_val,xp,calories,feeling,comment,created_at,competition_details,competition_type,official_format,is_competition,average_hr,elevation_m,rpe,photo_urls,source')
+          .select('id,user_id,sport,title,date,duration,distance,raw_val,xp,calories,feeling,comment,created_at,competition_details,competition_type,official_format,is_competition,average_hr,elevation_m,rpe,photo_urls,source,start_time,strava_activity_id,strava_details,route_polyline,terrain,weather_condition')
           .eq('user_id', String(userId)).order('date', { ascending: false });
         if (rowsError) throw rowsError;
         (rows || []).forEach(r => {
@@ -7474,7 +7480,7 @@ let cloudSaveTimer = null;
             xp: Number(r.xp) || 0, calories: Number(r.calories) || 0, feeling: r.feeling || '',
             comment: r.comment || '', created_at: r.created_at, source: r.source||'supabase', is_competition:r.is_competition, eventKind:r.competition_type, format:r.official_format, averageBpm:r.average_hr, elevationM:r.elevation_m, rpe:r.rpe, photos:r.photo_urls||[], ...(r.is_competition?{type:'competition',competitionDetails:r.competition_details||{}}:{})
           });
-          const item=byId.get(key); if(r.is_competition && item){if(!item.competitionDetails?.details && r.competition_details?.details)item.competitionDetails=r.competition_details; item.eventKind ||= r.competition_type; item.format ||= r.official_format; item.is_competition=true;}
+          const item=byId.get(key); if(item){if(!dopamineActivityClock(item)&&r.start_time)item.startTime=r.start_time;item.stravaActivityId??=r.strava_activity_id;item.stravaDetails={...(r.strava_details||{}),...(item.stravaDetails||{})};item.routePolyline??=r.route_polyline;item.terrain??=r.terrain;item.weather??=r.weather_condition;} if(r.is_competition && item){if(!item.competitionDetails?.details && r.competition_details?.details)item.competitionDetails=r.competition_details; item.eventKind ||= r.competition_type; item.format ||= r.official_format; item.is_competition=true;}
         });
       } catch (rowsError) {
         console.warn('Récupération complémentaire de la table sessions impossible :', rowsError?.message || rowsError);
@@ -7488,6 +7494,7 @@ let cloudSaveTimer = null;
       merged.trophies = Array.isArray(merged.trophies) ? merged.trophies : [];
       merged.plannedSessions = Array.isArray(merged.plannedSessions) ? merged.plannedSessions : [];
       appData = merged;
+      for(const item of merged.sessionsHistory){const clock=dopamineActivityClock(item);if(clock)item.startTime=clock;}
 
       const needsSave=localPending || byId.size>remoteSessions.length || (!cloud?.data && !!local);
       if(needsSave)appData._cloudPendingAt=local?._cloudPendingAt||Date.now();
@@ -9753,9 +9760,9 @@ function el(tag,txt,cls){const e=document.createElement(tag);if(txt)e.textConten
 function button(txt,fn){const b=el('button',txt);b.type='button';b.onclick=fn;return b;}
 function item(title,sub,action,color,fn){const b=button('',fn);b.className='dn89-item';b.style.setProperty('--dn-color',color);b.append(el('strong',title),el('small',sub),el('span',action));return b;}
 function render(){const {incomplete,pairs}=snapshot();panel.replaceChildren();const head=el('div','','dn89-head');head.append(el('h3','Notifications Dopamine'),button('Fermer ×',()=>panel.close()));panel.append(head);if(!count()&&!remoteError)panel.append(el('p','Tout est à jour !'));if(remoteError)panel.append(el('p','Demandes d’amis : vérification indisponible.','dn89-muted'));
-for(const c of window.race812Suggestions?.()||[]){panel.append(item("Compétition potentielle : "+c.kind,c.date,"Vérifier →","#ef4444",()=>{panel.close();showPage("competition");window.race812Open(c);}));}
+const suggestions=window.race812Suggestions?.()||[];if(suggestions.length){const d=el('details');d.append(el('summary',`${suggestions.length} compétition(s) potentielle(s)`));for(const c of suggestions){d.append(item(c.kind,c.date+' · '+c.sessions.map(s=>s.title).join(' / '),'Vérifier →','#ef4444',()=>{panel.close();window.race812Open(c);}),button('Ne pas proposer cette compétition',()=>{appData.raceDismissed815=[...new Set([...(appData.raceDismissed815||[]),c.key])];saveAppData();render();}));}panel.append(d);}
 if(requests.length){const d=el('details');d.open=true;d.append(el('summary',`${requests.length} demande(s) d’amis`));for(const r of requests)d.append(item(r.name||'Nouvelle demande d’ami',String(r.created_at||'').slice(0,10),'Voir la demande →','#00a2ff',()=>{panel.close();window.openProfileFriendsModal('requests');}));panel.append(d);}
-if(incomplete.length){const d=el('details');d.open=false;d.append(el('summary',`${incomplete.length} séance(s) à compléter`));let offset=0;const more=button('Afficher les suivantes',next);function next(){for(const s of incomplete.slice(offset,offset+15)){d.insertBefore(item(s.title||'Séance',`${s.date||''} · ${reasons(s).join(', ')||'Informations à vérifier'}`,'Compléter la séance →','#ef4444',()=>{panel.close();window.openEditSession(s.id);if(dopamineMissingClock(s))dopamineEditClock(s.id);}),more);}offset+=15;more.hidden=offset>=incomplete.length;}d.append(more);next();panel.append(d);}
+const missingHours=incomplete.filter(dopamineMissingClock);if(missingHours.length){const h=el('details');h.append(el('summary',`${missingHours.length} heure(s) de départ manquante(s) (incluses dans les séances à compléter)`));for(const s of missingHours)h.append(item(s.title||'Séance',s.date||'Date manquante','Renseigner l’heure →','#ff6b00',()=>{panel.close();dopamineEditClock(s.id);}));panel.append(h);}if(incomplete.length){const d=el('details');d.open=false;d.append(el('summary',`${incomplete.length} séance(s) à compléter`));let offset=0;const more=button('Afficher les suivantes',next);function next(){for(const s of incomplete.slice(offset,offset+15)){d.insertBefore(item(s.title||'Séance',`${s.date||''} · ${reasons(s).join(', ')||'Informations à vérifier'}`,'Compléter la séance →','#ef4444',()=>{panel.close();window.openEditSession(s.id);if(dopamineMissingClock(s))dopamineEditClock(s.id);}),more);}offset+=15;more.hidden=offset>=incomplete.length;}d.append(more);next();panel.append(d);}
 if(pairs.length){const d=el('details');d.append(el('summary',`${pairs.length} rapprochement(s) à vérifier`));for(const [a,b] of pairs){const p=el('div','','dn89-pair');p.append(el('small',a.date||''));const compare=el('div','','race810-compare');for(const s of [a,b]){const card=el('div','','ad-stat');card.append(el('strong',s.title||'Activité'),el('small',s.source||'manual'),el('p',`${s.distance||'—'} · ${s.duration||'—'}`),el('small',`Terrain : ${s.terrain||'—'} · Météo : ${s.weather||s.weatherCondition||'—'}`),button('Consulter',()=>{panel.close();window.inspectDopamineSession(s.id);}),button('Supprimer cette séance',async()=>{await deleteSession(s.id);render();}));compare.append(card);}p.append(compare);p.append(button('Laisser séparées',()=>{try{localStorage.setItem(pairKey(a,b),'1');render();}catch(e){alert('Impossible de mémoriser ce choix.');}}));d.append(p);}panel.append(d);}}
 async function refresh(){if(fetching)return;fetching=true;try{const u=await getCurrentSupabaseUser();if(!u?.id){requests=[];owner=null;remoteError=false;return;}if(owner!==u.id){requests=[];owner=u.id;}const {data,error}=await supabaseClient.from('friendships').select('id,sender_id,created_at').eq('receiver_id',u.id).eq('status','pending');if(error)throw error;requests=data||[];if(requests.length){const p=await supabaseClient.from('profiles').select('id,username').in('id',requests.map(r=>r.sender_id));if(!p.error){const names=new Map((p.data||[]).map(x=>[x.id,x.username]));requests=requests.map(r=>({...r,name:names.get(r.sender_id)}));}}remoteError=false;}catch(e){remoteError=true;}finally{fetching=false;count();if(panel.open)render();}}
 bell.onclick=()=>{render();panel.showModal();refresh();};sync.onclick=async()=>{if(busy)return;busy=true;sync.disabled=true;try{const auth=JSON.parse(localStorage.getItem(getStravaStorageKey())||'null');if(auth?.access_token)await syncStravaActivities(auth);else alert('Aucune connexion Strava active. Les autres plateformes ne sont pas encore configurées.');}finally{busy=false;sync.disabled=false;refresh();}};
@@ -9966,3 +9973,15 @@ document.getElementById('ad-save-btn').addEventListener('click',e=>{if(!draft||!
 </style>
 
 <style>.clock813-edit{background:transparent;color:inherit;border:0;cursor:pointer;padding:3px 5px}.dopamine-inspect-mode .clock813-edit{display:none!important}</style>
+
+<script>
+(function(){
+const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const training=s=>/\b(entrainements?|preparation|simulation|fractionne|reconnaissance|footing|brick|sortie|test)\b/.test(norm(s.title));
+const text=s=>norm([s.title,s.comment,s.stravaDetails?.description,s.stravaSummary?.description].join(' '));
+const sport=s=>normalizeHistorySportCategory(s);
+const kind=s=>{if(training(s))return '';const t=text(s);if(sport(s)!=='course')return '';if(/\bsemi(?:[- ]marathon| de | du | d')/.test(t))return 'Semi-marathon';if(/\bmarathon\b/.test(t))return 'Marathon';if(/\btrail (?:de |du |des |d')|\btrail\b.*\b(classement|competition|dossard)\b/.test(t))return 'Trail';if(/\b(classement|dossard|competition)\b/.test(t)||Number(s.stravaSummary?.workoutType)===1)return 'Course';return '';};
+window.race812Suggestions=function(){const list=(appData.sessionsHistory||[]).filter(s=>!s.is_competition&&s.type!=='competition'&&!s.competitionDetails);const days=new Map(), result=[],used=new Set();const add=(k,ss)=>{const key=k+':'+ss.map(s=>String(s.id)).join(':');if(!(appData.raceDismissed815||[]).includes(key))result.push({kind:k,sessions:ss,date:ss[0].date,key});};for(const s of list){if(!days.has(s.date))days.set(s.date,[]);days.get(s.date).push(s);}for(const day of days.values()){const a=day.filter(s=>dopamineActivityClock(s)).sort((a,b)=>dopamineActivityClock(a).localeCompare(dopamineActivityClock(b)));for(let i=0;i+2<a.length;i++){const ss=a.slice(i,i+3);if(ss.some(training)||ss.some(s=>used.has(s.id)))continue;const pattern=ss.map(sport).join(',');const k=pattern==='course,velo,course'?'Duathlon':pattern==='natation,velo,course'?'Triathlon':'';if(!k)continue;const plausible=ss.slice(0,2).every((s,j)=>{const gap=(activityOrderTime(ss[j+1])-activityOrderTime(s))/60000-getSessionDurationMinutes(s);return gap>=-2&&gap<=45;});if(!plausible)continue;add(k,ss);ss.forEach(s=>used.add(s.id));}}for(const s of list){const k=kind(s);if(k&&!used.has(s.id))add(k,[s]);}return result;};
+window.race812Open=function(c){const d=document.createElement('dialog');d.className='dn89-panel';const add=(tag,t)=>{const e=document.createElement(tag);e.textContent=t;d.append(e);return e;};add('h3',c.kind+' potentiel');add('p','Vérifie les activités ci-dessous. Aucune séance ne sera supprimée ni dupliquée.');for(const s of c.sessions){add('p',`${dopamineActivityClock(s).slice(0,5)||'Heure inconnue'} · ${s.title} · ${s.distance} · ${s.duration}`);const b=add('button','Consulter cette activité');b.onclick=()=>{d.close();window.inspectDopamineSession(s.id);};}add('p','Association définitive et calcul des transitions : non activés dans cette version.');const b=add('button','Fermer');b.onclick=()=>d.close();d.addEventListener('close',()=>d.remove());document.body.append(d);d.showModal();};
+})();
+</script>
