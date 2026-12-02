@@ -3397,7 +3397,7 @@ async function deleteSession(id) {
   if (!confirm("Supprimer cette séance ? Les statistiques et l'XP seront automatiquement recalculées.")) return;
 
   const targetLocalId = String(target.id);
-  const targetCloudId = target.supabaseId ?? target.id;
+  const targetCloudId = databaseId8171(target);
   registerDeletedSessionTombstone(target);
   appData.sessionsHistory = getLiveDopamineSessions().filter(s => String(s.id) !== targetLocalId);
 
@@ -6051,7 +6051,7 @@ function closeStravaDetailsPage(){const page=document.getElementById('strava-act
       let cloudDeleteError='';
       try {
         const isStrava = String(session.source || '').toLowerCase() === 'strava' || String(session.id || '').startsWith('strava_');
-        const cloudId = session.supabaseId ?? session.id;
+        const cloudId = databaseId8171(session);
         if(supabaseClient && activeUserId && Number.isFinite(Number(cloudId)) && String(cloudId).trim()!=='') {
           const result=await supabaseClient.from('sessions').delete().eq('id',Number(cloudId)).eq('user_id',String(activeUserId));
           if(result.error) throw result.error;
@@ -7328,13 +7328,29 @@ let cloudSaveTimer = null;
     function cloudPending814(message){cloudSyncLastError=message;cloudStatus814('⚠ Synchronisation en attente',message);}
     function retryCloud814(){if(!activeUserId)return;queueCloudSave();}
     window.exportDopamineBackup814=function(){const blob=new Blob([JSON.stringify(appData,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='dopamine-sauvegarde-'+localDateISO(new Date())+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+    // 8.17.1: preserve local identifiers; map only the database primary key.
+    let cloudIds8171 = new Map();
+    function stravaKey8171(session) {
+      const raw=session.stravaActivityId ?? session.strava_activity_id ?? /^strava_(\d+)$/.exec(String(session.id))?.[1];
+      const n=Number(raw);return Number.isSafeInteger(n)&&n>0?String(n):null;
+    }
+    function databaseId8171(session) {
+      const key=String(session.id);
+      const mapped=cloudIds8171.get(key);
+      if(mapped!=null)return mapped;
+      const raw=session.supabaseId ?? session.supabase_id ?? session.id;
+      if(/^-?\d+$/.test(String(raw)) && Number.isSafeInteger(Number(raw)) && Number(raw)!==0)return Number(raw);
+      const external=stravaKey8171(session);
+      if(external && /^strava_\d+$/.test(key))return -Number(external);
+      throw new Error('Identifiant de séance non reconnu : '+key);
+    }
     function sessionToSupabaseRow(session, userId) {
       const distanceKm = getSessionDistanceKm(session);
       const durationMin = getSessionDurationMinutes(session);
       const durationText = String(session.duration || `${durationMin} min`);
       const distanceText = `${distanceKm} km`;
       return {
-        id: Number(session.id), user_id:userId, sport:String(session.sport||'autres'),
+        id: databaseId8171(session), user_id:userId, sport:String(session.sport||'autres'),
         title:String(session.title||'Séance').slice(0,200), date:session.date||localDateISO(new Date()),
         duration:durationText.slice(0,80), distance:distanceText.slice(0,80),
         raw_val:Number.isFinite(Number(session.rawVal))?Number(session.rawVal):distanceKm,
@@ -7344,7 +7360,7 @@ let cloudSaveTimer = null;
         elevation_m:Number(session.elevationM || session.elevation)>0?Math.round(Number(session.elevationM || session.elevation)):null,
         route_polyline:session.routePolyline || session.route_polyline || null,
         rpe:Number(session.rpe)>0?Math.min(10,Math.max(1,Math.round(Number(session.rpe)))):null,
-        terrain:session.terrain?String(session.terrain).slice(0,80):null, weather_condition:session.weather??null, partners:session.partners||[], source:session.source||'manual', strava_activity_id:session.stravaActivityId??null, max_hr:session.maxHr??session.stravaDetails?.maxHeartrate??session.stravaSummary?.maxHeartrate??null, average_cadence:session.averageCadence??null, average_watts:session.averageWatts??null, max_speed:session.maxSpeedKmh??null, strava_details:session.stravaDetails||{}, is_competition:!!session.is_competition, competition_type:session.competitionDetails?.kind||null, official_format:session.competitionDetails?.format||session.format||null, competition_details:session.competitionDetails||{}, photo_urls:session.photos||[],
+        terrain:session.terrain?String(session.terrain).slice(0,80):null, weather_condition:session.weather??null, partners:session.partners||[], source:session.source||'manual', strava_activity_id:stravaKey8171(session), max_hr:session.maxHr??session.stravaDetails?.maxHeartrate??session.stravaSummary?.maxHeartrate??null, average_cadence:session.averageCadence??null, average_watts:session.averageWatts??null, max_speed:session.maxSpeedKmh??null, strava_details:session.stravaDetails||{}, is_competition:!!session.is_competition, competition_type:session.competitionDetails?.kind||null, official_format:session.competitionDetails?.format||session.format||null, competition_details:session.competitionDetails||{}, photo_urls:session.photos||[],
         start_time:dopamineActivityClock(session)||null, session_payload:session,
         created_at:session.created_at||new Date().toISOString()
       };
@@ -7361,8 +7377,10 @@ let cloudSaveTimer = null;
       const metadata={...snapshot,sessionsHistory:[],sessionStorage817:true};
       const serialized=JSON.stringify(metadata);
       const changed=sessions.filter(x=>rowCache815.get(String(x.id))!==JSON.stringify(x));
+      const usedIds=new Set(), usedExternal=new Set();
+      for(const x of sessions){const dbId=databaseId8171(x), ext=stravaKey8171(x);if(usedIds.has(dbId)|| (ext&&usedExternal.has(ext)))throw new Error('Doublon potentiel : synchronisation suspendue sans suppression.');usedIds.add(dbId);if(ext)usedExternal.add(ext);}
       for(const x of changed){
-        if(!Number.isFinite(Number(x.id)))throw new Error('Identifiant de séance invalide : sauvegarde interrompue');
+        if(String(activeUserId)!==userId)throw new Error('Compte changé pendant la synchronisation');
         const {error}=await supabaseClient.from('sessions').upsert(sessionToSupabaseRow(x,userId),{onConflict:'id'});
         if(error)throw new Error('sessions : '+error.message);
         rowCache815.set(String(x.id),JSON.stringify(x));
@@ -7418,7 +7436,7 @@ let cloudSaveTimer = null;
     async function hydrateAppDataFromSupabase(userId) {
       if (!supabaseClient || !userId) return { loaded: false };
       const userKey = `dopamine_app_data_${userId}`;
-      rowCache815.clear();cloudBaseline814=null;cloudStatus814('↻ Chargement cloud…');
+      rowCache815.clear();cloudIds8171.clear();cloudBaseline814=null;cloudStatus814('↻ Chargement cloud…');
       let local = null;
       try { const raw = localStorage.getItem(userKey); if (raw) local = JSON.parse(raw); }
       catch (e) { console.warn('Cache local illisible pendant le chargement cloud :', e); }
@@ -7476,10 +7494,21 @@ let cloudSaveTimer = null;
         if (rowsError) throw rowsError; rows.push(...(page||[]));if(!page||page.length<50)break;} 
         (rows || []).forEach(r => {
           if (r?.id == null) return;
-          const key = String(r.id);
-          if(r.session_payload?.id!=null){rowCache815.set(key,JSON.stringify(r.session_payload));if(!localPending||!byId.has(key))byId.set(key,{...byId.get(key),...r.session_payload});}
+          const ext=stravaKey8171({stravaActivityId:r.strava_activity_id,id:r.session_payload?.id});
+          const matches=[...byId.entries()].filter(([k,v])=>ext&&stravaKey8171(v)===ext);
+          if(matches.length>1)throw new Error('Plusieurs séances locales pour Strava '+ext);
+          const key=matches[0]?.[0] ?? String(r.session_payload?.id ?? (ext?'strava_'+ext:r.id));
+          if(cloudIds8171.has(key)&&cloudIds8171.get(key)!==Number(r.id))throw new Error('Plusieurs lignes cloud pour '+key);
+          cloudIds8171.set(key,Number(r.id));
+          if(r.session_payload?.id!=null){
+            const previous=byId.get(key)||{};const payload=r.session_payload;
+            const combined=localPending?{...payload,...previous}:{...previous,...payload};
+            for(const field of ['stravaDetails','stravaSummary'])if(payload[field]||previous[field])combined[field]=localPending?{...payload[field],...previous[field]}:{...previous[field],...payload[field]};
+            combined.id=previous.id??payload.id;
+            byId.set(key,combined);rowCache815.set(key,JSON.stringify(payload));
+          }
           if (!byId.has(key)) byId.set(key, {
-            id: r.id, sport: r.sport || 'autres', title: r.title || 'Séance', date: r.date,
+            id: ext?key:r.id, sport: r.sport || 'autres', title: r.title || 'Séance', date: r.date,
             duration: r.duration || '', distance: r.distance || '0 km', rawVal: Number(r.raw_val) || 0,
             xp: Number(r.xp) || 0, calories: Number(r.calories) || 0, feeling: r.feeling || '',
             comment: r.comment || '', created_at: r.created_at, source: r.source||'supabase', is_competition:r.is_competition, eventKind:r.competition_type, format:r.official_format, averageBpm:r.average_hr, elevationM:r.elevation_m, rpe:r.rpe, photos:r.photo_urls||[], ...(r.is_competition?{type:'competition',competitionDetails:r.competition_details||{}}:{})
