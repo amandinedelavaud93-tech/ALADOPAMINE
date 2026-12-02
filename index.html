@@ -7361,6 +7361,20 @@ let cloudSaveTimer = null;
         route_polyline:session.routePolyline || session.route_polyline || null,
         rpe:Number(session.rpe)>0?Math.min(10,Math.max(1,Math.round(Number(session.rpe)))):null,
         terrain:session.terrain?String(session.terrain).slice(0,80):null, weather_condition:session.weather??null, partners:session.partners||[], source:session.source||'manual', strava_activity_id:stravaKey8171(session), max_hr:session.maxHr??session.stravaDetails?.maxHeartrate??session.stravaSummary?.maxHeartrate??null, average_cadence:session.averageCadence??null, average_watts:session.averageWatts??null, max_speed:session.maxSpeedKmh??null, strava_details:session.stravaDetails||{}, is_competition:!!session.is_competition, competition_type:session.competitionDetails?.kind||null, official_format:session.competitionDetails?.format||session.format||null, competition_details:session.competitionDetails||{}, photo_urls:session.photos||[],
+        
+avg_speed: session.avg_speed ?? null,
+vap: session.vap ?? null,
+kilojoules: session.kilojoules ?? null,
+temperature: session.temperature ?? null,
+water_place: session.waterPlace ?? null,
+water_condition: session.waterCondition ?? null,
+bike_terrain: session.bikeTerrain ?? null,
+run_terrain: session.runTerrain ?? null,
+gpx_url: session.gpx_url ?? null,
+workout_type: session.workoutType != null
+  ? String(session.workoutType)
+  : null,
+
         start_time:dopamineActivityClock(session)||null, session_payload:session,
         created_at:session.created_at||new Date().toISOString()
       };
@@ -7489,8 +7503,7 @@ let cloudSaveTimer = null;
       try {
         const rows=[]; for(let offset=0;;offset+=50){const { data: page, error: rowsError } = await supabaseClient
           .from('sessions')
-          .select('id,user_id,sport,title,date,duration,distance,raw_val,xp,calories,feeling,comment,created_at,competition_details,competition_type,official_format,is_competition,average_hr,elevation_m,rpe,photo_urls,source,start_time,strava_activity_id,strava_details,route_polyline,terrain,weather_condition,session_payload')
-          .eq('user_id', String(userId)).order('id', { ascending: true }).range(offset,offset+49);
+.select('id,user_id,sport,title,date,duration,distance,raw_val,xp,calories,feeling,comment,created_at,competition_details,competition_type,official_format,is_competition,average_hr,elevation_m,rpe,photo_urls,source,start_time,strava_activity_id,strava_details,route_polyline,terrain,weather_condition,session_payload,avg_speed,vap,max_hr,average_cadence,average_watts,max_speed,kilojoules,temperature,partners,water_place,water_condition,bike_terrain,run_terrain,workout_type,gpx_url')          .eq('user_id', String(userId)).order('id', { ascending: true }).range(offset,offset+49);
         if (rowsError) throw rowsError; rows.push(...(page||[]));if(!page||page.length<50)break;} 
         (rows || []).forEach(r => {
           if (r?.id == null) return;
@@ -7514,7 +7527,24 @@ let cloudSaveTimer = null;
             comment: r.comment || '', created_at: r.created_at, source: r.source||'supabase', is_competition:r.is_competition, eventKind:r.competition_type, format:r.official_format, averageBpm:r.average_hr, elevationM:r.elevation_m, rpe:r.rpe, photos:r.photo_urls||[], ...(r.is_competition?{type:'competition',competitionDetails:r.competition_details||{}}:{})
           });
           const item=byId.get(key); if(item){if(!dopamineActivityClock(item)&&r.start_time)item.startTime=r.start_time;item.stravaActivityId??=r.strava_activity_id;item.stravaDetails={...(r.strava_details||{}),...(item.stravaDetails||{})};item.routePolyline??=r.route_polyline;item.terrain??=r.terrain;item.weather??=r.weather_condition;} if(r.is_competition && item){if(!item.competitionDetails?.details && r.competition_details?.details)item.competitionDetails=r.competition_details; item.eventKind ||= r.competition_type; item.format ||= r.official_format; item.is_competition=true;}
-        });
+     if (item) {
+    item.avg_speed ??= r.avg_speed;
+    item.vap ??= r.vap;
+    item.maxHr ??= r.max_hr;
+    item.averageCadence ??= r.average_cadence;
+    item.averageWatts ??= r.average_watts;
+    item.maxSpeedKmh ??= r.max_speed;
+    item.kilojoules ??= r.kilojoules;
+    item.temperature ??= r.temperature;
+    item.partners ??= r.partners;
+    item.waterPlace ??= r.water_place;
+    item.waterCondition ??= r.water_condition;
+    item.bikeTerrain ??= r.bike_terrain;
+    item.runTerrain ??= r.run_terrain;
+    item.gpx_url ??= r.gpx_url;
+    item.workoutType ??= r.workout_type;
+      }
+      });
       } catch (rowsError) {
         cloudBaseline814=null;throw new Error('Lecture sessions incomplète : '+(rowsError?.message||rowsError));
       }
@@ -9787,7 +9817,61 @@ const css=document.createElement('style');css.textContent=`.navbar button[title=
 let requests=[],owner=null,remoteError=false,busy=false,fetching=false;
 const missing=v=>{const x=String(v??'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');return !x||['0','non renseigne','non renseignee','non renseigne / autre','non renseignee / autre','--','—'].includes(x);};
 function reasons(s){const clock=dopamineMissingClock(s)?['Heure de départ à compléter']:[];if(['triathlon','duathlon'].includes(s.competitionDetails?.kind||s.eventKind))return [...clock,...competitionMissing86(s)];const sport=normalizeHistorySportCategory(s);return [...clock,...(missing(sport==='natation'?(s.waterPlace||s.terrain):s.terrain)?['Terrain / plan d’eau']:[]),...(missing(s.weather||s.weatherCondition||s.meteo)?['Météo']:[]),...(missing(s.activityType||s.workoutType)?['Type de sortie']:[])];}
-function pairKey(a,b){return 'dopamine_pair_810:'+String(activeUserId||'local')+':'+JSON.stringify([String(a.id),String(b.id)]);}function snapshot(){const list=appData.sessionsHistory||[],incomplete=list.filter(s=>isSessionMissingUsefulInfo(s)).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))),pairs=[];const byDate=new Map();for(const b of list.filter(x=>x.stravaActivityId)){const k=b.sport+'|'+b.date;if(!byDate.has(k))byDate.set(k,[]);byDate.get(k).push(b);}for(const a of list.filter(x=>x.source==='manual'&&!x.stravaActivityId)){for(const b of byDate.get(a.sport+'|'+a.date)||[]){const ad=getSessionDistanceKm(a),bd=getSessionDistanceKm(b),at=getSessionDurationMinutes(a),bt=getSessionDurationMinutes(b);if(at>0&&bt>0&&Math.abs(at-bt)<=Math.max(at,bt)*.05&&(!(ad>0&&bd>0)||Math.abs(ad-bd)<=Math.max(ad,bd)*.05)){let dismissed=false;try{dismissed=localStorage.getItem(pairKey(a,b))==='1';}catch(_){}if(!dismissed)pairs.push([a,b]);}}}return {incomplete,pairs};}
+
+function pairKey(a,b){
+    return 'dopamine_pair_810:'+
+        String(activeUserId||'local')+':'+
+        JSON.stringify([String(a.id),String(b.id)]);
+}
+
+function snapshot(){
+    const list=appData.sessionsHistory||[];
+    const incomplete=list
+        .filter(s=>isSessionMissingUsefulInfo(s))
+        .sort((a,b)=>String(b.date||'')
+        .localeCompare(String(a.date||'')));
+
+    const pairs=[];
+    const byDate=new Map();
+
+    for(const b of list.filter(x=>x.stravaActivityId)){
+        const k=b.sport+'|'+b.date;
+        if(!byDate.has(k))byDate.set(k,[]);
+        byDate.get(k).push(b);
+    }
+
+    for(const a of list.filter(x=>
+        x.source==='manual'&&!x.stravaActivityId)){
+
+        for(const b of byDate.get(a.sport+'|'+a.date)||[]){
+
+            const ad=getSessionDistanceKm(a);
+            const bd=getSessionDistanceKm(b);
+            const at=getSessionDurationMinutes(a);
+            const bt=getSessionDurationMinutes(b);
+
+            if(at>0&&bt>0&&
+                Math.abs(at-bt)<=Math.max(at,bt)*.05&&
+                (!(ad>0&&bd>0)||
+                Math.abs(ad-bd)<=Math.max(ad,bd)*.05)){
+
+                let dismissed=(
+                    appData.separatedSessionPairs||[]
+                ).includes(pairKey(a,b));
+
+                try{
+                    dismissed=dismissed||
+                        localStorage.getItem(pairKey(a,b))==='1';
+                }catch(_){}
+
+                if(!dismissed)pairs.push([a,b]);
+            }
+        }
+    }
+
+    return {incomplete,pairs};
+}
+
 function count(){const {incomplete,pairs}=snapshot();const n=incomplete.length+pairs.length+requests.length+(window.race812Suggestions?.().length||0);badge.hidden=!n;badge.textContent=String(n);bell.setAttribute('aria-label',`Notifications Dopamine : ${n}`);return n;}
 function el(tag,txt,cls){const e=document.createElement(tag);if(txt)e.textContent=txt;if(cls)e.className=cls;return e;}
 function button(txt,fn){const b=el('button',txt);b.type='button';b.onclick=fn;return b;}
@@ -9796,9 +9880,237 @@ function render(){const {incomplete,pairs}=snapshot();panel.replaceChildren();co
 const suggestions=window.race812Suggestions?.()||[];if(suggestions.length){const d=el('details');d.append(el('summary',`${suggestions.length} compétition(s) potentielle(s)`));for(const c of suggestions){d.append(item(c.kind,c.date+' · '+c.sessions.map(s=>s.title).join(' / '),'Vérifier →','#ef4444',()=>{panel.close();window.race812Open(c);}),button('Ne pas proposer cette compétition',()=>{appData.raceDismissed815=[...new Set([...(appData.raceDismissed815||[]),c.key])];saveAppData();render();}));}panel.append(d);}
 if(requests.length){const d=el('details');d.open=true;d.append(el('summary',`${requests.length} demande(s) d’amis`));for(const r of requests)d.append(item(r.name||'Nouvelle demande d’ami',String(r.created_at||'').slice(0,10),'Voir la demande →','#00a2ff',()=>{panel.close();window.openProfileFriendsModal('requests');}));panel.append(d);}
 const missingHours=incomplete.filter(dopamineMissingClock);if(missingHours.length){const h=el('details');h.append(el('summary',`${missingHours.length} heure(s) de départ manquante(s) (incluses dans les séances à compléter)`));for(const s of missingHours)h.append(item(s.title||'Séance',s.date||'Date manquante','Renseigner l’heure →','#ff6b00',()=>{panel.close();window.v816Queue(missingHours,s.id);}));panel.append(h);}if(incomplete.length){const d=el('details');d.open=false;d.append(el('summary',`${incomplete.length} séance(s) à compléter`));let offset=0;const more=button('Afficher les suivantes',next);function next(){for(const s of incomplete.slice(offset,offset+15)){d.insertBefore(item(s.title||'Séance',`${s.date||''} · ${reasons(s).join(', ')||'Informations à vérifier'}`,'Compléter la séance →','#ef4444',()=>{panel.close();window.v816Queue(incomplete,s.id);}),more);}offset+=15;more.hidden=offset>=incomplete.length;}d.append(more);next();panel.append(d);}
-if(pairs.length){const d=el('details');d.append(el('summary',`${pairs.length} rapprochement(s) à vérifier`));for(const [a,b] of pairs){const p=el('div','','dn89-pair');p.append(el('small',a.date||''));const compare=el('div','','race810-compare');for(const s of [a,b]){const card=el('div','','ad-stat');card.append(el('strong',s.title||'Activité'),el('small',s.source||'manual'),el('p',`${s.distance||'—'} · ${s.duration||'—'}`),el('small',`Terrain : ${s.terrain||'—'} · Météo : ${s.weather||s.weatherCondition||'—'}`),button('Consulter',()=>{panel.close();window.inspectDopamineSession(s.id);}),button('Supprimer cette séance',async()=>{await deleteSession(s.id);render();}));compare.append(card);}p.append(compare);p.append(button('Laisser séparées',()=>{try{localStorage.setItem(pairKey(a,b),'1');render();}catch(e){alert('Impossible de mémoriser ce choix.');}}));d.append(p);}panel.append(d);}}
-async function refresh(){if(fetching)return;fetching=true;try{const u=await getCurrentSupabaseUser();if(!u?.id){requests=[];owner=null;remoteError=false;return;}if(owner!==u.id){requests=[];owner=u.id;}const {data,error}=await supabaseClient.from('friendships').select('id,sender_id,created_at').eq('receiver_id',u.id).eq('status','pending');if(error)throw error;requests=data||[];if(requests.length){const p=await supabaseClient.from('profiles').select('id,username').in('id',requests.map(r=>r.sender_id));if(!p.error){const names=new Map((p.data||[]).map(x=>[x.id,x.username]));requests=requests.map(r=>({...r,name:names.get(r.sender_id)}));}}remoteError=false;}catch(e){remoteError=true;}finally{fetching=false;count();if(panel.open)render();}}
-bell.onclick=()=>{render();panel.showModal();refresh();};sync.onclick=async()=>{if(busy)return;busy=true;sync.disabled=true;try{const auth=JSON.parse(localStorage.getItem(getStravaStorageKey())||'null');if(auth?.access_token)await syncStravaActivities(auth);else alert('Aucune connexion Strava active. Les autres plateformes ne sont pas encore configurées.');}finally{busy=false;sync.disabled=false;refresh();}};
+
+if(pairs.length){
+    const d=el('details');
+    d.append(el('summary',`${pairs.length} rapprochement(s) à vérifier`));
+
+    for(const [a,b] of pairs){
+        const p=el('div','','dn89-pair');
+        p.append(el('small',a.date||''));
+
+        const compare=el('div','','race810-compare');
+
+        for(const s of [a,b]){
+            const card=el('div','','ad-stat');
+
+            card.append(
+                el('strong',s.title||'Activité'),
+                el('small',s.source||'manual'),
+                el('p',`${s.distance||'—'} · ${s.duration||'—'}`),
+                el('small',`Terrain : ${s.terrain||'—'} · Météo : ${s.weather||s.weatherCondition||'—'}`),
+
+                button('Consulter',()=>{
+                    panel.close();
+                    window.inspectDopamineSession(s.id);
+                }),
+
+                button('Supprimer cette séance',async()=>{
+                    await deleteSession(s.id);
+                    render();
+                })
+            );
+
+            compare.append(card);
+        }
+
+        p.append(compare);
+
+        const separateButton=button('Laisser séparées',async()=>{
+            separateButton.disabled=true;
+
+            try{
+                const user=await getCurrentSupabaseUser();
+
+                if(!user?.id || String(user.id)!==String(activeUserId)){
+                    throw new Error('Connexion utilisateur invalide.');
+                }
+
+                const idA=databaseId8171(a);
+                const idB=databaseId8171(b);
+
+                if(idA===idB){
+                    throw new Error('Identifiants identiques.');
+                }
+
+                const first=Math.min(idA,idB);
+                const second=Math.max(idA,idB);
+
+                const {error}=await supabaseClient
+                    .from('session_reconciliations')
+                    .insert({
+                        user_id:user.id,
+                        session_a_id:first,
+                        session_b_id:second,
+                        decision:'separate',
+                        retained_session_id:null
+                    });
+
+                if(error){
+                    if(error.code!=='23505')throw error;
+
+                    const {data,error:readError}=await supabaseClient
+                        .from('session_reconciliations')
+                        .select('decision')
+                        .eq('user_id',user.id)
+                        .eq('session_a_id',first)
+                        .eq('session_b_id',second)
+                        .single();
+
+                    if(readError)throw readError;
+                    if(data?.decision!=='separate'){
+                        throw new Error('Une autre décision existe déjà.');
+                    }
+                }
+
+                if(String(activeUserId)!==String(user.id))return;
+
+                appData.separatedSessionPairs=[
+                    ...new Set([
+                        ...(appData.separatedSessionPairs||[]),
+                        pairKey(a,b)
+                    ])
+                ];
+
+                try{
+                    localStorage.setItem(pairKey(a,b),'1');
+                }catch(_){}
+
+                render();
+
+            }catch(e){
+                console.error('Rapprochement Supabase :',e);
+                alert('Impossible de mémoriser ce choix : '+e.message);
+            }finally{
+                separateButton.disabled=false;
+            }
+        });
+
+        p.append(separateButton);
+        d.append(p);
+    }
+
+    panel.append(d);
+}
+}
+async function refresh(){
+  if(fetching)return;
+  fetching=true;
+
+  try{
+    const u=await getCurrentSupabaseUser();
+
+    if(!u?.id){
+      requests=[];
+      owner=null;
+      remoteError=false;
+      return;
+    }
+
+    if(owner!==u.id){
+      requests=[];
+      owner=u.id;
+    }
+
+    const {data,error}=await supabaseClient
+      .from('friendships')
+      .select('id,sender_id,created_at')
+      .eq('receiver_id',u.id)
+      .eq('status','pending');
+
+    if(error)throw error;
+
+    requests=data||[];
+
+    if(requests.length){
+      const p=await supabaseClient
+        .from('profiles')
+        .select('id,username')
+        .in('id',requests.map(r=>r.sender_id));
+
+      if(!p.error){
+        const names=new Map(
+          (p.data||[]).map(x=>[x.id,x.username])
+        );
+
+        requests=requests.map(r=>({
+          ...r,
+          name:names.get(r.sender_id)
+        }));
+      }
+    }
+
+    const reconciliations=await supabaseClient
+      .from('session_reconciliations')
+      .select('session_a_id,session_b_id,decision')
+      .eq('user_id',u.id)
+      .eq('decision','separate');
+
+    if(reconciliations.error){
+      throw reconciliations.error;
+    }
+
+    if(String(activeUserId)!==String(u.id)){
+      return;
+    }
+
+    const separated=new Set(
+      appData.separatedSessionPairs||[]
+    );
+
+    const decisions=new Set(
+      (reconciliations.data||[]).map(r=>
+        JSON.stringify([
+          String(r.session_a_id),
+          String(r.session_b_id)
+        ].sort())
+      )
+    );
+
+    const sessions=appData.sessionsHistory||[];
+    const manual=sessions.filter(s=>
+      s.source==='manual'&&!s.stravaActivityId
+    );
+    const imported=sessions.filter(s=>
+      s.stravaActivityId
+    );
+
+    for(const a of manual){
+      for(const b of imported){
+        if(a.date!==b.date||a.sport!==b.sport){
+          continue;
+        }
+
+        try{
+          const key=JSON.stringify([
+            String(databaseId8171(a)),
+            String(databaseId8171(b))
+          ].sort());
+
+          if(decisions.has(key)){
+            separated.add(pairKey(a,b));
+          }
+        }catch(e){
+          console.warn('Identifiant rapprochement :',e);
+        }
+      }
+    }
+
+    appData.separatedSessionPairs=[...separated];
+
+    remoteError=false;
+
+  }catch(e){
+    remoteError=true;
+    console.error('Notifications Supabase :',e);
+
+  }finally{
+    fetching=false;
+    count();
+
+    if(panel.open)render();
+  }
+}bell.onclick=()=>{render();panel.showModal();refresh();};sync.onclick=async()=>{if(busy)return;busy=true;sync.disabled=true;try{const auth=JSON.parse(localStorage.getItem(getStravaStorageKey())||'null');if(auth?.access_token)await syncStravaActivities(auth);else alert('Aucune connexion Strava active. Les autres plateformes ne sont pas encore configurées.');}finally{busy=false;sync.disabled=false;refresh();}};
 setInterval(()=>{try{count();}catch(e){}},3000);setInterval(()=>{if(!document.hidden)refresh();},60000);window.addEventListener('focus',refresh);window.refreshDopamineNotifications=refresh;setTimeout(refresh,2000);
 })();
 </script>
