@@ -1970,22 +1970,40 @@ header .nav-actions {gap:5px!important;min-width:0;}
     // Le navigateur exige une première interaction utilisateur avant d'autoriser le son.
     let dopamineAudioContext = null;
     let dopamineAudioUnlocked = false;
-    function unlockDopamineAudio() {
-      try {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) return false;
-        if (!dopamineAudioContext) dopamineAudioContext = new AudioCtx();
-        if (dopamineAudioContext.state === 'suspended') dopamineAudioContext.resume();
-        dopamineAudioUnlocked = true;
-        return true;
-      } catch (error) { console.warn('Audio non disponible :', error); return false; }
+function unlockDopamineAudio() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return false;
+
+    if (navigator.userActivation &&
+        !navigator.userActivation.hasBeenActive) {
+      return false;
     }
+
+    if (!dopamineAudioContext) {
+      dopamineAudioContext = new AudioCtx();
+    }
+
+    if (dopamineAudioContext.state === 'suspended') {
+      dopamineAudioContext.resume().catch(error => {
+        console.warn('Audio non disponible :', error);
+      });
+    }
+
+    dopamineAudioUnlocked = true;
+    return true;
+
+  } catch (error) {
+    console.warn('Audio non disponible :', error);
+    return false;
+  }
+}
     document.addEventListener('pointerdown', unlockDopamineAudio, { once: true, passive: true });
     document.addEventListener('keydown', unlockDopamineAudio, { once: true });
     function playDopamineSound(kind = 'click') {
       const prefs = appData?.user?.notifications || {};
       if (prefs.sound === false || Number(prefs.volume ?? 60) <= 0) return;
-      if (!dopamineAudioContext && !unlockDopamineAudio()) return;
+ if (!dopamineAudioUnlocked || !dopamineAudioContext) return;
       if (!dopamineAudioContext || dopamineAudioContext.state !== 'running') return;
       const patterns = { click: [660], success: [523, 659, 784], trophy: [523, 659, 784, 1046], error: [220, 165] };
       const notes = patterns[kind] || patterns.click;
