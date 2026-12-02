@@ -5028,11 +5028,11 @@ loadStravaActivityDetails(session).catch(err => {
       }
 
       if (adDate) adDate.textContent = session.date || '--';
-      const rawStart = session.startDateLocal || session.stravaDetails?.startDateLocal || session.start_date_local || session.startTime || '';
+      const rawStart = dopamineActivityClock(session);
       const parsedTime = typeof rawStart === 'string' && rawStart.includes('T')
         ? rawStart.split('T')[1].slice(0, 5)
         : (/^\d{2}:\d{2}/.test(rawStart) ? rawStart.slice(0,5) : (session.time || '--:--'));
-      if (adTime) adTime.textContent = parsedTime;
+      if (adTime) {adTime.textContent = parsedTime; adTime.title = 'Heure locale de départ';}
 
       // RPE & Commentaire
       const adRpe = document.getElementById('ad-rpe-input');
@@ -5411,7 +5411,7 @@ function populateDopamineSheetDetails(session) {
 
       const adTime = document.getElementById('ad-session-time');
       if (adTime && d.startDateLocal && d.startDateLocal.includes('T')) {
-        adTime.textContent = d.startDateLocal.split('T')[1].slice(0, 5);
+        adTime.textContent = (dopamineActivityClock(session)||d.startDateLocal.split('T')[1]).slice(0,5);
       }
 
       const splitsBody = document.getElementById('ad-splits-body');
@@ -6157,6 +6157,7 @@ function normalizeHistorySportCategory(s) {
 }
 
 function isSessionMissingUsefulInfo(session) {
+  if(dopamineMissingClock(session)) return true;
   const missing = (value) => {
     const v = String(value ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     return !v || ['0','non renseigne','non renseignee','non renseigne / autre','non renseignee / autre','--','—'].includes(v);
@@ -6196,7 +6197,16 @@ function filterHistory(filter, btn) {
   renderHistory();
 }
 
-function activityOrderTime(s){const day=String(s.date||'').slice(0,10);const created=Number(s.id)>1000000000000?new Date(Number(s.id)):null;const fallback=created&&!isNaN(created)&&localDateISO(created)===day?created.toTimeString().slice(0,8):'';const time=s.stravaDetails?.startDateLocal||s.stravaSummary?.startDateLocal||s.startTime||fallback||'';const value=String(time).includes('T')?time:day+'T'+(/^\d{2}:\d{2}/.test(time)?time:'00:00');return Date.parse(value)||Date.parse(day)||0;}
+function dopamineActivityClock(s){
+  for(const raw of [s?.startTime,s?.time,s?.heure,s?.startDateLocal,s?.stravaDetails?.startDateLocal,s?.stravaSummary?.startDateLocal,s?.start_date_local,s?.date]){
+    const m=String(raw??'').match(/(?:^|T)([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?(?:Z|[+-]\d{2}:?\d{2})?$/);
+    if(m)return m[1]+':'+m[2]+':'+(m[3]||'00');
+  }return '';
+}
+function activityOrderTime(s){const day=String(s.date||'').slice(0,10);return Date.parse(day+'T'+(dopamineActivityClock(s)||'00:00:00')+'Z')||0;}
+function dopamineMissingClock(s){return !dopamineActivityClock(s);}
+function dopamineEditClock(id){const s=findDopamineSessionById(id);if(!s)return;const value=prompt('Heure locale de départ (HH:MM ou HH:MM:SS) — '+(s.title||'Séance'),dopamineActivityClock(s)||'');if(value===null)return;const clock=dopamineActivityClock({startTime:value.trim()});if(!clock){alert('Heure invalide. Exemple : 09:30');return;}if(s.date===localDateISO(new Date())&&new Date(s.date+'T'+clock)>new Date()){alert('Le départ ne peut pas être dans le futur.');return;}s.startTime=clock;saveAppData();renderHomeCalendar();if(typeof calendarSelectedDate!=='undefined'&&calendarSelectedDate)showDayDetails(calendarSelectedDate);renderHistory();window.refreshDopamineNotifications?.();const badge=document.getElementById('ad-session-time');if(badge&&String(getActiveEditingSessionId())===String(id))badge.textContent=clock.slice(0,5);}
+
      function renderHistory() {
       if (typeof window.reconcileDopamineDisciplines === 'function') window.reconcileDopamineDisciplines();
       const container = document.getElementById('history-list-container');
@@ -6236,7 +6246,7 @@ function activityOrderTime(s){const day=String(s.date||'').slice(0,10);const cre
         const safeTitle = escapeHTML(s.title || 'Séance');
         container.innerHTML += `
           <div class="history-card" data-session-id="${safeId}">
-            <div style="min-width:0;flex:1;"><button type="button" onclick="event.stopPropagation(); if(typeof inspectDopamineSession==='function'){inspectDopamineSession('${escapedIdArg}');}else if(typeof openEditSession==='function'){openEditSession('${escapedIdArg}');}" style="background:none;border:none;padding:0;margin:0;font:inherit;font-weight:700;color:var(--text-main);cursor:pointer;text-align:left;text-decoration:underline;" title="Consulter cette activité">${safeTitle}</button>${isSessionMissingUsefulInfo(s) ? '<div style="display:inline-block;margin-left:6px;padding:2px 6px;border-radius:6px;background:rgba(249,115,22,.15);color:#fb923c;font-size:.62rem;font-weight:700;">À compléter</div>' : ''}<div style="font-size:0.65rem; color:var(--text-sub);">${escapeHTML(s.date)} • ${escapeHTML(s.duration)}</div>${metricLine ? `<div style="font-size:0.68rem;color:var(--bike-orange);margin-top:4px;">${escapeHTML(metricLine)}</div>` : ''}${feedback ? `<div style="font-size:0.72rem;color:var(--text-sub);margin-top:5px;overflow-wrap:anywhere;">${feedback}</div>` : ''}</div>
+            <div style="min-width:0;flex:1;"><button type="button" onclick="event.stopPropagation(); if(typeof inspectDopamineSession==='function'){inspectDopamineSession('${escapedIdArg}');}else if(typeof openEditSession==='function'){openEditSession('${escapedIdArg}');}" style="background:none;border:none;padding:0;margin:0;font:inherit;font-weight:700;color:var(--text-main);cursor:pointer;text-align:left;text-decoration:underline;" title="Consulter cette activité">${safeTitle}</button>${isSessionMissingUsefulInfo(s) ? '<div style="display:inline-block;margin-left:6px;padding:2px 6px;border-radius:6px;background:rgba(249,115,22,.15);color:#fb923c;font-size:.62rem;font-weight:700;">À compléter</div>' : ''}<div style="font-size:0.65rem; color:var(--text-sub);">${escapeHTML(s.date)} • ${escapeHTML(dopamineActivityClock(s).slice(0,5)||'Heure non renseignée')} • ${escapeHTML(s.duration)}</div>${metricLine ? `<div style="font-size:0.68rem;color:var(--bike-orange);margin-top:4px;">${escapeHTML(metricLine)}</div>` : ''}${feedback ? `<div style="font-size:0.72rem;color:var(--text-sub);margin-top:5px;overflow-wrap:anywhere;">${feedback}</div>` : ''}</div>
             <div style="display:flex; align-items:center; gap:8px;">
               <div style="text-align:right;"><strong style="color:var(--bike-orange);">${escapeHTML(s.distance)}</strong><div style="font-size:0.65rem; color:var(--xp-gold);">+${escapeHTML(s.xp)} XP</div></div>
               <button type="button" class="medal-tab" title="Modifier cette activité" aria-label="Modifier cette activité" onclick="event.stopPropagation(); openEditSession('${escapedIdArg}')"><i class="fa-solid fa-pen"></i></button><button type="button" class="btn-delete-session" onclick="event.stopPropagation(); deleteSession('${escapedIdArg}')"><i class="fa-solid fa-trash"></i></button>
@@ -6259,7 +6269,7 @@ function activityOrderTime(s){const day=String(s.date||'').slice(0,10);const cre
         ...item, calendarStatus: 'completed', type: item.type || (item.sport === 'competition' ? 'competition' : 'completed'),
         title: item.title || `Séance ${item.sport || ''}`
       }));
-      return [...planned, ...completed];
+      return [...planned, ...completed].sort((a,b)=>(dopamineActivityClock(a)||'99:99:99').localeCompare(dopamineActivityClock(b)||'99:99:99'));
     }
 function calendarSportColor(item) {
   const rawSport = String(item?.sport || item?.discipline || '').toLowerCase().trim();
@@ -6298,7 +6308,7 @@ function calendarSportColor(item) {
         grid.style.gridTemplateColumns = 'minmax(0,1fr)';
         const dateStr = localDateISO(displayDate);
         if (label) label.innerText = displayDate.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
-        const daySessions = getCalendarItemsForDate(dateStr).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
+        const daySessions = getCalendarItemsForDate(dateStr);
         const dotsHtml = daySessions.map(item => `<span class="dot-sport" style="background:${calendarSportColor(item)}"></span>`).join('');
         grid.innerHTML = `<button type="button" class="cal-day-cell-mini today selected calendar-day" data-date="${dateStr}" aria-label="${dateStr}, ${daySessions.length} activité(s)" style="min-height:70px;max-width:100%;width:100%;cursor:pointer;"><span class="cal-day-name-mini">AUJOURD'HUI</span><span class="cal-day-num-mini" style="font-size:1.35rem;">${displayDate.getDate()}</span><div class="cal-dots-container">${dotsHtml}</div><small style="color:var(--text-sub);">${daySessions.length} activité(s)</small></button>`;
       } else if (calendarMode === 'week') {
@@ -6480,7 +6490,7 @@ function calendarSportColor(item) {
           const sport = escapeHTML(String(item.sport || '').toUpperCase());
           const rawDateStr = String(item.date || item.startDate || item.startedAt || '');
           const isoTimeMatch = rawDateStr.match(/T(\d{2}:\d{2})/);
-          const rawTime = String(item.time || item.startTime || item.heure || (isoTimeMatch ? isoTimeMatch[1] : '') || '').trim();
+          const rawTime = dopamineActivityClock(item).slice(0,5);
           const time = escapeHTML(rawTime || 'Heure non renseignée');
           const duration = escapeHTML(String(item.duration || (item.durationMinutes ? `${item.durationMinutes} min` : '')));
           const km = getSessionDistanceKm(item); const distance = km > 0 ? escapeHTML(km.toLocaleString('fr-FR',{maximumFractionDigits:3})+' km') : '';
@@ -8450,7 +8460,7 @@ document.addEventListener('DOMContentLoaded', () => {
     </div>
     <div class="ad-datetime-wrap">
       <span class="ad-datetime-badge">📅 <strong id="ad-session-date">--</strong></span>
-      <span class="ad-datetime-badge">🕒 <strong id="ad-session-time">--:--</strong></span>
+      <span class="ad-datetime-badge">🕒 <strong id="ad-session-time">--:--</strong><button type="button" class="clock813-edit" onclick="dopamineEditClock(getActiveEditingSessionId())" title="Renseigner l’heure de départ" aria-label="Renseigner l’heure de départ"><i class="fa-solid fa-pen"></i></button></span>
     </div>
   </div>
 
@@ -9720,11 +9730,11 @@ document.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;co
 </script><script>(function(){
 const nav=document.querySelector('.navbar');if(!nav)return;
 const bell=document.createElement('button'),sync=document.createElement('button'),panel=document.createElement('dialog'),badge=document.createElement('span');
-bell.type=sync.type='button';bell.title='Notifications Dopamine';bell.setAttribute('aria-label',bell.title);bell.textContent='🔔';badge.className='dn89-badge';badge.hidden=true;bell.append(badge);sync.textContent='↻';sync.title='Synchronisation avec toutes les plateformes que vous avez renseignées dans profil';panel.className='dn89-panel';panel.setAttribute('aria-label','Notifications Dopamine');document.body.append(panel);const search=document.getElementById("nav-search-friends");const li=document.createElement("li");li.append(bell);search.closest("li").after(li);document.getElementById("dopamine-weather-widget").before(sync);
+bell.type=sync.type='button';bell.title='Notifications Dopamine';bell.setAttribute('aria-label',bell.title);bell.textContent='🔔';badge.className='dn89-badge';badge.hidden=true;bell.append(badge);sync.innerHTML='<i class="fa-solid fa-rotate" aria-hidden="true"></i>';sync.setAttribute('aria-label','Synchroniser les activités');sync.style.cssText='display:inline-flex;align-items:center;justify-content:center;min-width:30px;min-height:30px;background:transparent;color:var(--text-main);border:1px solid var(--card-border,#394554);border-radius:8px;cursor:pointer';sync.title='Synchronisation avec toutes les plateformes que vous avez renseignées dans profil';panel.className='dn89-panel';panel.setAttribute('aria-label','Notifications Dopamine');document.body.append(panel);const search=document.getElementById("nav-search-friends");const li=document.createElement("li");li.append(bell);search.closest("li").after(li);document.getElementById("dopamine-weather-widget").before(sync);
 const css=document.createElement('style');css.textContent=`.navbar button[title="Notifications Dopamine"]{position:relative}.dn89-badge{position:absolute;top:-7px;right:-9px;background:#ef4444;color:white;font-size:10px;font-weight:800;border-radius:20px;padding:2px 5px;line-height:14px;min-width:16px}.dn89-badge[hidden]{display:none}.dn89-panel{margin:auto;width:min(560px,94vw);max-height:80vh;overflow:auto;background:#101923;color:#e5e7eb;border:1px solid #394554;border-radius:14px;padding:18px}.dn89-panel::backdrop{background:#0009}.dn89-panel h3{margin:0}.dn89-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}.dn89-panel button{cursor:pointer;color:inherit;background:#182332;border:1px solid #394554;border-radius:8px;padding:9px}.dn89-panel details{margin:10px 0;border:1px solid #394554;border-radius:10px;padding:10px}.dn89-panel summary{cursor:pointer;font-weight:700;padding:5px}.dn89-item{display:flex;flex-direction:column;gap:5px;width:100%;text-align:left;margin:6px 0;border-left:3px solid var(--dn-color,#ff6b00)!important}.dn89-item small,.dn89-muted{color:#aab8ca;font-size:.78rem}.dn89-item:hover{background:#26364a}.dn89-panel button:focus-visible{outline:2px solid #ff6b00}.dn89-pair{padding:10px 0;border-top:1px solid #394554}.dn89-pair button{display:block;width:100%;text-align:left;margin-top:5px}`;document.head.append(css);
 let requests=[],owner=null,remoteError=false,busy=false,fetching=false;
 const missing=v=>{const x=String(v??'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');return !x||['0','non renseigne','non renseignee','non renseigne / autre','non renseignee / autre','--','—'].includes(x);};
-function reasons(s){if(['triathlon','duathlon'].includes(s.competitionDetails?.kind||s.eventKind))return competitionMissing86(s);const sport=normalizeHistorySportCategory(s);return [...(missing(sport==='natation'?(s.waterPlace||s.terrain):s.terrain)?['Terrain / plan d’eau']:[]),...(missing(s.weather||s.weatherCondition||s.meteo)?['Météo']:[]),...(missing(s.activityType||s.workoutType)?['Type de sortie']:[])];}
+function reasons(s){const clock=dopamineMissingClock(s)?['Heure de départ à compléter']:[];if(['triathlon','duathlon'].includes(s.competitionDetails?.kind||s.eventKind))return [...clock,...competitionMissing86(s)];const sport=normalizeHistorySportCategory(s);return [...clock,...(missing(sport==='natation'?(s.waterPlace||s.terrain):s.terrain)?['Terrain / plan d’eau']:[]),...(missing(s.weather||s.weatherCondition||s.meteo)?['Météo']:[]),...(missing(s.activityType||s.workoutType)?['Type de sortie']:[])];}
 function pairKey(a,b){return 'dopamine_pair_810:'+String(activeUserId||'local')+':'+JSON.stringify([String(a.id),String(b.id)]);}function snapshot(){const list=appData.sessionsHistory||[],incomplete=list.filter(s=>isSessionMissingUsefulInfo(s)).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))),pairs=[];const byDate=new Map();for(const b of list.filter(x=>x.stravaActivityId)){const k=b.sport+'|'+b.date;if(!byDate.has(k))byDate.set(k,[]);byDate.get(k).push(b);}for(const a of list.filter(x=>x.source==='manual'&&!x.stravaActivityId)){for(const b of byDate.get(a.sport+'|'+a.date)||[]){const ad=getSessionDistanceKm(a),bd=getSessionDistanceKm(b),at=getSessionDurationMinutes(a),bt=getSessionDurationMinutes(b);if(at>0&&bt>0&&Math.abs(at-bt)<=Math.max(at,bt)*.05&&(!(ad>0&&bd>0)||Math.abs(ad-bd)<=Math.max(ad,bd)*.05)){let dismissed=false;try{dismissed=localStorage.getItem(pairKey(a,b))==='1';}catch(_){}if(!dismissed)pairs.push([a,b]);}}}return {incomplete,pairs};}
 function count(){const {incomplete,pairs}=snapshot();const n=incomplete.length+pairs.length+requests.length+(window.race812Suggestions?.().length||0);badge.hidden=!n;badge.textContent=String(n);bell.setAttribute('aria-label',`Notifications Dopamine : ${n}`);return n;}
 function el(tag,txt,cls){const e=document.createElement(tag);if(txt)e.textContent=txt;if(cls)e.className=cls;return e;}
@@ -9733,7 +9743,7 @@ function item(title,sub,action,color,fn){const b=button('',fn);b.className='dn89
 function render(){const {incomplete,pairs}=snapshot();panel.replaceChildren();const head=el('div','','dn89-head');head.append(el('h3','Notifications Dopamine'),button('Fermer ×',()=>panel.close()));panel.append(head);if(!count()&&!remoteError)panel.append(el('p','Tout est à jour !'));if(remoteError)panel.append(el('p','Demandes d’amis : vérification indisponible.','dn89-muted'));
 for(const c of window.race812Suggestions?.()||[]){panel.append(item("Compétition potentielle : "+c.kind,c.date,"Vérifier →","#ef4444",()=>{panel.close();showPage("competition");window.race812Open(c);}));}
 if(requests.length){const d=el('details');d.open=true;d.append(el('summary',`${requests.length} demande(s) d’amis`));for(const r of requests)d.append(item(r.name||'Nouvelle demande d’ami',String(r.created_at||'').slice(0,10),'Voir la demande →','#00a2ff',()=>{panel.close();window.openProfileFriendsModal('requests');}));panel.append(d);}
-if(incomplete.length){const d=el('details');d.open=false;d.append(el('summary',`${incomplete.length} séance(s) à compléter`));let offset=0;const more=button('Afficher les suivantes',next);function next(){for(const s of incomplete.slice(offset,offset+15)){d.insertBefore(item(s.title||'Séance',`${s.date||''} · ${reasons(s).join(', ')||'Informations à vérifier'}`,'Compléter la séance →','#ef4444',()=>{panel.close();window.openEditSession(s.id);}),more);}offset+=15;more.hidden=offset>=incomplete.length;}d.append(more);next();panel.append(d);}
+if(incomplete.length){const d=el('details');d.open=false;d.append(el('summary',`${incomplete.length} séance(s) à compléter`));let offset=0;const more=button('Afficher les suivantes',next);function next(){for(const s of incomplete.slice(offset,offset+15)){d.insertBefore(item(s.title||'Séance',`${s.date||''} · ${reasons(s).join(', ')||'Informations à vérifier'}`,'Compléter la séance →','#ef4444',()=>{panel.close();window.openEditSession(s.id);if(dopamineMissingClock(s))dopamineEditClock(s.id);}),more);}offset+=15;more.hidden=offset>=incomplete.length;}d.append(more);next();panel.append(d);}
 if(pairs.length){const d=el('details');d.append(el('summary',`${pairs.length} rapprochement(s) à vérifier`));for(const [a,b] of pairs){const p=el('div','','dn89-pair');p.append(el('small',a.date||''));const compare=el('div','','race810-compare');for(const s of [a,b]){const card=el('div','','ad-stat');card.append(el('strong',s.title||'Activité'),el('small',s.source||'manual'),el('p',`${s.distance||'—'} · ${s.duration||'—'}`),el('small',`Terrain : ${s.terrain||'—'} · Météo : ${s.weather||s.weatherCondition||'—'}`),button('Consulter',()=>{panel.close();window.inspectDopamineSession(s.id);}),button('Supprimer cette séance',async()=>{await deleteSession(s.id);render();}));compare.append(card);}p.append(compare);p.append(button('Laisser séparées',()=>{try{localStorage.setItem(pairKey(a,b),'1');render();}catch(e){alert('Impossible de mémoriser ce choix.');}}));d.append(p);}panel.append(d);}}
 async function refresh(){if(fetching)return;fetching=true;try{const u=await getCurrentSupabaseUser();if(!u?.id){requests=[];owner=null;remoteError=false;return;}if(owner!==u.id){requests=[];owner=u.id;}const {data,error}=await supabaseClient.from('friendships').select('id,sender_id,created_at').eq('receiver_id',u.id).eq('status','pending');if(error)throw error;requests=data||[];if(requests.length){const p=await supabaseClient.from('profiles').select('id,username').in('id',requests.map(r=>r.sender_id));if(!p.error){const names=new Map((p.data||[]).map(x=>[x.id,x.username]));requests=requests.map(r=>({...r,name:names.get(r.sender_id)}));}}remoteError=false;}catch(e){remoteError=true;}finally{fetching=false;count();if(panel.open)render();}}
 bell.onclick=()=>{render();panel.showModal();refresh();};sync.onclick=async()=>{if(busy)return;busy=true;sync.disabled=true;try{const auth=JSON.parse(localStorage.getItem(getStravaStorageKey())||'null');if(auth?.access_token)await syncStravaActivities(auth);else alert('Aucune connexion Strava active. Les autres plateformes ne sont pas encore configurées.');}finally{busy=false;sync.disabled=false;refresh();}};
@@ -9942,3 +9952,5 @@ document.getElementById('ad-save-btn').addEventListener('click',e=>{if(!draft||!
 #v486-panel.race810-inspect .v486-leg:has(>.ad-stat:only-child){grid-template-columns:minmax(140px,210px)}
 @media(max-width:600px){#v486-panel.race810-inspect .v486-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
+
+<style>.clock813-edit{background:transparent;color:inherit;border:0;cursor:pointer;padding:3px 5px}.dopamine-inspect-mode .clock813-edit{display:none!important}</style>
