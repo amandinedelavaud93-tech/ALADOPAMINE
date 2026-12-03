@@ -4828,21 +4828,12 @@ window.resolveDopamineSessionDiscipline = function (session = {}) {
         );
     }
 
-    if (
-        session.type === 'competition' ||
-        session.isCompetition ||
-        session.is_competition ||
-        session.competitionDetails
-    ) {
-        return 'competition';
-    }
-
-    return window.normalizeDopamineDiscipline(
-        session.discipline ||
-        session.sport ||
-        session.sport_type ||
-        'hiit'
-    );
+return window.normalizeDopamineDiscipline(
+    session.discipline ||
+    session.sport ||
+    session.sport_type ||
+    'hiit'
+);
 };
 
 window.reconcileDopamineDisciplines = function () {
@@ -5501,28 +5492,149 @@ if (typeof loadFriendsList === 'function') {
 
           const summaryGrid = document.getElementById('ad-summary-grid');
           if (summaryGrid) {
-            const summaryItems = [
-              { label: 'Durée totale', value: fmtDur(totalSec) },
-              { label: 'Distance', value: distKm ? `${distKm.toFixed(2)} km` : '--' },
-              { label: 'Vitesse moyenne', value: speedKmh !== '--' ? `${speedKmh} km/h` : '--' },
-              { label: 'Vitesse max', value: maxSpeedKmh !== '--' ? `${maxSpeedKmh} km/h` : '--' },
-              { label: 'BPM moyen / max', value: avgHr !== '--' ? `${avgHr}${maxHr !== '--' ? ` / ${maxHr}` : ''} bpm` : '--' },
-              { label: 'Cadence moyenne', value: cadence !== '--' ? `${cadence} tr/min` : '--' },
-              { label: 'Puissance moyenne', value: watts !== '--' ? `${watts} W` : '--' },
-...(window.getDopamineImportSource(session) === 'strava'
-    ? [{
-        label: 'Type brut Strava',
-        value: escapeHTML(
-            window.getDopamineOfficialSportType(session) ||
-            'Non transmis'
-        )
-    }]
-    : []),
-                  { label: 'Dénivelé / Calories', value: `${elev !== '--' ? `${elev} m` : '--'} · ${calories !== '--' ? `${calories} kcal` : '--'}` }
-            ];
-            summaryGrid.innerHTML = summaryItems
-              .map((it) => `<div class="ad-stat"><span>${it.label}</span><strong>${it.value}</strong></div>`)
-              .join('');
+const sportKey =
+    window.resolveDopamineSessionDiscipline(session);
+
+const colors = {
+    natation: '#00a2ff',
+    velo: '#ff6b00',
+    course: '#22c55e',
+    marche: '#14b8a6',
+    hiit: '#8854d0',
+    autres: '#8854d0',
+    'hiit-autres': '#8854d0',
+    competition: '#ef4444'
+};
+
+const color = colors[sportKey] || '#8854d0';
+
+const details = session.stravaDetails || {};
+const summary = session.stravaSummary || {};
+
+const metric = (unit, ...values) => {
+    for (const value of values) {
+        if (value == null || value === '') continue;
+        const n = Number(value);
+        if (Number.isFinite(n) && n > 0) {
+            return `${Number(n.toFixed(2))} ${unit}`;
+        }
+    }
+    return '—';
+};
+
+const performance = [
+    ['Durée totale', fmtDur(totalSec)],
+    ['Distance', metric('km', distKm)],
+    ['Vitesse moyenne', metric('km/h', speedKmh)],
+    ['Dénivelé', metric('m', elev)],
+    ['Calories', metric('kcal', calories)],
+    ['Vitesse maximale', metric('km/h', maxSpeedKmh)]
+];
+
+const sensors = [
+    ['FC moyenne', metric('bpm',
+        avgHr,
+        details.averageHeartrate,
+        summary.averageHeartrate
+    )],
+    ['Type brut',
+        window.getDopamineOfficialSportType(session) || '—'
+    ],
+    ['Puissance moyenne', metric('W',
+        watts,
+        details.averageWatts,
+        summary.averageWatts
+    )],
+    ['FC maximale', metric('bpm',
+        maxHr,
+        details.maxHeartrate,
+        summary.maxHeartrate
+    )],
+    ['Cadence moyenne', metric('tr/min', cadence)],
+    ['Puissance maximale', metric('W',
+        session.maxWatts,
+        details.maxWatts,
+        summary.maxWatts,
+        details.max_watts,
+        summary.max_watts
+    )]
+];
+
+const renderGroup = (title, items) => `
+    <section class="dopamine-metric-group">
+        <h4>${escapeHTML(title)}</h4>
+        <div class="dopamine-metric-cells">
+            ${items.map(([label, value]) => `
+                <div class="ad-stat">
+                    <span>${escapeHTML(label)}</span>
+                    <strong>${escapeHTML(String(value))}</strong>
+                </div>
+            `).join('')}
+        </div>
+    </section>
+`;
+
+summaryGrid.classList.add('dopamine-double-metrics');
+summaryGrid.style.setProperty('--metric-color', color);
+
+summaryGrid.innerHTML =
+    renderGroup('Performances', performance) +
+    renderGroup('Capteurs et mesures', sensors);
+
+if (!document.getElementById('dopamine-metrics-css')) {
+    const style = document.createElement('style');
+    style.id = 'dopamine-metrics-css';
+
+    style.textContent = `
+        #ad-summary-grid.dopamine-double-metrics {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 14px;
+        }
+
+        .dopamine-metric-group {
+            min-width: 0;
+            border: 1px solid var(--metric-color);
+            border-radius: 12px;
+            padding: 12px;
+        }
+
+        .dopamine-metric-group h4 {
+            color: var(--metric-color);
+            margin: 0 0 12px;
+            font-size: .95rem;
+        }
+
+        .dopamine-metric-cells {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 8px;
+        }
+
+        .dopamine-metric-cells .ad-stat {
+            min-width: 0;
+            overflow-wrap: anywhere;
+        }
+
+        .dopamine-metric-cells strong {
+            color: var(--metric-color);
+        }
+
+        @media (max-width: 760px) {
+            #ad-summary-grid.dopamine-double-metrics {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 380px) {
+            .dopamine-metric-cells {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+    `;
+
+    document.head.appendChild(style);
+}
           }
 
           // Infos annexes éditables (Discipline, Source, Terrain, Météo)
@@ -6552,9 +6664,20 @@ waterPlace: val('water-place') ?? session.waterPlace ?? null,        waterCondit
         session.eventKind=document.getElementById('edit-session-comp-kind')?.value||session.eventKind||'triathlon';
         session.is_competition=true;
         session.competitionDetails={...previousDetails,...contextValues,kind:session.eventKind,format:session.format||previousDetails.format||'',details:detailValues,durationMinutes,durationSeconds,totalDistanceKm:distance,totalElevationM:Math.round(elevation),averageBpm:bpm,rpe,notes:session.comment};
-      } else {session.is_competition=false; delete session.competitionDetails; delete session.eventKind;}
-      session.xp=calculateSessionXp({sport:isCompetition?'competition':sport,isCompetition,durationMinutes,distanceKm:distance,elevationM:elevation,averageBpm:bpm});
-      updateSessionDerivedMetrics(session);
+} else {
+    session.is_competition =
+        session.is_competition === true ||
+        session.isCompetition === true;
+}
+ session.xp = calculateSessionXp({
+    sport: isCompetition ? 'competition' : sport,
+    isCompetition: isCompetition ||
+        session.is_competition === true,
+    durationMinutes,
+    distanceKm: distance,
+    elevationM: elevation,
+    averageBpm: bpm
+});      updateSessionDerivedMetrics(session);
 if (batchMode) {
  saveAppData({
     deferCloud: true,
@@ -10607,7 +10730,12 @@ function locks() {
             icon = document.createElement('i');
             icon.className = 'fa-solid fa-lock dopamine-lock-icon';
             icon.dataset.lockFor = id;
-            el.before(icon);
+const label = parent.querySelector('label');
+if (label && !label.contains(el)) {
+    label.appendChild(icon);
+} else {
+    el.before(icon);
+}
         }
 
         if (icon) {
@@ -10707,7 +10835,9 @@ lockStyle.textContent = `
     .dopamine-lock-icon {
         color: var(--text-sub);
         font-size: .72rem;
-        margin: 4px 6px;
+margin: 0 0 0 7px;
+display: inline-block;
+vertical-align: middle;
     }
 
     .dopamine-lock-icon[hidden] {
