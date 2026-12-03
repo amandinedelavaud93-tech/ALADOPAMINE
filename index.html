@@ -5460,7 +5460,22 @@ if (extraSource) {
           // Boutons Enregistrer & Supprimer de la fiche
           const adSaveBtn = document.getElementById('ad-save-btn');
           const adDeleteBtn = document.getElementById('ad-delete-btn');
-          if (adSaveBtn) adSaveBtn.onclick = () => { if (typeof saveEditedSession === 'function') saveEditedSession(); };
+         
+if (adSaveBtn) {
+    adSaveBtn.textContent = 'ENREGISTRER LA SÉANCE';
+    adSaveBtn.disabled = false;
+    adSaveBtn.style.opacity = '1';
+
+    adSaveBtn.onclick = () => {
+        if (window.dopamineBatchSave?.() === true) {
+            return;
+        }
+
+        if (typeof saveEditedSession === 'function') {
+            saveEditedSession();
+        }
+    };
+}
           if (adDeleteBtn) adDeleteBtn.onclick = () => { if (typeof deleteEditedSession === 'function') deleteEditedSession(); };
 
           // Photos (3 max, masquées si 0)
@@ -10631,12 +10646,138 @@ function batchSaveCurrent() {
     batchModifiedIds.add(String(id));
     batchInitialState = batchReadState();
 
-    if (batchModifiedIds.size >= 5) {
-        return batchFlush();
-    }
+if (batchModifiedIds.size >= 5) {
+    const count = batchModifiedIds.size;
+
+    if (!batchFlush()) return false;
+
+    showDopamineSaveToast(
+        `${count} séances sauvegardées automatiquement.`,
+        'success'
+    );
 
     return true;
 }
+
+
+    return true;
+}
+
+// Validation dynamique des séances à compléter.
+function batchPendingCount() {
+    const ids = new Set(batchModifiedIds);
+    const id = getActiveEditingSessionId();
+
+    if (queue.length && id && batchHasChanges()) {
+        ids.add(String(id));
+    }
+
+    return ids.size;
+}
+
+function batchUpdateButton() {
+    const button = g('ad-save-btn');
+    if (!button) return;
+
+    if (!queue.length) {
+        button.textContent = 'ENREGISTRER LA SÉANCE';
+        button.disabled = false;
+        return;
+    }
+
+    const count = batchPendingCount();
+
+    button.textContent =
+        count === 0
+            ? 'AUCUNE MODIFICATION'
+            : count === 1
+                ? 'VALIDER 1 SÉANCE'
+                : `VALIDER LES ${count} SÉANCES`;
+
+    button.disabled = count === 0 || batchProcessing;
+    button.style.opacity = count === 0 ? '0.55' : '1';
+}
+
+function batchValidateAll(closeAfter = false) {
+    if (batchProcessing) return false;
+
+    batchProcessing = true;
+
+    const count = batchPendingCount();
+
+    try {
+        if (!batchSaveCurrent()) {
+            showDopamineSaveToast(
+                'La séance doit être vérifiée avant validation.',
+                'warning'
+            );
+            return false;
+        }
+
+        if (!batchFlush()) {
+            showDopamineSaveToast(
+                'Sauvegarde incomplète. Réessaie avant de quitter.',
+                'warning'
+            );
+            return false;
+        }
+
+        if (count > 0) {
+            showDopamineSaveToast(
+                count === 1
+                    ? 'Séance enregistrée.'
+                    : `${count} séances enregistrées.`,
+                'success'
+            );
+        }
+
+        if (closeAfter) {
+            queue = [];
+            batchInitialState = null;
+
+            g('v816-nav')?.remove();
+
+            batchOriginalClose.call(window);
+        }
+
+        return true;
+
+    } finally {
+        batchProcessing = false;
+        batchUpdateButton();
+    }
+}
+
+// Utilisation du bouton vert existant.
+window.dopamineBatchSave = function () {
+    if (!queue.length) return false;
+
+    batchValidateAll(false);
+
+    return true;
+};
+
+// Actualisation après modification des champs.
+function batchHandleFieldChange(event) {
+    if (!queue.length || batchProcessing) return;
+
+    if (event.target.closest('#edit-session-modal')) {
+        batchUpdateButton();
+    }
+}
+
+document.addEventListener('input', batchHandleFieldChange);
+document.addEventListener('change', batchHandleFieldChange);
+
+// Prise en compte des amis et des contrôles cliquables.
+document.addEventListener('click', event => {
+    if (!queue.length || batchProcessing) return;
+
+    if (event.target.closest('#edit-session-modal')) {
+        setTimeout(batchUpdateButton, 0);
+    }
+});
+
 const btn=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;return b;};
 async function recover(s){const id=s.stravaActivityId;if(!id)throw Error('Identifiant Strava absent');let auth=JSON.parse(localStorage.getItem(getStravaStorageKey())||'null');if(!auth?.access_token)throw Error('Reconnecte Strava');const request=()=>fetch('https://www.strava.com/api/v3/activities/'+encodeURIComponent(id),{headers:{Authorization:'Bearer '+auth.access_token}});let r=await request();if(r.status===401){auth=await refreshStravaToken(auth);if(!auth?.access_token)throw Error('Reconnecte Strava');r=await request();}if(!r.ok)throw Error('Strava HTTP '+r.status);const d=await r.json();const clock=dopamineActivityClock({startDateLocal:d.start_date_local});if(!clock)throw Error('Heure absente chez Strava');s.startTime=clock;s.startTimeSource='strava';s.stravaSummary={...s.stravaSummary,startDateLocal:d.start_date_local};saveAppData();renderHomeCalendar();renderHistory();window.refreshDopamineNotifications?.();}
 window.v816Clock=function(){const s=findDopamineSessionById(getActiveEditingSessionId()),badge=g('ad-session-time'),modal=g('edit-session-modal');if(!s||!badge||!modal)return;const parent=badge.parentElement;parent.querySelectorAll('.v816-control').forEach(e=>e.remove());parent.querySelectorAll('.clock813-edit').forEach(e=>e.hidden=true);badge.hidden=false;badge.textContent=dopamineActivityClock(s).slice(0,5)||'--:--';if(modal.dataset.sheetMode==='inspect')return;if(imported(s)){if(!dopamineActivityClock(s)){const b=btn('Récupérer Strava',async()=>{b.disabled=true;try{await recover(s);window.v816Clock();}catch(e){alert(e.message);b.disabled=false;}});b.className='v816-control';parent.append(b);}return;}const input=document.createElement('input');input.type='time';input.id='v816-clock';input.className='v816-control';input.value=dopamineActivityClock(s).slice(0,5);input.setAttribute('aria-label','Heure de départ');badge.hidden=true;parent.append(input);input.onchange=()=>{const clock=dopamineActivityClock({startTime:input.value});if(!clock||new Date(s.date+'T'+clock)>new Date()){input.value=dopamineActivityClock(s).slice(0,5);return;}s.startTime=clock;s.startTimeSource='manual';saveAppData();renderHomeCalendar();renderHistory();};};
@@ -10675,11 +10816,14 @@ function nav() {
                 );
 
                 window.openEditSession(queue[pos]);
-                batchInitialState = batchReadState();
 
-            } finally {
-                batchProcessing = false;
-            }
+batchInitialState = batchReadState();
+
+} finally {
+    batchProcessing = false;
+    batchUpdateButton();
+}
+
         };
 
         const prev = btn('Précédent', () => move(-1));
@@ -10694,25 +10838,10 @@ function nav() {
                 (pos + 1) + ' / ' + queue.length
             ),
             next,
-            btn('Terminer', () => {
-                if (batchProcessing) return;
-
-                batchProcessing = true;
-
-                try {
-                    if (!batchSaveCurrent()) return;
-                    if (!batchFlush()) return;
-
-                    queue = [];
-                    batchInitialState = null;
-
-                    n.remove();
-                    window.closeEditSession();
-
-                } finally {
-                    batchProcessing = false;
-                }
-            })
+ 
+btn('Terminer', () => {
+    batchValidateAll(true);
+})
         );
     }
 
@@ -10740,6 +10869,7 @@ window.v816Queue = (list, id) => {
     window.openEditSession(id);
 
     batchInitialState = batchReadState();
+    batchUpdateButton();
 };
 
 for (const key of ['openEditSession', 'setDopamineSheetMode']) {
@@ -10757,35 +10887,24 @@ for (const key of ['openEditSession', 'setDopamineSheetMode']) {
 
         return r;
     };
-}const batchOriginalClose = window.closeEditSession;
+
+}
+
+const batchOriginalClose = window.closeEditSession;
 
 window.closeEditSession = function (...args) {
-  if (args[0]?.alreadySaved === true) {
-    batchModifiedIds.clear();
-    batchInitialState = null;
-    queue = [];
-    g('v816-nav')?.remove();
+    if (queue.length) {
+        if (batchProcessing) return;
 
-    return batchOriginalClose.call(this);
-}
-    if (queue.length && !batchProcessing) {
-        batchProcessing = true;
-
-        try {
-            if (!batchSaveCurrent()) return;
-            if (!batchFlush()) return;
-
-            queue = [];
-            batchInitialState = null;
-            g('v816-nav')?.remove();
-
-        } finally {
-            batchProcessing = false;
-        }
+        return batchValidateAll(true);
     }
+
+    batchInitialState = null;
+    g('v816-nav')?.remove();
 
     return batchOriginalClose.apply(this, args);
 };
+
 const oldRace=window.race812Open;window.race812Open=function(c){oldRace(c);const d=[...document.querySelectorAll('dialog[open]')].pop();if(!d)return;[...d.querySelectorAll('button')].filter(b=>b.textContent==='Consulter cette activité').forEach((b,i)=>{b.onclick=()=>{returnRace=c;d.close();window.inspectDopamineSession(c.sessions[i].id);nav();};});};
 })();
 </script>
