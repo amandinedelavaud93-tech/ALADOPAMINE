@@ -1970,40 +1970,22 @@ header .nav-actions {gap:5px!important;min-width:0;}
     // Le navigateur exige une première interaction utilisateur avant d'autoriser le son.
     let dopamineAudioContext = null;
     let dopamineAudioUnlocked = false;
-function unlockDopamineAudio() {
-  try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return false;
-
-    if (navigator.userActivation &&
-        !navigator.userActivation.hasBeenActive) {
-      return false;
+    function unlockDopamineAudio() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return false;
+        if (!dopamineAudioContext) dopamineAudioContext = new AudioCtx();
+        if (dopamineAudioContext.state === 'suspended') dopamineAudioContext.resume();
+        dopamineAudioUnlocked = true;
+        return true;
+      } catch (error) { console.warn('Audio non disponible :', error); return false; }
     }
-
-    if (!dopamineAudioContext) {
-      dopamineAudioContext = new AudioCtx();
-    }
-
-    if (dopamineAudioContext.state === 'suspended') {
-      dopamineAudioContext.resume().catch(error => {
-        console.warn('Audio non disponible :', error);
-      });
-    }
-
-    dopamineAudioUnlocked = true;
-    return true;
-
-  } catch (error) {
-    console.warn('Audio non disponible :', error);
-    return false;
-  }
-}
     document.addEventListener('pointerdown', unlockDopamineAudio, { once: true, passive: true });
     document.addEventListener('keydown', unlockDopamineAudio, { once: true });
     function playDopamineSound(kind = 'click') {
       const prefs = appData?.user?.notifications || {};
       if (prefs.sound === false || Number(prefs.volume ?? 60) <= 0) return;
- if (!dopamineAudioUnlocked || !dopamineAudioContext) return;
+      if (!dopamineAudioContext && !unlockDopamineAudio()) return;
       if (!dopamineAudioContext || dopamineAudioContext.state !== 'running') return;
       const patterns = { click: [660], success: [523, 659, 784], trophy: [523, 659, 784, 1046], error: [220, 165] };
       const notes = patterns[kind] || patterns.click;
@@ -2970,7 +2952,7 @@ function setDopamineSheetMode(mode) {
         sheetEl.style.maxWidth = isMobile ? '100%' : '860px';
         sheetEl.style.margin = isMobile ? '0' : '0 auto';
         sheetEl.style.boxSizing = 'border-box';
-        const sheetFields = sheetEl.querySelectorAll('input, select, textarea, button[data-remove-friend], #ad-friend-add-btn');
+        const sheetFields = sheetEl.querySelectorAll('input, select, textarea, button[data-remove-friend]');
         sheetFields.forEach(field => {
           if (field.type === 'hidden') return;
           field.disabled = isInspect;
@@ -5080,17 +5062,234 @@ loadStravaActivityDetails(session).catch(err => {
       // Amis À LA DOPAMINE (liste + ajout pseudo ou e-mail Strava)
       const friendSelect = document.getElementById('ad-friend-select');
       const friendCustomInput = document.getElementById('ad-friend-custom-input');
-      const friendAddBtn = document.getElementById('ad-friend-add-btn');
       const friendsListBox = document.getElementById('ad-friends-list');
 
-      let selectedFriends=Array.isArray(session.partners)?[...session.partners]:[];
-      const nameOf=f=>typeof f==='string'?f:String(f.username||f.name||f.email||'');
-      const keyOf=f=>typeof f==='object'&&f.id?'id:'+f.id:'name:'+nameOf(f).trim().toLowerCase();
-      const syncFriends=()=>{session.partners=[...new Map(selectedFriends.map(f=>[keyOf(f),f])).values()];selectedFriends=[...session.partners];if(!friendsListBox)return;friendsListBox.replaceChildren();selectedFriends.forEach((f,i)=>{const chip=document.createElement('span');chip.className='ad-friend-chip';chip.textContent=nameOf(f)+' ';const btn=document.createElement('button');btn.type='button';btn.textContent='×';btn.onclick=()=>{selectedFriends.splice(i,1);syncFriends();};chip.append(btn);friendsListBox.append(chip);});};
-      document.querySelectorAll('.ad-friend-suggestions').forEach(el=>el.remove());const suggestions=document.createElement('div');suggestions.className='ad-friend-suggestions';friendCustomInput?.parentElement?.after(suggestions);
-      const drawFriends=()=>{suggestions.replaceChildren();const q=(friendCustomInput?.value||'').trim().toLowerCase();if(q.length<2)return;const counts=new Map();(appData.sessionsHistory||[]).forEach(s=>(s.partners||[]).forEach(f=>counts.set(keyOf(f),(counts.get(keyOf(f))||0)+1)));const list=(window.currentFriends||[]).filter(f=>f.id&&(!q||nameOf(f).toLowerCase().includes(q))).sort((a,b)=>(counts.get(keyOf(b))||0)-(counts.get(keyOf(a))||0));list.slice(0,8).forEach(f=>{const btn=document.createElement('button');btn.type='button';btn.className='ad-friend-chip';if(f.photo_url&&/^https?:\/\//i.test(f.photo_url)){const img=document.createElement('img');img.src=f.photo_url;img.alt='';img.style.cssText='width:32px;height:32px;border-radius:50%;object-fit:cover';btn.append(img);}btn.append(document.createTextNode(' '+nameOf(f)+(f.city?' · '+f.city:'')));btn.onclick=()=>{if(!selectedFriends.some(x=>keyOf(x)===keyOf(f))){selectedFriends=selectedFriends.filter(x=>typeof x!=='string'||nameOf(x).toLowerCase()!==nameOf(f).toLowerCase());selectedFriends.push({id:f.id,username:nameOf(f)});}syncFriends();if(friendCustomInput)friendCustomInput.value='';drawFriends();};suggestions.append(btn);});};
-      if(friendSelect)friendSelect.style.display='none';if(friendCustomInput){friendCustomInput.placeholder='Rechercher un ami (2 lettres)';friendCustomInput.oninput=drawFriends;}if(friendAddBtn)friendAddBtn.onclick=()=>{const v=friendCustomInput?.value.trim();if(v&&!selectedFriends.some(f=>nameOf(f).toLowerCase()===v.toLowerCase())){selectedFriends.push(v);syncFriends();}if(friendCustomInput)friendCustomInput.value='';drawFriends();};syncFriends();drawFriends();if(typeof loadFriendsList==='function')loadFriendsList().then(()=>{if(suggestions.isConnected)drawFriends();});
 
+let selectedFriends = Array.isArray(session.partners)
+    ? [...session.partners]
+    : [];
+
+const nameOf = f => typeof f === 'string'
+    ? f
+    : String(f?.username || f?.name || f?.email || '');
+
+const keyOf = f => f && typeof f === 'object' && f.id
+    ? 'id:' + f.id
+    : 'name:' + nameOf(f).trim().toLowerCase();
+
+const syncFriends = () => {
+    session.partners = [...new Map(
+        selectedFriends.map(f => [keyOf(f), f])
+    ).values()];
+
+    selectedFriends = [...session.partners];
+
+    if (!friendsListBox) return;
+
+    friendsListBox.replaceChildren();
+
+    selectedFriends.forEach((f, i) => {
+        const chip = document.createElement('span');
+        chip.className = 'ad-friend-chip';
+        chip.textContent = nameOf(f) + ' ';
+
+        if (f && typeof f === 'object' && f.id) {
+            let dbId;
+
+            try {
+                dbId = databaseId8171(session);
+            } catch (_) {}
+
+            const inv = (window.dopamineParticipationRows || [])
+                .find(row =>
+                    String(row.session_id) === String(dbId) &&
+                    String(row.receiver_id) === String(f.id)
+                );
+
+            const statuses = {
+                accepted: 'Accepté',
+                refused: 'Refusé',
+                cancelled: 'Annulé',
+                pending: 'En attente'
+            };
+
+            chip.append(document.createTextNode(
+                '(' + (statuses[inv?.status] || 'À confirmer') + ') '
+            ));
+        }
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.removeFriend = String(i);
+        btn.textContent = '×';
+        btn.disabled = !!friendCustomInput?.disabled;
+
+        btn.onclick = () => {
+            if (friendCustomInput?.disabled) return;
+            selectedFriends.splice(i, 1);
+            syncFriends();
+            drawFriends();
+        };
+
+        chip.append(btn);
+        friendsListBox.append(chip);
+    });
+};
+
+document.querySelectorAll('.ad-friend-suggestions')
+    .forEach(el => el.remove());
+
+const suggestions = document.createElement('div');
+suggestions.className = 'ad-friend-suggestions';
+
+friendCustomInput?.parentElement?.after(suggestions);
+
+const drawFriends = () => {
+    suggestions.replaceChildren();
+
+    if (friendCustomInput?.disabled) return;
+
+    const q = (friendCustomInput?.value || '')
+        .trim()
+        .toLowerCase();
+
+    if (q.length < 2) return;
+
+    const counts = new Map();
+
+    (appData.sessionsHistory || []).forEach(s => {
+        if (!Array.isArray(s.partners)) return;
+
+        s.partners.forEach(f => {
+            counts.set(
+                keyOf(f),
+                (counts.get(keyOf(f)) || 0) + 1
+            );
+        });
+    });
+
+    const list = (window.currentFriends || [])
+        .filter(f =>
+            f?.id &&
+            nameOf(f).toLowerCase().includes(q) &&
+            !selectedFriends.some(x => keyOf(x) === keyOf(f))
+        )
+        .sort((a, b) =>
+            (counts.get(keyOf(b)) || 0) -
+            (counts.get(keyOf(a)) || 0)
+        );
+
+    list.slice(0, 8).forEach(f => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ad-friend-chip';
+
+        if (f.photo_url && /^https?:\/\//i.test(f.photo_url)) {
+            const img = document.createElement('img');
+            img.src = f.photo_url;
+            img.alt = '';
+            img.style.cssText =
+                'width:32px;height:32px;border-radius:50%;object-fit:cover';
+            btn.append(img);
+        }
+
+        btn.append(document.createTextNode(
+            ' ' + nameOf(f) + (f.city ? ' · ' + f.city : '')
+        ));
+
+        btn.onclick = () => {
+            if (friendCustomInput?.disabled) return;
+
+            if (!selectedFriends.some(x => keyOf(x) === keyOf(f))) {
+                selectedFriends = selectedFriends.filter(x =>
+                    typeof x !== 'string' ||
+                    nameOf(x).toLowerCase() !== nameOf(f).toLowerCase()
+                );
+
+                selectedFriends.push({
+                    id: f.id,
+                    username: nameOf(f)
+                });
+            }
+
+            syncFriends();
+
+            if (friendCustomInput) {
+                friendCustomInput.value = '';
+            }
+
+            drawFriends();
+        };
+
+        suggestions.append(btn);
+    });
+};
+
+if (friendSelect) {
+    friendSelect.style.display = 'none';
+}
+
+if (friendCustomInput) {
+    friendCustomInput.value = '';
+    friendCustomInput.placeholder =
+        'Rechercher un ami (2 lettres minimum)';
+    friendCustomInput.autocomplete = 'off';
+    friendCustomInput.oninput = drawFriends;
+
+    friendCustomInput.onkeydown = event => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+        }
+
+        if (event.key === 'Escape') {
+            suggestions.replaceChildren();
+        }
+    };
+}
+
+syncFriends();
+drawFriends();
+
+if (typeof loadFriendsList === 'function') {
+    Promise.resolve()
+        .then(() => loadFriendsList())
+        .then(() => {
+            if (suggestions.isConnected) drawFriends();
+        })
+        .catch(error => {
+            console.warn('Chargement des amis :', error);
+        });
+}
+
+if (friendCustomInput) {
+    friendCustomInput.placeholder = 'Rechercher un ami (2 lettres minimum)';
+    friendCustomInput.autocomplete = 'off';
+    friendCustomInput.oninput = drawFriends;
+
+    friendCustomInput.onkeydown = (event) => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+        }
+
+        if (event.key === 'Escape') {
+            suggestions.replaceChildren();
+        }
+    };
+}
+
+syncFriends();
+drawFriends();
+
+if (typeof loadFriendsList === 'function') {
+    Promise.resolve()
+        .then(() => loadFriendsList())
+        .then(() => {
+            if (suggestions.isConnected) drawFriends();
+        })
+        .catch(error => {
+            console.warn('Chargement des amis :', error);
+        });
+}
           // Onglets
           const tabs = Array.from(sheet.querySelectorAll('.ad-tab[data-tab]'));
           const panels = Array.from(sheet.querySelectorAll('.ad-panel'));
@@ -6078,11 +6277,14 @@ function closeStravaDetailsPage(){const page=document.getElementById('strava-act
       } catch(error) { cloudDeleteError=error.message||String(error); console.error('Suppression Supabase de la séance impossible :',error); }
       ensureXpBaseline();recalculateStatsFromHistory();recalculateXpFromHistory();checkTrophiesUnlock({strict:true});
       if(typeof renderHistory==='function')renderHistory();if(typeof renderChart==='function')renderChart();if(typeof renderHomeCalendar==='function')renderHomeCalendar();if(typeof updateRaceCountdown==='function')updateRaceCountdown();
-      saveAppData();const saveStatus = window.lastDopamineSaveStatus || {};closeEditSession();
+    saveAppData();
+const saveStatus = window.lastDopamineSaveStatus || {};
+window.closeEditSession({ alreadySaved: true });
       showDopamineSaveToast(cloudDeleteError ? 'Séance supprimée localement. Attention : suppression Supabase à vérifier : ' + cloudDeleteError : (saveStatus.localSaved ? 'Séance supprimée. Statistiques, XP et trophées recalculés.' : (saveStatus.cloudQueued ? 'Séance supprimée. Synchronisation cloud en cours.' : 'Séance supprimée en mémoire, mais aucun stockage persistant disponible : exporte immédiatement le JSON.')), cloudDeleteError || !saveStatus.localSaved ? 'warning' : 'success');
     }
 
-function saveEditedSession() {
+function saveEditedSession(options = {}) {
+    const batchMode = options.batch === true;
       const val=id=>document.getElementById('edit-session-'+id)?.value;
       const num=(key,fallback=0)=>{const v=val(key);return v==null||v===''?Number(fallback??0):Number(String(v).replace(',','.'));};
       const activeId = getActiveEditingSessionId();
@@ -6131,11 +6333,18 @@ function saveEditedSession() {
       } else {session.is_competition=false; delete session.competitionDetails; delete session.eventKind;}
       session.xp=calculateSessionXp({sport:isCompetition?'competition':sport,isCompetition,durationMinutes,distanceKm:distance,elevationM:elevation,averageBpm:bpm});
       updateSessionDerivedMetrics(session);
+if (batchMode) {
+  saveAppData({ deferCloud: true });
+
+  const status = window.lastDopamineSaveStatus || {};
+
+  return status.localSaved === true;
+}
       ensureXpBaseline(); recalculateStatsFromHistory(); recalculateXpFromHistory(); checkTrophiesUnlock({strict:true});
       renderHistory(); if(typeof renderChart==='function')renderChart(); if(typeof renderHomeCalendar==='function')renderHomeCalendar(); if(typeof updateRaceCountdown==='function')updateRaceCountdown();
       saveAppData();
       const saveStatus = window.lastDopamineSaveStatus || {};
-      closeEditSession();
+     window.closeEditSession({ alreadySaved: true });
       showDopamineSaveToast(saveStatus.localSaved ? 'Séance enregistrée. Statistiques, XP et trophées recalculés.' : (saveStatus.cloudQueued ? 'Séance modifiée. Synchronisation cloud en cours ; vérifie le statut de synchronisation.' : 'Séance modifiée en mémoire, mais aucun stockage persistant disponible : exporte immédiatement le JSON.'), saveStatus.localSaved ? 'success' : 'warning');
     }
 
@@ -7379,20 +7588,6 @@ let cloudSaveTimer = null;
         route_polyline:session.routePolyline || session.route_polyline || null,
         rpe:Number(session.rpe)>0?Math.min(10,Math.max(1,Math.round(Number(session.rpe)))):null,
         terrain:session.terrain?String(session.terrain).slice(0,80):null, weather_condition:session.weather??null, partners:session.partners||[], source:session.source||'manual', strava_activity_id:stravaKey8171(session), max_hr:session.maxHr??session.stravaDetails?.maxHeartrate??session.stravaSummary?.maxHeartrate??null, average_cadence:session.averageCadence??null, average_watts:session.averageWatts??null, max_speed:session.maxSpeedKmh??null, strava_details:session.stravaDetails||{}, is_competition:!!session.is_competition, competition_type:session.competitionDetails?.kind||null, official_format:session.competitionDetails?.format||session.format||null, competition_details:session.competitionDetails||{}, photo_urls:session.photos||[],
-        
-avg_speed: session.avg_speed ?? null,
-vap: session.vap ?? null,
-kilojoules: session.kilojoules ?? null,
-temperature: session.temperature ?? null,
-water_place: session.waterPlace ?? null,
-water_condition: session.waterCondition ?? null,
-bike_terrain: session.bikeTerrain ?? null,
-run_terrain: session.runTerrain ?? null,
-gpx_url: session.gpx_url ?? null,
-workout_type: session.workoutType != null
-  ? String(session.workoutType)
-  : null,
-
         start_time:dopamineActivityClock(session)||null, session_payload:session,
         created_at:session.created_at||new Date().toISOString()
       };
@@ -7560,7 +7755,6 @@ workout_type: session.workoutType != null
     item.bikeTerrain ??= r.bike_terrain;
     item.runTerrain ??= r.run_terrain;
     item.gpx_url ??= r.gpx_url;
-    item.workoutType ??= r.workout_type;
       }
       });
       } catch (rowsError) {
@@ -7641,25 +7835,94 @@ workout_type: session.workoutType != null
       window.__dopamineToastTimer = setTimeout(() => { if (toast) toast.style.display = 'none'; }, 6500);
     }
 
-    function saveAppData() {
-      const storageKey = activeUserId ? `dopamine_app_data_${activeUserId}` : 'dopamine_app_data_guest';
-      if (activeUserId) {appData._cloudPendingAt = Date.now();cloudRevision814++;}
-      let localSaved = false;
-      const cloudQueued = Boolean(activeUserId && supabaseClient);
-      try {
-        const result = writeCompactLocalCache(storageKey, appData, true);
-        localSaved = true;
-        if (result.gpsTrimmed) showDopamineSaveToast('Cache local allégé : anciennes traces GPS retirées du cache. Les données complètes restent dans le cloud et l’export JSON.', 'warning');
-      } catch (error) {
-        console.error('Cache local indisponible (la sauvegarde cloud reste lancée) :', error);
-        showDopamineSaveToast(activeUserId && supabaseClient ? 'Cache local saturé. Synchronisation cloud lancée ; pense à exporter tes données JSON.' : 'Cache local saturé et cloud non connecté : exporte immédiatement tes données JSON.', 'warning');
-      }
-      // Une panne de localStorage ne doit jamais annuler une modification ou une suppression en mémoire.
-      // Le snapshot complet est envoyé à Supabase lorsque le compte est connecté.
-      try { if(!cloudLoading814)queueCloudSave();else cloudPending814('Modifications locales pendant le chargement : sauvegarde à confirmer'); } catch (error) { console.error('Mise en file de la sauvegarde cloud impossible :', error); }
-      window.lastDopamineSaveStatus = { localSaved, cloudQueued };
-      return true;
+    let dopamineDeferredSaveTimer = null;
+function saveAppData(options = {}) {
+  const deferCloud = options.deferCloud === true;
+
+  const storageKey = activeUserId
+    ? `dopamine_app_data_${activeUserId}`
+    : 'dopamine_app_data_guest';
+
+  if (activeUserId) {
+    appData._cloudPendingAt = Date.now();
+    cloudRevision814++;
+  }
+
+  let localSaved = false;
+  let cloudQueued = false;
+
+  try {
+    const result = writeCompactLocalCache(
+      storageKey, appData, true
+    );
+
+    localSaved = true;
+
+    if (result.gpsTrimmed) {
+      showDopamineSaveToast(
+        'Cache local allégé : anciennes traces GPS retirées du cache.',
+        'warning'
+      );
     }
+  } catch (error) {
+    console.error('Cache local indisponible :', error);
+
+    showDopamineSaveToast(
+      'Cache local indisponible : pense à exporter tes données JSON.',
+      'warning'
+    );
+  }
+
+  // Si le stockage local échoue, ne pas différer le cloud.
+  const mustSync = !deferCloud || !localSaved;
+
+  if (dopamineDeferredSaveTimer !== null) {
+    clearTimeout(dopamineDeferredSaveTimer);
+    dopamineDeferredSaveTimer = null;
+}
+
+if (!mustSync && activeUserId && supabaseClient) {
+    const pendingUserId = activeUserId;
+
+    dopamineDeferredSaveTimer = setTimeout(() => {
+        dopamineDeferredSaveTimer = null;
+
+        if (activeUserId !== pendingUserId) return;
+        if (!appData._cloudPendingAt) return;
+        if (cloudLoading814) return;
+
+        queueCloudSave();
+    }, 30000);
+}
+
+  if (activeUserId && supabaseClient) {
+    try {
+      if (mustSync && !cloudLoading814) {
+        queueCloudSave();
+        cloudQueued = true;
+      } else {
+        cloudPending814(
+          cloudLoading814
+            ? 'Modifications locales pendant le chargement : sauvegarde à confirmer'
+            : 'Modifications locales en attente de synchronisation'
+        );
+      }
+    } catch (error) {
+      console.error(
+        'Mise en file de la sauvegarde cloud impossible :',
+        error
+      );
+    }
+  }
+
+  window.lastDopamineSaveStatus = {
+    localSaved,
+    cloudQueued,
+    cloudDeferred: deferCloud && localSaved && !cloudQueued
+  };
+
+  return true;
+}
 
 window.bilanPeriod = window.bilanPeriod || 'week';
 
@@ -8655,10 +8918,14 @@ document.addEventListener('DOMContentLoaded', () => {
           <select id="ad-friend-select" class="ad-select">
             <option value="">+ Choisir un ami inscrit...</option>
           </select>
-          <div class="ad-friend-add-row">
-            <input id="ad-friend-custom-input" class="ad-input-sm" type="text" placeholder="Pseudo À LA DOPAMINE ou e-mail Strava..." />
-            <button type="button" id="ad-friend-add-btn" class="ad-tab" style="white-space:nowrap;">+ Lier</button>
-          </div>
+<div class="ad-friend-add-row">
+    <input id="ad-friend-custom-input"
+           class="ad-input-sm"
+           type="text"
+           autocomplete="off"
+           style="width:100%;"
+           placeholder="Rechercher un ami (2 lettres minimum)" />
+</div>
           <div id="ad-friends-list" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;"></div>
         </div>
       </div>
@@ -9833,302 +10100,229 @@ const bell=document.createElement('button'),sync=document.createElement('button'
 bell.type=sync.type='button';bell.title='Notifications Dopamine';bell.setAttribute('aria-label',bell.title);bell.textContent='🔔';badge.className='dn89-badge';badge.hidden=true;bell.append(badge);sync.innerHTML='<i class="fa-solid fa-rotate" aria-hidden="true"></i>';sync.setAttribute('aria-label','Synchroniser les activités');sync.style.cssText='display:inline-flex;align-items:center;justify-content:center;min-width:30px;min-height:30px;background:transparent;color:var(--text-main);border:1px solid var(--card-border,#394554);border-radius:8px;cursor:pointer';sync.title='Synchronisation avec toutes les plateformes que vous avez renseignées dans profil';panel.className='dn89-panel';panel.setAttribute('aria-label','Notifications Dopamine');document.body.append(panel);const search=document.getElementById("nav-search-friends");const li=document.createElement("li");li.append(bell);search.closest("li").after(li);document.getElementById("dopamine-weather-widget").before(sync);
 const css=document.createElement('style');css.textContent=`.navbar button[title="Notifications Dopamine"]{position:relative}.dn89-badge{position:absolute;top:-7px;right:-9px;background:#ef4444;color:white;font-size:10px;font-weight:800;border-radius:20px;padding:2px 5px;line-height:14px;min-width:16px}.dn89-badge[hidden]{display:none}.dn89-panel{margin:auto;width:min(560px,94vw);max-height:80vh;overflow:auto;background:#101923;color:#e5e7eb;border:1px solid #394554;border-radius:14px;padding:18px}.dn89-panel::backdrop{background:#0009}.dn89-panel h3{margin:0}.dn89-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}.dn89-panel button{cursor:pointer;color:inherit;background:#182332;border:1px solid #394554;border-radius:8px;padding:9px}.dn89-panel details{margin:10px 0;border:1px solid #394554;border-radius:10px;padding:10px}.dn89-panel summary{cursor:pointer;font-weight:700;padding:5px}.dn89-item{display:flex;flex-direction:column;gap:5px;width:100%;text-align:left;margin:6px 0;border-left:3px solid var(--dn-color,#ff6b00)!important}.dn89-item small,.dn89-muted{color:#aab8ca;font-size:.78rem}.dn89-item:hover{background:#26364a}.dn89-panel button:focus-visible{outline:2px solid #ff6b00}.dn89-pair{padding:10px 0;border-top:1px solid #394554}.dn89-pair button{display:block;width:100%;text-align:left;margin-top:5px}`;document.head.append(css);
 let requests=[],owner=null,remoteError=false,busy=false,fetching=false;
+let invitations=[],invitationError=false;
 const missing=v=>{const x=String(v??'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');return !x||['0','non renseigne','non renseignee','non renseigne / autre','non renseignee / autre','--','—'].includes(x);};
 function reasons(s){const clock=dopamineMissingClock(s)?['Heure de départ à compléter']:[];if(['triathlon','duathlon'].includes(s.competitionDetails?.kind||s.eventKind))return [...clock,...competitionMissing86(s)];const sport=normalizeHistorySportCategory(s);return [...clock,...(missing(sport==='natation'?(s.waterPlace||s.terrain):s.terrain)?['Terrain / plan d’eau']:[]),...(missing(s.weather||s.weatherCondition||s.meteo)?['Météo']:[]),...(missing(s.activityType||s.workoutType)?['Type de sortie']:[])];}
-
-function pairKey(a,b){
-    return 'dopamine_pair_810:'+
-        String(activeUserId||'local')+':'+
-        JSON.stringify([String(a.id),String(b.id)]);
-}
-
-function snapshot(){
-    const list=appData.sessionsHistory||[];
-    const incomplete=list
-        .filter(s=>isSessionMissingUsefulInfo(s))
-        .sort((a,b)=>String(b.date||'')
-        .localeCompare(String(a.date||'')));
-
-    const pairs=[];
-    const byDate=new Map();
-
-    for(const b of list.filter(x=>x.stravaActivityId)){
-        const k=b.sport+'|'+b.date;
-        if(!byDate.has(k))byDate.set(k,[]);
-        byDate.get(k).push(b);
-    }
-
-    for(const a of list.filter(x=>
-        x.source==='manual'&&!x.stravaActivityId)){
-
-        for(const b of byDate.get(a.sport+'|'+a.date)||[]){
-
-            const ad=getSessionDistanceKm(a);
-            const bd=getSessionDistanceKm(b);
-            const at=getSessionDurationMinutes(a);
-            const bt=getSessionDurationMinutes(b);
-
-            if(at>0&&bt>0&&
-                Math.abs(at-bt)<=Math.max(at,bt)*.05&&
-                (!(ad>0&&bd>0)||
-                Math.abs(ad-bd)<=Math.max(ad,bd)*.05)){
-
-                let dismissed=(
-                    appData.separatedSessionPairs||[]
-                ).includes(pairKey(a,b));
-
-                try{
-                    dismissed=dismissed||
-                        localStorage.getItem(pairKey(a,b))==='1';
-                }catch(_){}
-
-                if(!dismissed)pairs.push([a,b]);
-            }
-        }
-    }
-
-    return {incomplete,pairs};
-}
-
-function count(){const {incomplete,pairs}=snapshot();const n=incomplete.length+pairs.length+requests.length+(window.race812Suggestions?.().length||0);badge.hidden=!n;badge.textContent=String(n);bell.setAttribute('aria-label',`Notifications Dopamine : ${n}`);return n;}
+function pairKey(a,b){return 'dopamine_pair_810:'+String(activeUserId||'local')+':'+JSON.stringify([String(a.id),String(b.id)]);}function snapshot(){const list=appData.sessionsHistory||[],incomplete=list.filter(s=>isSessionMissingUsefulInfo(s)).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))),pairs=[];const byDate=new Map();for(const b of list.filter(x=>x.stravaActivityId)){const k=b.sport+'|'+b.date;if(!byDate.has(k))byDate.set(k,[]);byDate.get(k).push(b);}for(const a of list.filter(x=>x.source==='manual'&&!x.stravaActivityId)){for(const b of byDate.get(a.sport+'|'+a.date)||[]){const ad=getSessionDistanceKm(a),bd=getSessionDistanceKm(b),at=getSessionDurationMinutes(a),bt=getSessionDurationMinutes(b);if(at>0&&bt>0&&Math.abs(at-bt)<=Math.max(at,bt)*.05&&(!(ad>0&&bd>0)||Math.abs(ad-bd)<=Math.max(ad,bd)*.05)){let dismissed=false;try{dismissed=localStorage.getItem(pairKey(a,b))==='1';}catch(_){}if(!dismissed)pairs.push([a,b]);}}}return {incomplete,pairs};}
+function count(){const {incomplete,pairs}=snapshot();const n=incomplete.length+pairs.length+requests.length+invitations.filter(i=>i.receiver_id===owner?i.status==='pending':!i.response_read&&['accepted','refused'].includes(i.status)).length+(window.race812Suggestions?.().length||0);badge.hidden=!n;badge.textContent=String(n);bell.setAttribute('aria-label',`Notifications Dopamine : ${n}`);return n;}
 function el(tag,txt,cls){const e=document.createElement(tag);if(txt)e.textContent=txt;if(cls)e.className=cls;return e;}
 function button(txt,fn){const b=el('button',txt);b.type='button';b.onclick=fn;return b;}
 function item(title,sub,action,color,fn){const b=button('',fn);b.className='dn89-item';b.style.setProperty('--dn-color',color);b.append(el('strong',title),el('small',sub),el('span',action));return b;}
 function render(){const {incomplete,pairs}=snapshot();panel.replaceChildren();const head=el('div','','dn89-head');head.append(el('h3','Notifications Dopamine'),button('Fermer ×',()=>panel.close()));panel.append(head);if(!count()&&!remoteError)panel.append(el('p','Tout est à jour !'));if(remoteError)panel.append(el('p','Demandes d’amis : vérification indisponible.','dn89-muted'));
-const suggestions=window.race812Suggestions?.()||[];if(suggestions.length){const d=el('details');d.append(el('summary',`${suggestions.length} compétition(s) potentielle(s)`));for(const c of suggestions){d.append(item(c.kind,c.date+' · '+c.sessions.map(s=>s.title).join(' / '),'Vérifier →','#ef4444',()=>{panel.close();window.race812Open(c);}),button('Ne pas proposer cette compétition',()=>{appData.raceDismissed815=[...new Set([...(appData.raceDismissed815||[]),c.key])];saveAppData();render();}));}panel.append(d);}
-if(requests.length){const d=el('details');d.open=true;d.append(el('summary',`${requests.length} demande(s) d’amis`));for(const r of requests)d.append(item(r.name||'Nouvelle demande d’ami',String(r.created_at||'').slice(0,10),'Voir la demande →','#00a2ff',()=>{panel.close();window.openProfileFriendsModal('requests');}));panel.append(d);}
-const missingHours=incomplete.filter(dopamineMissingClock);if(missingHours.length){const h=el('details');h.append(el('summary',`${missingHours.length} heure(s) de départ manquante(s) (incluses dans les séances à compléter)`));for(const s of missingHours)h.append(item(s.title||'Séance',s.date||'Date manquante','Renseigner l’heure →','#ff6b00',()=>{panel.close();window.v816Queue(missingHours,s.id);}));panel.append(h);}if(incomplete.length){const d=el('details');d.open=false;d.append(el('summary',`${incomplete.length} séance(s) à compléter`));let offset=0;const more=button('Afficher les suivantes',next);function next(){for(const s of incomplete.slice(offset,offset+15)){d.insertBefore(item(s.title||'Séance',`${s.date||''} · ${reasons(s).join(', ')||'Informations à vérifier'}`,'Compléter la séance →','#ef4444',()=>{panel.close();window.v816Queue(incomplete,s.id);}),more);}offset+=15;more.hidden=offset>=incomplete.length;}d.append(more);next();panel.append(d);}
+if(invitationError)panel.append(el('p','Invitations : lecture indisponible.'));
 
-if(pairs.length){
-    const d=el('details');
-    d.append(el('summary',`${pairs.length} rapprochement(s) à vérifier`));
+const visibleInvitations = invitations.filter(i =>
+    i.receiver_id === owner
+        ? i.status === 'pending'
+        : i.sender_id === owner &&
+          !i.response_read &&
+          ['accepted', 'refused'].includes(i.status)
+);
 
-    for(const [a,b] of pairs){
-        const p=el('div','','dn89-pair');
-        p.append(el('small',a.date||''));
+if (visibleInvitations.length) {
+    const d = el('details');
+    d.open = true;
 
-        const compare=el('div','','race810-compare');
+    d.append(el(
+        'summary',
+        `${visibleInvitations.length} notification(s) de participation`
+    ));
 
-        for(const s of [a,b]){
-            const card=el('div','','ad-stat');
+    for (const i of visibleInvitations) {
+        const a = i.activity || {};
+        const c = el('div', '', 'dn89-pair');
+        const incoming = i.receiver_id === owner;
 
-            card.append(
-                el('strong',s.title||'Activité'),
-                el('small',s.source||'manual'),
-                el('p',`${s.distance||'—'} · ${s.duration||'—'}`),
-                el('small',`Terrain : ${s.terrain||'—'} · Météo : ${s.weather||s.weatherCondition||'—'}`),
+        const friend = (window.currentFriends || [])
+            .find(f => String(f.id) === String(i.receiver_id));
 
-                button('Consulter',()=>{
-                    panel.close();
-                    window.inspectDopamineSession(s.id);
-                }),
+        const receiverName =
+            friend?.username || friend?.name || 'Le sportif';
 
-                button('Supprimer cette séance',async()=>{
-                    await deleteSession(s.id);
-                    render();
-                })
+        const title = incoming
+            ? (a.sender || 'Un sportif') + ' vous invite'
+            : receiverName + (
+                i.status === 'accepted'
+                    ? ' a accepté votre invitation'
+                    : ' a refusé votre invitation'
             );
 
-            compare.append(card);
-        }
+        c.append(
+            el('strong', title),
+            el('p', [
+                a.title,
+                a.date,
+                a.distance,
+                a.duration
+            ].filter(Boolean).join(' · '))
+        );
 
-        p.append(compare);
+        let processing = false;
 
-        const separateButton=button('Laisser séparées',async()=>{
-            separateButton.disabled=true;
+        const act = async accept => {
+            if (processing) return;
 
-            try{
-                const user=await getCurrentSupabaseUser();
+            processing = true;
 
-                if(!user?.id || String(user.id)!==String(activeUserId)){
-                    throw new Error('Connexion utilisateur invalide.');
+            const buttons = c.querySelectorAll('button');
+
+            buttons.forEach(b => {
+                b.disabled = true;
+            });
+
+            try {
+                const result = await supabaseClient.rpc(
+                    incoming
+                        ? 'respond_activity_invitation'
+                        : 'read_activity_invitation_response',
+                    incoming
+                        ? { p_id: i.id, p_accept: accept }
+                        : { p_id: i.id }
+                );
+
+                if (result.error) throw result.error;
+
+                if (incoming) {
+                    i.status = accept ? 'accepted' : 'refused';
+                } else {
+                    i.response_read = true;
                 }
 
-                const idA=databaseId8171(a);
-                const idB=databaseId8171(b);
-
-                if(idA===idB){
-                    throw new Error('Identifiants identiques.');
-                }
-
-                const first=Math.min(idA,idB);
-                const second=Math.max(idA,idB);
-
-                const {error}=await supabaseClient
-                    .from('session_reconciliations')
-                    .insert({
-                        user_id:user.id,
-                        session_a_id:first,
-                        session_b_id:second,
-                        decision:'separate',
-                        retained_session_id:null
-                    });
-
-                if(error){
-                    if(error.code!=='23505')throw error;
-
-                    const {data,error:readError}=await supabaseClient
-                        .from('session_reconciliations')
-                        .select('decision')
-                        .eq('user_id',user.id)
-                        .eq('session_a_id',first)
-                        .eq('session_b_id',second)
-                        .single();
-
-                    if(readError)throw readError;
-                    if(data?.decision!=='separate'){
-                        throw new Error('Une autre décision existe déjà.');
-                    }
-                }
-
-                if(String(activeUserId)!==String(user.id))return;
-
-                appData.separatedSessionPairs=[
-                    ...new Set([
-                        ...(appData.separatedSessionPairs||[]),
-                        pairKey(a,b)
-                    ])
-                ];
-
-                try{
-                    localStorage.setItem(pairKey(a,b),'1');
-                }catch(_){}
-
+                count();
                 render();
 
-            }catch(e){
-                console.error('Rapprochement Supabase :',e);
-                alert('Impossible de mémoriser ce choix : '+e.message);
-            }finally{
-                separateButton.disabled=false;
-            }
-        });
+                await refresh();
 
-        p.append(separateButton);
-        d.append(p);
+            } catch (e) {
+                alert(e.message || 'Invitation non enregistrée');
+            } finally {
+                processing = false;
+
+                buttons.forEach(b => {
+                    b.disabled = false;
+                });
+            }
+        };
+
+        if (incoming) {
+            const acceptBtn = button(
+                'Accepter',
+                () => act(true)
+            );
+
+            acceptBtn.style.background = '#16a34a';
+            acceptBtn.style.color = '#ffffff';
+
+            const refuseBtn = button(
+                'Refuser',
+                () => act(false)
+            );
+
+            refuseBtn.style.background = '#dc2626';
+            refuseBtn.style.color = '#ffffff';
+
+            c.append(acceptBtn, refuseBtn);
+        } else {
+            c.append(button(
+                'Marquer comme lu',
+                () => act()
+            ));
+        }
+
+        d.append(c);
     }
 
     panel.append(d);
 }
+const suggestions=window.race812Suggestions?.()||[];if(suggestions.length){const d=el('details');d.append(el('summary',`${suggestions.length} compétition(s) potentielle(s)`));for(const c of suggestions){d.append(item(c.kind,c.date+' · '+c.sessions.map(s=>s.title).join(' / '),'Vérifier →','#ef4444',()=>{panel.close();window.race812Open(c);}),button('Ne pas proposer cette compétition',()=>{appData.raceDismissed815=[...new Set([...(appData.raceDismissed815||[]),c.key])];saveAppData();render();}));}panel.append(d);}
+if(requests.length){const d=el('details');d.open=true;d.append(el('summary',`${requests.length} demande(s) d’amis`));for(const r of requests)d.append(item(r.name||'Nouvelle demande d’ami',String(r.created_at||'').slice(0,10),'Voir la demande →','#00a2ff',()=>{panel.close();window.openProfileFriendsModal('requests');}));panel.append(d);}
+const missingHours=incomplete.filter(dopamineMissingClock);if(missingHours.length){const h=el('details');h.append(el('summary',`${missingHours.length} heure(s) de départ manquante(s) (incluses dans les séances à compléter)`));for(const s of missingHours)h.append(item(s.title||'Séance',s.date||'Date manquante','Renseigner l’heure →','#ff6b00',()=>{panel.close();window.v816Queue(missingHours,s.id);}));panel.append(h);}if(incomplete.length){const d=el('details');d.open=false;d.append(el('summary',`${incomplete.length} séance(s) à compléter`));let offset=0;const more=button('Afficher les suivantes',next);function next(){for(const s of incomplete.slice(offset,offset+15)){d.insertBefore(item(s.title||'Séance',`${s.date||''} · ${reasons(s).join(', ')||'Informations à vérifier'}`,'Compléter la séance →','#ef4444',()=>{panel.close();window.v816Queue(incomplete,s.id);}),more);}offset+=15;more.hidden=offset>=incomplete.length;}d.append(more);next();panel.append(d);}
+if(pairs.length){const d=el('details');d.append(el('summary',`${pairs.length} rapprochement(s) à vérifier`));for(const [a,b] of pairs){const p=el('div','','dn89-pair');p.append(el('small',a.date||''));const compare=el('div','','race810-compare');for(const s of [a,b]){const card=el('div','','ad-stat');card.append(el('strong',s.title||'Activité'),el('small',s.source||'manual'),el('p',`${s.distance||'—'} · ${s.duration||'—'}`),el('small',`Terrain : ${s.terrain||'—'} · Météo : ${s.weather||s.weatherCondition||'—'}`),button('Consulter',()=>{panel.close();window.inspectDopamineSession(s.id);}),button('Supprimer cette séance',async()=>{await deleteSession(s.id);render();}));compare.append(card);}p.append(compare);p.append(button('Laisser séparées',()=>{try{localStorage.setItem(pairKey(a,b),'1');render();}catch(e){alert('Impossible de mémoriser ce choix.');}}));d.append(p);}panel.append(d);}}
+
+async function refresh() {
+    if (fetching) return;
+
+    fetching = true;
+
+    try {
+        const u = await getCurrentSupabaseUser();
+
+        if (!u?.id) {
+            requests = [];
+            invitations = [];
+            window.dopamineParticipationRows = [];
+            owner = null;
+            remoteError = false;
+            invitationError = false;
+            return;
+        }
+
+        if (owner !== u.id) {
+            requests = [];
+            invitations = [];
+            window.dopamineParticipationRows = [];
+            owner = u.id;
+        }
+
+        try {
+            const r = await supabaseClient
+                .from('activity_invitations')
+                .select('id,session_id,sender_id,receiver_id,status,activity,response_read')
+                .or(`sender_id.eq.${u.id},receiver_id.eq.${u.id}`);
+
+            if (r.error) throw r.error;
+
+            invitations = r.data || [];
+            window.dopamineParticipationRows = invitations;
+            invitationError = false;
+
+        } catch (e) {
+            invitationError = true;
+            console.warn('Invitations de participation :', e);
+        }
+
+        const { data, error } = await supabaseClient
+            .from('friendships')
+            .select('id,sender_id,created_at')
+            .eq('receiver_id', u.id)
+            .eq('status', 'pending');
+
+        if (error) throw error;
+
+        requests = data || [];
+
+        if (requests.length) {
+            const p = await supabaseClient
+                .from('profiles')
+                .select('id,username')
+                .in('id', requests.map(r => r.sender_id));
+
+            if (!p.error) {
+                const names = new Map(
+                    (p.data || []).map(x => [x.id, x.username])
+                );
+
+                requests = requests.map(r => ({
+                    ...r,
+                    name: names.get(r.sender_id)
+                }));
+            }
+        }
+
+        remoteError = false;
+
+    } catch (e) {
+        remoteError = true;
+        console.warn('Notifications Dopamine :', e);
+
+    } finally {
+        fetching = false;
+        count();
+
+        if (panel.open) render();
+    }
 }
-async function refresh(){
-  if(fetching)return;
-  fetching=true;
-
-  try{
-    const u=await getCurrentSupabaseUser();
-
-    if(!u?.id){
-      requests=[];
-      owner=null;
-      remoteError=false;
-      return;
-    }
-
-    if(owner!==u.id){
-      requests=[];
-      owner=u.id;
-    }
-
-    const {data,error}=await supabaseClient
-      .from('friendships')
-      .select('id,sender_id,created_at')
-      .eq('receiver_id',u.id)
-      .eq('status','pending');
-
-    if(error)throw error;
-
-    requests=data||[];
-
-    if(requests.length){
-      const p=await supabaseClient
-        .from('profiles')
-        .select('id,username')
-        .in('id',requests.map(r=>r.sender_id));
-
-      if(!p.error){
-        const names=new Map(
-          (p.data||[]).map(x=>[x.id,x.username])
-        );
-
-        requests=requests.map(r=>({
-          ...r,
-          name:names.get(r.sender_id)
-        }));
-      }
-    }
-
-    const reconciliations=await supabaseClient
-      .from('session_reconciliations')
-      .select('session_a_id,session_b_id,decision')
-      .eq('user_id',u.id)
-      .eq('decision','separate');
-
-    if(reconciliations.error){
-      throw reconciliations.error;
-    }
-
-    if(String(activeUserId)!==String(u.id)){
-      return;
-    }
-
-    const separated=new Set(
-      appData.separatedSessionPairs||[]
-    );
-
-    const decisions=new Set(
-      (reconciliations.data||[]).map(r=>
-        JSON.stringify([
-          String(r.session_a_id),
-          String(r.session_b_id)
-        ].sort())
-      )
-    );
-
-    const sessions=appData.sessionsHistory||[];
-    const manual=sessions.filter(s=>
-      s.source==='manual'&&!s.stravaActivityId
-    );
-    const imported=sessions.filter(s=>
-      s.stravaActivityId
-    );
-
-    for(const a of manual){
-      for(const b of imported){
-        if(a.date!==b.date||a.sport!==b.sport){
-          continue;
-        }
-
-        try{
-          const key=JSON.stringify([
-            String(databaseId8171(a)),
-            String(databaseId8171(b))
-          ].sort());
-
-          if(decisions.has(key)){
-            separated.add(pairKey(a,b));
-          }
-        }catch(e){
-          console.warn('Identifiant rapprochement :',e);
-        }
-      }
-    }
-
-    appData.separatedSessionPairs=[...separated];
-
-    remoteError=false;
-
-  }catch(e){
-    remoteError=true;
-    console.error('Notifications Supabase :',e);
-
-  }finally{
-    fetching=false;
-    count();
-
-    if(panel.open)render();
-  }
-}bell.onclick=()=>{render();panel.showModal();refresh();};sync.onclick=async()=>{if(busy)return;busy=true;sync.disabled=true;try{const auth=JSON.parse(localStorage.getItem(getStravaStorageKey())||'null');if(auth?.access_token)await syncStravaActivities(auth);else alert('Aucune connexion Strava active. Les autres plateformes ne sont pas encore configurées.');}finally{busy=false;sync.disabled=false;refresh();}};
+bell.onclick=()=>{render();panel.showModal();refresh();};sync.onclick=async()=>{if(busy)return;busy=true;sync.disabled=true;try{const auth=JSON.parse(localStorage.getItem(getStravaStorageKey())||'null');if(auth?.access_token)await syncStravaActivities(auth);else alert('Aucune connexion Strava active. Les autres plateformes ne sont pas encore configurées.');}finally{busy=false;sync.disabled=false;refresh();}};
 setInterval(()=>{try{count();}catch(e){}},3000);setInterval(()=>{if(!document.hidden)refresh();},60000);window.addEventListener('focus',refresh);window.refreshDopamineNotifications=refresh;setTimeout(refresh,2000);
 })();
 </script>
@@ -10353,13 +10547,245 @@ window.race812Open=function(c){const d=document.createElement('dialog');d.classN
 <script>
 (function(){
 const g=id=>document.getElementById(id), imported=s=>!!(s?.stravaActivityId||String(s?.source).toLowerCase()==='strava');
-let queue=[],pos=0,returnRace=null;
+let queue = [], pos = 0, returnRace = null;
+
+// Identifiants des séances réellement modifiées.
+const batchModifiedIds = new Set();
+
+// État initial des champs de la séance ouverte.
+let batchInitialState = null;
+
+// Protection contre les clics multiples.
+let batchProcessing = false;
+function batchReadState() {
+    const modal = g('edit-session-modal');
+    if (!modal) return null;
+
+    const fields = {};
+
+    modal.querySelectorAll('input, select, textarea').forEach(el => {
+        if (!el.id || el.disabled) return;
+        if (['button', 'submit', 'file', 'hidden', 'search'].includes(el.type)) return;
+
+        fields[el.id] = el.type === 'checkbox' || el.type === 'radio'
+            ? el.checked
+            : el.value;
+    });
+
+    const session = findDopamineSessionById(getActiveEditingSessionId());
+
+    return JSON.stringify({
+        id: String(session?.id ?? ''),
+        fields,
+        partners: session?.partners || [],
+        photos: session?.photos || []
+    });
+}
+
+function batchHasChanges() {
+    return batchInitialState !== null
+        && batchReadState() !== batchInitialState;
+}
+function batchFlush() {
+    if (batchModifiedIds.size === 0) return true;
+
+    ensureXpBaseline();
+    recalculateStatsFromHistory();
+    recalculateXpFromHistory();
+    checkTrophiesUnlock({strict:true});
+
+    saveAppData();
+
+    const status = window.lastDopamineSaveStatus || {};
+
+    if (!status.localSaved) {
+        return false;
+    }
+
+    batchModifiedIds.clear();
+
+    renderHistory();
+
+    if (typeof renderChart === 'function')
+        renderChart();
+
+    if (typeof renderHomeCalendar === 'function')
+        renderHomeCalendar();
+
+    window.refreshDopamineNotifications?.();
+
+    return true;
+}
+
+function batchSaveCurrent() {
+    if (!batchHasChanges()) return true;
+
+    const id = getActiveEditingSessionId();
+
+    if (!id) return false;
+
+    const saved = saveEditedSession({batch:true});
+
+    if (saved !== true) return false;
+
+    batchModifiedIds.add(String(id));
+    batchInitialState = batchReadState();
+
+    if (batchModifiedIds.size >= 5) {
+        return batchFlush();
+    }
+
+    return true;
+}
 const btn=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;return b;};
 async function recover(s){const id=s.stravaActivityId;if(!id)throw Error('Identifiant Strava absent');let auth=JSON.parse(localStorage.getItem(getStravaStorageKey())||'null');if(!auth?.access_token)throw Error('Reconnecte Strava');const request=()=>fetch('https://www.strava.com/api/v3/activities/'+encodeURIComponent(id),{headers:{Authorization:'Bearer '+auth.access_token}});let r=await request();if(r.status===401){auth=await refreshStravaToken(auth);if(!auth?.access_token)throw Error('Reconnecte Strava');r=await request();}if(!r.ok)throw Error('Strava HTTP '+r.status);const d=await r.json();const clock=dopamineActivityClock({startDateLocal:d.start_date_local});if(!clock)throw Error('Heure absente chez Strava');s.startTime=clock;s.startTimeSource='strava';s.stravaSummary={...s.stravaSummary,startDateLocal:d.start_date_local};saveAppData();renderHomeCalendar();renderHistory();window.refreshDopamineNotifications?.();}
 window.v816Clock=function(){const s=findDopamineSessionById(getActiveEditingSessionId()),badge=g('ad-session-time'),modal=g('edit-session-modal');if(!s||!badge||!modal)return;const parent=badge.parentElement;parent.querySelectorAll('.v816-control').forEach(e=>e.remove());parent.querySelectorAll('.clock813-edit').forEach(e=>e.hidden=true);badge.hidden=false;badge.textContent=dopamineActivityClock(s).slice(0,5)||'--:--';if(modal.dataset.sheetMode==='inspect')return;if(imported(s)){if(!dopamineActivityClock(s)){const b=btn('Récupérer Strava',async()=>{b.disabled=true;try{await recover(s);window.v816Clock();}catch(e){alert(e.message);b.disabled=false;}});b.className='v816-control';parent.append(b);}return;}const input=document.createElement('input');input.type='time';input.id='v816-clock';input.className='v816-control';input.value=dopamineActivityClock(s).slice(0,5);input.setAttribute('aria-label','Heure de départ');badge.hidden=true;parent.append(input);input.onchange=()=>{const clock=dopamineActivityClock({startTime:input.value});if(!clock||new Date(s.date+'T'+clock)>new Date()){input.value=dopamineActivityClock(s).slice(0,5);return;}s.startTime=clock;s.startTimeSource='manual';saveAppData();renderHomeCalendar();renderHistory();};};
-function nav(){g('v816-nav')?.remove();if(!queue.length&&!returnRace)return;const host=g('dopamine-session-sheet');if(!host)return;const n=document.createElement('div');n.id='v816-nav';if(returnRace)n.append(btn('Retour à la proposition',()=>{const c=returnRace;returnRace=null;window.closeEditSession();window.race812Open(c);}));if(queue.length){const move=d=>{pos=Math.max(0,Math.min(queue.length-1,pos+d));window.openEditSession(queue[pos]);};const prev=btn('Précédent',()=>move(-1)),next=btn('Suivant',()=>move(1));prev.disabled=pos===0;next.disabled=pos===queue.length-1;n.append(prev,document.createTextNode((pos+1)+' / '+queue.length),next,btn('Terminer',()=>{queue=[];n.remove();}));}host.prepend(n);}
-window.v816Queue=(list,id)=>{queue=list.map(s=>s.id);pos=queue.findIndex(x=>String(x)===String(id));window.openEditSession(id);};
-for(const key of ['openEditSession','setDopamineSheetMode']){const old=window[key];window[key]=function(...args){const r=old.apply(this,args);window.v816Clock();nav();return r;};}
+function nav() {
+    g('v816-nav')?.remove();
+
+    if (!queue.length && !returnRace) return;
+
+    const host = g('dopamine-session-sheet');
+    if (!host) return;
+
+    const n = document.createElement('div');
+    n.id = 'v816-nav';
+
+    if (returnRace) {
+        n.append(btn('Retour à la proposition', () => {
+            const c = returnRace;
+            returnRace = null;
+            window.closeEditSession();
+            window.race812Open(c);
+        }));
+    }
+
+    if (queue.length) {
+        const move = d => {
+            if (batchProcessing) return;
+
+            batchProcessing = true;
+
+            try {
+                if (!batchSaveCurrent()) return;
+
+                pos = Math.max(
+                    0,
+                    Math.min(queue.length - 1, pos + d)
+                );
+
+                window.openEditSession(queue[pos]);
+                batchInitialState = batchReadState();
+
+            } finally {
+                batchProcessing = false;
+            }
+        };
+
+        const prev = btn('Précédent', () => move(-1));
+        const next = btn('Suivant', () => move(1));
+
+        prev.disabled = pos === 0;
+        next.disabled = pos === queue.length - 1;
+
+        n.append(
+            prev,
+            document.createTextNode(
+                (pos + 1) + ' / ' + queue.length
+            ),
+            next,
+            btn('Terminer', () => {
+                if (batchProcessing) return;
+
+                batchProcessing = true;
+
+                try {
+                    if (!batchSaveCurrent()) return;
+                    if (!batchFlush()) return;
+
+                    queue = [];
+                    batchInitialState = null;
+
+                    n.remove();
+                    window.closeEditSession();
+
+                } finally {
+                    batchProcessing = false;
+                }
+            })
+        );
+    }
+
+    host.prepend(n);
+}
+
+window.v816Queue = (list, id) => {
+    if (batchProcessing) return;
+
+    if (!batchFlush()) return;
+
+    queue = list.map(s => s.id);
+
+    pos = queue.findIndex(
+        x => String(x) === String(id)
+    );
+
+    if (pos === -1) {
+        queue = [];
+        return;
+    }
+
+    batchInitialState = null;
+
+    window.openEditSession(id);
+
+    batchInitialState = batchReadState();
+};
+
+for (const key of ['openEditSession', 'setDopamineSheetMode']) {
+    const old = window[key];
+
+    window[key] = function (...args) {
+        const r = old.apply(this, args);
+
+        window.v816Clock();
+        nav();
+
+        if (key === 'openEditSession' && queue.length) {
+            batchInitialState = batchReadState();
+        }
+
+        return r;
+    };
+}const batchOriginalClose = window.closeEditSession;
+
+window.closeEditSession = function (...args) {
+  if (args[0]?.alreadySaved === true) {
+    batchModifiedIds.clear();
+    batchInitialState = null;
+    queue = [];
+    g('v816-nav')?.remove();
+
+    return batchOriginalClose.call(this);
+}
+    if (queue.length && !batchProcessing) {
+        batchProcessing = true;
+
+        try {
+            if (!batchSaveCurrent()) return;
+            if (!batchFlush()) return;
+
+            queue = [];
+            batchInitialState = null;
+            g('v816-nav')?.remove();
+
+        } finally {
+            batchProcessing = false;
+        }
+    }
+
+    return batchOriginalClose.apply(this, args);
+};
 const oldRace=window.race812Open;window.race812Open=function(c){oldRace(c);const d=[...document.querySelectorAll('dialog[open]')].pop();if(!d)return;[...d.querySelectorAll('button')].filter(b=>b.textContent==='Consulter cette activité').forEach((b,i)=>{b.onclick=()=>{returnRace=c;d.close();window.inspectDopamineSession(c.sessions[i].id);nav();};});};
 })();
 </script>
