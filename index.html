@@ -3561,7 +3561,7 @@ header .nav-actions {gap:5px!important;min-width:0;}
             <p class="p50-muted p50-field-intro">Les graphiques de suivi et les plans que tu demandes au générateur se gèrent séparément.</p>
           </fieldset>
           <section class="p50-card" aria-labelledby="dcp-health-title"><div class="p50-section-heading"><h3 id="dcp-health-title">Santé & récupération</h3><span class="p50-chip">Prochainement</span></div><p class="p50-muted">Sommeil, fréquence cardiaque au repos et variabilité cardiaque : leur collecte dédiée n’est pas activée par ce réglage. Un choix distinct sera proposé lorsque ces fonctions seront disponibles.</p></section>
-          <section class="p50-card p50-span-2" aria-labelledby="dcp-privacy-help-title"><div class="p50-section-heading"><h3 id="dcp-privacy-help-title">Comprendre mes réglages</h3><button type="button" class="p50-button p50-button-quiet" data-help-topic="privacy">Aide confidentialité</button></div><p class="p50-muted">Tes segments sont privés. Leur export GPX et celui des parcours personnels proposent un aperçu et un masquage du départ et de l’arrivée. Ce choix retire les points du fichier téléchargé ; il ne modifie pas les originaux enregistrés dans ton compte.</p><p class="p50-muted p50-field-intro">Retirer l’accès à une plateforme et traiter les données déjà importées sont deux opérations distinctes. La connexion actuelle ne propose pas encore de purge automatique des anciennes activités : contacte l’équipe depuis « Mes données & mon compte » pour demander leur traitement.</p></section>
+          <section class="p50-card p50-span-2" aria-labelledby="dcp-privacy-help-title"><div class="p50-section-heading"><h3 id="dcp-privacy-help-title">Comprendre mes réglages</h3><button type="button" class="p50-button p50-button-quiet" data-help-topic="privacy">Aide confidentialité</button></div><p class="p50-muted">Tes anciens segments personnels restent privés. Les Segments Dopamine communautaires ne deviennent publics qu’après une publication volontaire. L’export GPX et celui des parcours personnels proposent un aperçu et un masquage du départ et de l’arrivée. Ce choix retire les points du fichier téléchargé ; il ne modifie pas les originaux enregistrés dans ton compte.</p><p class="p50-muted p50-field-intro">Retirer l’accès à une plateforme et traiter les données déjà importées sont deux opérations distinctes. La connexion actuelle ne propose pas encore de purge automatique des anciennes activités : contacte l’équipe depuis « Mes données & mon compte » pour demander leur traitement.</p></section>
 
           <fieldset id="p50-phone-editor" class="p50-card p50-form-section" data-profile-editable disabled>
             <legend>Mon numéro de téléphone</legend>
@@ -12988,7 +12988,7 @@ document.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;co
   };
   const account = () => typeof activeUserId !== 'undefined' ? String(activeUserId || '') : '';
   const state = {
-    owner: account(), epoch: 0, request: null, requests: [], invitations: [], native: [], names: new Map(),
+    owner: account(), epoch: 0, request: null, requests: [], invitations: [], native: [], names: new Map(), avatars: new Map(),
     errors: [], loading: false, active: 'all', shown: 25, tasksShown: 15, tasks: false, notice: '', syncBusy: false
   };
   const categories = [
@@ -13055,7 +13055,7 @@ document.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;co
     const id = account();
     if (state.owner === id) return false;
     state.owner = id; state.epoch++; state.request = null; state.requests = []; state.invitations = []; state.native = [];
-    state.names = new Map(); state.errors = []; state.loading = false; state.active = 'all'; state.shown = 25; state.notice = ''; state.tasks = false;
+    state.names = new Map(); state.avatars = new Map(); state.errors = []; state.loading = false; state.active = 'all'; state.shown = 25; state.notice = ''; state.tasks = false;
     window.dopamineParticipationRows = [];
     settingsDialog?.close(); comparisonDialog?.close();
     if (panel.open) render();
@@ -13126,6 +13126,113 @@ document.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;co
   function closeTo(action) {
     panel.close(); action?.();
   }
+  // V3: navigate by account UUID, never by a free-text search.
+  async function showAthleteProfile(profileId) {
+    const targetId = String(profileId || '');
+    const originAccount = account();
+    if (!targetId || originAccount !== state.owner) return;
+    if (targetId === account()) {
+      closeTo(() => window.toggleProfileModal?.(true));
+      return;
+    }
+    closeTo(async () => {
+      if (typeof window.showPage !== 'function' || window.showPage('profiles') === false) return;
+      const message = $('dopamine-profile-message');
+      try {
+        if (typeof window.loadDopamineProfiles !== 'function' || typeof window.openDopamineAthleteProfile !== 'function') {
+          throw new Error('La page des profils n\u2019est pas disponible.');
+        }
+        await window.loadDopamineProfiles();
+        if (state.owner !== originAccount || account() !== originAccount) return;
+        await window.openDopamineAthleteProfile(targetId);
+        const detail = $('dopamine-profile-detail');
+        if (detail && detail.querySelector('.dopamine-profile-detail-card') && !detail.querySelector('[data-v3-back-to-profiles]')) {
+          const back = button('Retour aux profils', () => { detail.replaceChildren(); $('dopamine-profile-results')?.scrollIntoView({block:'start',behavior:'smooth'}); }, 'dn-action-secondary');
+          back.dataset.v3BackToProfiles = '1'; back.className = 'medal-tab'; detail.prepend(back);
+        }
+        detail?.scrollIntoView({block:'start', behavior:'smooth'});
+        if (detail && !detail.textContent.trim() && message) message.textContent = 'Ce profil n\u2019est pas accessible avec tes autorisations actuelles.';
+      } catch (error) {
+        if (message) message.textContent = error?.message || 'Ce profil n\u2019est pas accessible.';
+      }
+    });
+  }
+  function safePicture(value) {
+    const text = String(value || '').trim();
+    if (!/^https?:\/\//i.test(text)) return '';
+    try { const url = new URL(text); return ['https:','http:'].includes(url.protocol) ? url.href : ''; }
+    catch (_) { return ''; }
+  }
+  function attachPersonAvatar(cardNode, profileId) {
+    const holder = cardNode.outer.querySelector('.dn-card-icon');
+    const picture = safePicture(state.avatars?.get(String(profileId)));
+    if (!holder || !picture) return;
+    const img = el('img'); img.src = picture; img.alt = ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer';
+    img.addEventListener('error', () => img.remove(), {once:true});
+    holder.classList.add('dn-person-avatar'); holder.append(img);
+  }
+  function clickablePersonTitle(cardNode, label, suffix, profileId) {
+    if (!profileId) return;
+    const heading = cardNode.outer.querySelector('h4'); if (!heading) return;
+    heading.replaceChildren();
+    const link = button(label, () => showAthleteProfile(profileId), 'dn-card-title-link');
+    link.setAttribute('aria-label', 'Ouvrir le profil sportif de ' + label);
+    heading.append(link, document.createTextNode(suffix));
+  }
+  function findOwnSession(reference) {
+    if (reference == null || reference === '') return null;
+    const key = String(reference);
+    return (Array.isArray(appData?.sessionsHistory) ? appData.sessionsHistory : []).find(s =>
+      [s.id,s.supabaseId,s.cloudId,s.cloud_id,s.databaseId].some(v => v != null && String(v) === key)
+    ) || null;
+  }
+  async function openRelatedActivity(reference, status, allowSharedPreview = false) {
+    const sid = reference == null ? '' : String(reference);
+    if (!sid) { cardError(status, 'Aucune s\u00e9ance n\u2019est associ\u00e9e \u00e0 cette notification.'); return; }
+    const local = findOwnSession(sid);
+    if (local) {
+      if (typeof window.inspectDopamineSession !== 'function') { cardError(status, 'La fiche d\u2019activit\u00e9 est indisponible.'); return; }
+      closeTo(() => window.inspectDopamineSession(local.id));
+      return;
+    }
+    if (!allowSharedPreview || !/^\d+$/.test(sid)) {
+      cardError(status, 'Cette s\u00e9ance n\u2019est pas charg\u00e9e dans ton historique. Actualise tes activit\u00e9s et r\u00e9essaie.');
+      return;
+    }
+    // Incoming invitations may refer to another athlete's session.
+    // Read only what Supabase RLS already permits; never bypass access controls.
+    const owner = account(), epoch = state.epoch;
+    status.hidden = false; status.textContent = 'V\u00e9rification des droits d\u2019acc\u00e8s \u00e0 la s\u00e9ance\u2026';
+    try {
+      await verifiedUser(owner, epoch);
+      const response = await supabaseClient.from('sessions')
+        .select('id,user_id,title,sport,date,distance,duration,elevation_m')
+        .eq('id', sid).maybeSingle();
+      if (!current(owner,epoch)) return;
+      if (response.error || !response.data) {
+        cardError(status, 'Cette s\u00e9ance de l\u2019autre sportif n\u2019est pas consultable avec tes droits actuels. Tu peux toujours accepter ou refuser l\u2019invitation.');
+        return;
+      }
+      const item = response.data;
+      const dialog = el('dialog','','dn89-panel dn-center dn-session-preview');
+      dialog.setAttribute('aria-label','Aper\u00e7u de la s\u00e9ance partag\u00e9e');
+      const head = el('div','','dn-head');
+      head.append(el('h2','S\u00e9ance partag\u00e9e'),button('Fermer',()=>dialog.close(),'dn-close'));
+      const body = el('div','','dn-body');
+      body.append(el('h3',String(item.title || 'Activit\u00e9 sportive').slice(0,120)));
+      const fields=[['Discipline',item.sport],['Date',item.date],['Distance',item.distance],['Dur\u00e9e',item.duration],['D+',item.elevation_m != null ? String(item.elevation_m)+' m' : '']];
+      for (const [label,value] of fields) {
+        const row = el('div','','dn-session-field');
+        row.append(el('span',label),el('strong',String(value == null || value === '' ? '\u2014' : value).slice(0,150)));
+        body.append(row);
+      }
+      body.append(el('p','Aper\u00e7u limit\u00e9 aux informations que ce sportif a le droit de partager. Aucun parcours GPS priv\u00e9 n\u2019est affich\u00e9.','dn-help'));
+      dialog.append(head,body); dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+      closeTo(()=>{ document.body.append(dialog);dialog.showModal(); });
+    } catch (_) {
+      if (current(owner,epoch)) cardError(status, 'Impossible de consulter cette s\u00e9ance pour le moment.');
+    }
+  }
   function card(category, title, detail, label, date = '') {
     const meta = categories.find(row => row.key === category) || categories[4];
     const outer = el('article', '', 'dn-card'); outer.style.setProperty('--dn-color', meta.color);
@@ -13181,19 +13288,25 @@ document.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;co
         } catch (error) { if (current(id, epoch)) cardError(c.status, 'Action non confirmée. Réessaie ou actualise les notifications.'); }
         finally { pending = false; c.actions.querySelectorAll('button').forEach(b => b.disabled = false); }
       };
-      const openRelatedSession = () => { const sid = row.session_id || row.related_session_id || row.activity_id; if (sid) closeTo(() => window.openSessionDetail?.(sid)); };
-      const openSenderProfile = () => { const name = person(incoming ? row.sender_id : row.receiver_id); closeTo(() => { if (typeof window.showPage === 'function') window.showPage('profiles'); const input = document.getElementById('dopamine-profile-search'); if (input) { input.value = name; if (typeof window.searchDopamineProfiles === 'function') window.searchDopamineProfiles(); } }); };
-      if (incoming) c.actions.append(button('Profil', openSenderProfile, 'dn-action-quiet'), button('Voir la séance', openRelatedSession, 'dn-action-secondary'), button('Accepter', () => act(true), 'dn-action-primary'), button('Refuser', () => act(false), 'dn-action-secondary'));
-      else c.actions.append(button('Voir la séance', openRelatedSession, 'dn-action-secondary'), button('Marquer comme lu', () => act(), 'dn-action-secondary'));
+      const profileId = incoming ? row.sender_id : row.receiver_id;
+      const openRelatedSession = () => openRelatedActivity(row.session_id || row.related_session_id || row.activity_id, c.status, true);
+      const openSenderProfile = () => showAthleteProfile(profileId);
+      attachPersonAvatar(c, profileId);
+      clickablePersonTitle(c, name, title.slice(name.length), profileId);
+      if (incoming) c.actions.append(button('Profil', openSenderProfile, 'dn-action-quiet'), button('Voir la s\u00e9ance', openRelatedSession, 'dn-action-secondary'), button('Accepter', () => act(true), 'dn-action-primary'), button('Refuser', () => act(false), 'dn-action-secondary'));
+      else c.actions.append(button('Profil', openSenderProfile, 'dn-action-quiet'), button('Voir la s\u00e9ance', openRelatedSession, 'dn-action-secondary'), button('Marquer comme lu', () => act(), 'dn-action-secondary'));
       return c.outer;
     }
     if (kind === 'friend') {
       const c = card(category, `${person(row.sender_id)} souhaite t’ajouter`, 'Retrouve cette demande dans tes invitations d’amis.', 'Demande d’ami', friendlyDate(row.created_at));
-      c.actions.append(button('Voir la demande', () => closeTo(() => window.openProfileFriendsModal?.('requests')), 'dn-action-primary')); return c.outer;
+      const profileId = row.sender_id, name = person(profileId);
+      attachPersonAvatar(c, profileId);
+      clickablePersonTitle(c, name, ' souhaite t\u2019ajouter', profileId);
+      c.actions.append(button('Voir le profil', () => showAthleteProfile(profileId), 'dn-action-secondary'), button('Voir la demande', () => closeTo(() => window.openProfileFriendsModal?.('requests')), 'dn-action-primary')); return c.outer;
     }
     if (kind === 'race') {
       const c = card(category, row.kind || 'Compétition à vérifier', [friendlyDate(row.date), ...(row.sessions || []).map(s => s.title || 'Séance')].filter(Boolean).join(' · '), 'Suggestion personnelle');
-      c.actions.append(button('Voir la séance', () => closeTo(() => window.openSessionDetail?.((row.sessions||[])[0]?.id || row.session_id)), 'dn-action-secondary'), button('Vérifier', () => closeTo(() => window.race812Open?.(row)), 'dn-action-primary'), button('Ne plus proposer', () => {
+      c.actions.append(button('Voir la s\u00e9ance', () => openRelatedActivity((row.sessions||[])[0]?.id || row.session_id, c.status, false), 'dn-action-secondary'), button('V\u00e9rifier', () => closeTo(() => window.race812Open?.(row)), 'dn-action-primary'), button('Ne plus proposer', () => {
         if (account() !== id) return;
         const dismissed = [...new Set([...(appData.raceDismissed815 || []), row.key])];
         try {
@@ -13279,7 +13392,7 @@ document.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;co
         const empty = el('div', '', 'dn-empty'); empty.append(icon(state.loading ? 'fa-clock' : 'fa-check'), el('h3', state.loading ? 'Chargement des notifications' : 'Tout est à jour ici'));
         empty.append(el('p', state.active !== 'all' && !notificationEnabled(state.active) ? 'Cette famille est désactivée dans tes préférences.' : state.errors.length ? 'Certaines informations ne sont pas encore disponibles.' : 'Les nouvelles informations apparaîtront dans cette rubrique.')); body.append(empty);
       }
-      for (const event of visible) body.append(renderEvent(event));
+      if (visible.length) { const cards = el('div', '', 'dn-notification-grid'); for (const event of visible) cards.append(renderEvent(event)); body.append(cards); }
       if (visible.length < filtered.length) body.append(button(`Afficher les suivantes (${filtered.length - visible.length})`, () => { state.shown += 25; render(); }, 'dn-load-more'));
     }
     panel.append(body);
@@ -13457,13 +13570,13 @@ document.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;co
         });
         window.dopamineParticipationRows = state.invitations;
         const ids = [...new Set([...state.requests.map(r => r.sender_id), ...state.invitations.flatMap(r => [r.sender_id, r.receiver_id])].map(String).filter(value => value && value !== id))];
-        const names = new Map();
+        const names = new Map(), avatars = new Map();
         for (let offset = 0; offset < ids.length; offset += 100) {
-          const result = await supabaseClient.from('profiles').select('id,username').in('id', ids.slice(offset, offset + 100));
+          const result = await supabaseClient.from('profiles').select('id,username,avatar_url,photo_url').in('id', ids.slice(offset, offset + 100));
           if (!isCurrent()) return;
-          if (!result.error) for (const row of result.data || []) if (row.id && row.username) names.set(String(row.id), String(row.username));
+          if (!result.error) for (const row of result.data || []) { if (row.id && row.username) names.set(String(row.id), String(row.username)); if (row.id && (row.avatar_url || row.photo_url)) avatars.set(String(row.id), String(row.avatar_url || row.photo_url)); }
         }
-        state.names = names;
+        state.names = names; state.avatars = avatars;
         // Refresh accepted mutual links only for the current authenticated account.
         try{await window.DopamineMutualActivities?.refresh?.();}catch(_){/* Optional migration may not be installed. */}
       } catch (_) { if (isCurrent()) state.errors = ['connexion au compte']; }
@@ -14899,6 +15012,14 @@ const oldRace=window.race812Open;window.race812Open=function(c){oldRace(c);const
       '<div class="p50-hero-xp" style="margin-top:12px;padding:0;border:0;max-width:420px;"><div class="p50-section-heading"><span>Progression vers le niveau ' + number(summary.xp.level + 1, 0) + '</span><strong>' + number(summary.xp.intoLevel, 0) + ' / 500 XP</strong></div>' +
       '<div class="p50-progress" role="progressbar" aria-label="Progression du niveau" aria-valuemin="0" aria-valuemax="500" aria-valuenow="' + summary.xp.intoLevel + '"><span style="width:' + (summary.xp.intoLevel / 5) + '%"></span></div><small class="p50-muted">' + number(summary.xp.total, 0) + ' XP cumulés · progression enregistrée</small></div>' +
       (bio ? '<p class="p50-hero-bio">' + escape(bio) + '</p>' : '') + '</div><button type="button" class="p50-button" data-profile-edit>Modifier mon profil<i class="fa-solid fa-pen" aria-hidden="true"></i></button></div>';
+    // V3 layout only: keep the original XP node and its computed values.
+    const heroMain = root.querySelector('.p50-hero-main');
+    const xpPanel = root.querySelector('.p50-hero-xp');
+    const editProfile = root.querySelector('[data-profile-edit]');
+    if (heroMain && xpPanel) {
+      xpPanel.removeAttribute('style');
+      heroMain.insertBefore(xpPanel, editProfile);
+    }
     const img = root.querySelector('.p50-avatar img');
     if (img) img.addEventListener('error', () => { const replacement = document.createElement('span'); replacement.textContent = initial; replacement.setAttribute('aria-hidden', 'true'); img.replaceWith(replacement); }, { once: true });
     bindTabs(root);
@@ -20589,6 +20710,128 @@ document.addEventListener('dopamine:activity-trace-loaded',()=>{
   const old=document.getElementById('dcs-legacy');if(old)old.open=true;
 });
 
+</script>
+
+<style id="dopamine-v3-ux-polish">
+/* V3: large and readable dialogs on desktop; safe single-column adaptation on mobile. */
+dialog.dn89-panel.dn-center.dn-inbox[open]{width:min(1300px,calc(100vw - 32px))!important;height:min(890px,93dvh)!important;max-height:calc(100dvh - 28px)!important}
+dialog.dn89-panel.dn-center.dn-comparison[open]{width:min(1260px,calc(100vw - 32px))!important;height:min(800px,92dvh)!important;max-height:94dvh!important}
+dialog.dn89-panel.dn-center.dn-session-preview[open]{width:min(700px,calc(100vw - 28px))!important;max-height:85dvh!important}
+.dn-session-field{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;border-bottom:1px solid #2e4355;padding:11px 2px;font-size:14px}
+.dn-session-field span{color:#a7bdce}.dn-session-field strong{text-align:right;color:#f1f6fc}
+.dn-center .dn-notification-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:14px}
+.dn-center .dn-notification-grid>.dn-card{margin:0;min-height:145px;border-color:#354b60;background:linear-gradient(140deg,#172636,#101b28)}
+.dn-center .dn-notification-grid .dn-card-content{display:flex;flex-direction:column;min-height:115px}
+.dn-center .dn-notification-grid .dn-card-actions{margin-top:auto;padding-top:12px}
+.dn-center .dn-card h4{font-size:clamp(14px,1vw,16px);font-weight:770;line-height:1.55}
+.dn-center .dn-card p{font-size:13px;line-height:1.55}
+.dn-center .dn-card-label{font-size:11px}
+.dn-center .dn-card-icon.dn-person-avatar{width:48px;height:48px;overflow:hidden;border-radius:50%;position:relative}
+.dn-center .dn-card-icon.dn-person-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%;background:#102030}
+.dn-center button.dn-card-title-link{border:0!important;background:transparent!important;color:#e3f2ff;font-size:inherit!important;font-weight:800;min-height:0!important;display:inline!important;padding:0!important;text-decoration:underline;text-decoration-color:#9fc4e5;text-underline-offset:3px;border-radius:3px!important}
+.dn-center button.dn-card-title-link:hover{color:#fcb375}
+.dn-center .dn-card-actions button{min-height:36px;font-size:12px;padding:8px 11px!important}
+.dn-center .dn-inbox>.dn-body{max-height:none!important}
+.dn-center.dn-comparison .dn-body{padding:24px 30px}
+.dn-center.dn-comparison .dn-compare-table th,.dn-center.dn-comparison .dn-compare-table td{font-size:13px;padding:11px 16px}
+.dn-center.dn-comparison .dn-compare-cards>div{padding:19px;border-radius:13px;background:#152233}
+.dn-center.dn-comparison .dn-compare-cards h3{font-size:16px}
+.dn-center .dn-card-status{font-size:12px}
+/* V3: profile identity and XP share the hero, at the right of the name. */
+.p50-profile .p50-hero{background:radial-gradient(ellipse at 87% -15%,color-mix(in srgb,var(--p50-accent) 24%,transparent),transparent 66%),linear-gradient(125deg,#142130,#101923 63%,#15202d);border-color:color-mix(in srgb,var(--p50-accent) 31%,#314254)}
+.p50-profile .p50-hero-main{display:grid;grid-template-columns:92px minmax(0,1fr) minmax(225px,280px);align-items:center;gap:16px 22px}
+.p50-profile .p50-hero-main>.p50-avatar{grid-column:1;grid-row:1}
+.p50-profile .p50-hero-main>.p50-identity{grid-column:2;grid-row:1}
+.p50-profile .p50-hero-main>.p50-hero-xp{grid-column:3;grid-row:1;padding:20px!important;margin:0!important;border:1px solid color-mix(in srgb,var(--p50-accent) 32%,#334456)!important;border-radius:13px;background:linear-gradient(145deg,color-mix(in srgb,var(--p50-accent) 8%,#132132),#0d1926);max-width:none!important}
+.p50-profile .p50-hero-main>.p50-hero-xp .p50-section-heading{display:flex;flex-direction:column;align-items:stretch;gap:6px}
+.p50-profile .p50-hero-main>.p50-hero-xp .p50-progress{height:9px;margin:12px 0}
+.p50-profile .p50-hero-main>[data-profile-edit]{grid-column:3;grid-row:2;justify-self:end;min-height:36px;padding:7px 12px}
+.p50-profile .p50-level-chip{border-color:#a97934;background:#47301a;color:#ffdd9e}
+.p50-profile .p50-tabs>button[aria-selected="true"]{background:color-mix(in srgb,var(--p50-accent) 11%,#111d2a);border-radius:8px 8px 0 0}
+.p50-profile .p50-settings-grid{gap:16px;align-items:stretch}
+.p50-profile .p51-privacy-group-heading{grid-column:1/-1;display:flex;align-items:center;gap:14px;margin-top:12px;padding:16px 18px;border:1px solid #344c63;border-radius:12px;background:linear-gradient(90deg,#182b3d,#12202e);color:#eaf4fb}
+.p50-profile .p51-privacy-group-heading:first-child{margin-top:0}
+.p50-profile .p51-privacy-group-heading i{font-size:22px;color:#ffb35f}
+.p50-profile .p51-privacy-group-heading h3{font-size:16px;line-height:1.35;margin:0 0 4px}
+.p50-profile .p51-privacy-group-heading p{font-size:12px;color:#b5cbe0;line-height:1.5;margin:0}
+.p50-profile #p50-panel-privacy .p50-card{background:linear-gradient(150deg,#152535,#101b29);border-color:#35465a}
+.p50-profile #p50-panel-privacy .p50-form-section legend,.p50-profile #p50-panel-privacy .p50-section-heading h3{color:#ecf4fc;font-size:15px}
+.p50-profile #p50-panel-privacy #p50-privacy-editor{border-top:3px solid #55bb92}
+.p50-profile #p50-panel-privacy #p50-notifications-editor{border-top:3px solid #e8a34c}
+.p50-profile #p50-panel-privacy #p50-phone-editor{border-top:3px solid #667e9a}
+.p50-profile .p51-privacy-help{grid-column:1/-1;padding:0;border:1px solid #344457;border-radius:12px;overflow:hidden;background:#13212e}
+.p50-profile .p51-privacy-help>summary{cursor:pointer;padding:15px 20px;font-size:14px;font-weight:700;color:#e8f3fa}
+.p50-profile .p51-privacy-help>.p50-card{border:0!important;border-radius:0;padding:16px 20px;background:#111d29}
+@media (max-width:950px){
+ .dn-center .dn-notification-grid{grid-template-columns:1fr}
+ .p50-profile .p50-hero-main{grid-template-columns:75px minmax(0,1fr);gap:14px}
+ .p50-profile .p50-hero-main>.p50-avatar{width:75px;height:75px;flex-basis:75px}
+ .p50-profile .p50-hero-main>.p50-hero-xp{grid-column:1/-1;grid-row:2}
+ .p50-profile .p50-hero-main>[data-profile-edit]{grid-column:1/-1;grid-row:3;justify-self:start}
+}
+@media (max-width:650px){
+ dialog.dn89-panel.dn-center.dn-inbox[open]{width:calc(100vw - 14px)!important;max-height:calc(100dvh - 14px)!important;height:calc(100dvh - 14px)!important}
+ dialog.dn89-panel.dn-center.dn-comparison[open]{width:calc(100vw - 14px)!important;max-height:calc(100dvh - 14px)!important}
+ .dn-center .dn-notification-grid{gap:10px}
+ .dn-center .dn-card-icon.dn-person-avatar{width:36px;height:36px}
+ .dn-center.dn-comparison .dn-body{padding:12px}
+ .dn-center.dn-comparison .dn-compare-table th,.dn-center.dn-comparison .dn-compare-table td{font-size:11px;padding:8px 6px}
+ .p50-profile .p50-settings-grid{grid-template-columns:1fr}
+ .p50-profile .p51-privacy-group-heading{padding:12px 14px}
+ .p50-profile .p50-hero-main>.p50-hero-xp{padding:14px!important}
+ .p50-profile .p50-hero-main>.p50-identity h2{font-size:22px}
+}
+</style>
+
+<script id="dopamine-v3-profile-privacy-layout">
+/* Layout-only organization of existing controls: no change to IDs, RLS or saved choices. */
+(function(){
+  'use strict';
+  function init(){
+    const grid=document.querySelector('#p50-panel-privacy .p50-settings-grid');
+    if(!grid || grid.dataset.v3Organized==='1')return;
+    const original=[...grid.children];
+    const cardOf=id=>document.getElementById(id)?.closest('.p50-card');
+    const nodes={
+      visibility:document.getElementById('p50-privacy-editor'),
+      blocked:cardOf('blocked-users-container'),
+      notifications:document.getElementById('p50-notifications-editor'),
+      connections:cardOf('p50-connections'),
+      comparisons:cardOf('s28-sharing-card'),
+      coach:document.getElementById('dcp-coach-editor'),
+      data:cardOf('p50-data-title'),
+      phone:document.getElementById('p50-phone-editor'),
+      health:cardOf('dcp-health-title'),
+      help:cardOf('dcp-privacy-help-title')
+    };
+    const already=new Set();
+    const heading=(name,detail,icon)=>{
+      const element=document.createElement('div');element.className='p51-privacy-group-heading';
+      const symbol=document.createElement('i');symbol.className='fa-solid '+icon;symbol.setAttribute('aria-hidden','true');
+      const content=document.createElement('div');const title=document.createElement('h3');title.textContent=name;
+      const paragraph=document.createElement('p');paragraph.textContent=detail;
+      content.append(title,paragraph);element.append(symbol,content);grid.append(element);
+    };
+    const put=key=>{const el=nodes[key];if(el && !already.has(el)){grid.append(el);already.add(el);}};
+    grid.replaceChildren();
+    heading('Visibilit\u00e9 et protection','Qui peut voir mes informations et qui ne peut plus interagir avec moi ?','fa-shield-halved');
+    put('visibility');put('blocked');
+    heading('Notifications et applications','G\u00e8re les alertes et les sources de tes activit\u00e9s.','fa-plug');
+    put('notifications');put('connections');
+    heading('Consentements et donn\u00e9es','Choisis les usages autoris\u00e9s et garde le contr\u00f4le de ton compte.','fa-user-lock');
+    put('comparisons');put('coach');put('data');
+    heading('Informations compl\u00e9mentaires','Options facultatives et fonctions encore en pr\u00e9paration.','fa-circle-info');
+    put('phone');put('health');
+    if(nodes.help){
+      const container=document.createElement('details');container.className='p51-privacy-help p50-span-2';
+      const summary=document.createElement('summary');summary.textContent='Comprendre mes r\u00e9glages et la confidentialit\u00e9 GPS';
+      nodes.help.replaceWith(container);container.append(summary,nodes.help);grid.append(container);already.add(nodes.help);
+    }
+    for(const node of original) if(!already.has(node) && node.isConnected===false) grid.append(node);
+    grid.dataset.v3Organized='1';
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})();
 </script>
 </body>
 </html>
