@@ -3218,6 +3218,7 @@ header .nav-actions {gap:5px!important;min-width:0;}
         <p class="dcs-small">Contrôle humain des nouveaux segments et des signalements. Une validation ne garantit jamais qu'un parcours est sans danger.</p>
         <div class="dcs-row"><button id="dcs-review-refresh" type="button" class="dcs-button">Actualiser les dossiers</button></div>
         <p id="dcs-reviewer-status" class="dcs-status" role="status"></p>
+        <p id="dcs-reviewer-role-note" class="dcs-small">Validateur : approuver ou demander une correction. Modérateur : gérer les alertes et suspensions. Administrateur : superviser les décisions et les habilitations.</p>
         <div id="dcs-review-list" class="dcs-list" aria-live="polite"></div>
       </div>
       <div id="dcs-editor-panel" hidden>
@@ -20959,7 +20960,8 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
          const role=await c.from(REVIEWS).select('role').eq('user_id',owner).maybeSingle();
          if(account()!==owner)return;
          state.reviewerRole=role?.data?.role||'';
-         $('dcs-reviewer-toggle').hidden=!['admin','moderator'].includes(state.reviewerRole);
+         $('dcs-reviewer-toggle').textContent=state.reviewerRole==='validator'?'Mes validations':state.reviewerRole==='moderator'?'Modération':'Administration des segments';
+         $('dcs-reviewer-toggle').hidden=!['admin','moderator','validator'].includes(state.reviewerRole);
       }
       checkDraft();
     }catch(_){state.moderationInstalled=false;$('dcs-migration-warning').hidden=false;}
@@ -21168,7 +21170,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     status('Points chargés. Vérifie les écarts : 250 m maximum à pied, 500 m en vélo. Le tracé est une approximation, pas un itinéraire routier.');
   }
   function openReviewPanel(){
-    if(!['admin','moderator'].includes(state.reviewerRole)||!creationMode())return;
+    if(!['admin','moderator','validator'].includes(state.reviewerRole)||!creationMode())return;
     state.moderating=true;state.mode='browse';$('dcs-browse-panel').hidden=true;$('dcs-editor-panel').hidden=true;
     $('dcs-reviewer-panel').hidden=false;$('dcs-map-title').textContent='Carte de modération';
     loadReviewQueue();
@@ -21179,14 +21181,17 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
   }
   async function loadReviewQueue(){
     const owner=account(),c=db(),out=$('dcs-review-list');
-    if(!c||!owner||!state.moderating||!['admin','moderator'].includes(state.reviewerRole))return;
+    if(!c||!owner||!state.moderating||!['admin','moderator','validator'].includes(state.reviewerRole))return;
     out.replaceChildren(node('p','Chargement des propositions et des alertes…','dcs-small'));
     try{
       await verifyUser(owner);
+      const mayHandleReports=['admin','moderator'].includes(state.reviewerRole);
       const [segmentResult,reportResult]=await Promise.all([
         c.from(SEGMENTS).select('id,created_by,creator_alias,title,event_name,sport,points,distance_m,created_at,is_active,review_status,review_note,reviewed_at,review_revision')
-          .eq('is_active',true).or('review_status.eq.pending,reviewed_at.is.null').order('created_at',{ascending:true}).limit(100),
-        c.from(REPORTS).select('id,segment_id,reason,details,created_at,resolution').eq('resolution','open').order('created_at',{ascending:true}).limit(100)
+          .eq('is_active',true).eq('review_status','pending').order('created_at',{ascending:true}).limit(50),
+        mayHandleReports
+         ? c.from(REPORTS).select('id,segment_id,reason,details,created_at,resolution').eq('resolution','open').order('created_at',{ascending:true}).limit(50)
+         : Promise.resolve({data:[],error:null})
       ]);
       if(account()!==owner||!state.moderating)return;
       if(segmentResult.error)throw segmentResult.error;if(reportResult.error)throw reportResult.error;
@@ -21196,7 +21201,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
       if(ids.length){const extra=await c.from(SEGMENTS).select('id,created_by,creator_alias,title,event_name,sport,points,distance_m,created_at,is_active,review_status,review_note,reviewed_at,review_revision').in('id',ids).limit(100);if(extra.error)throw extra.error;rows=rows.concat(extra.data||[]);}
       if(account()!==owner||!state.moderating)return;
       state.reviewRows=rows.filter(r=>validPoints(r.points));out.replaceChildren();
-      $('dcs-reviewer-status').textContent=state.reviewRows.length+' dossier(s) · '+state.reportRows.length+' signalement(s) ouvert(s).';
+      $('dcs-reviewer-status').textContent=state.reviewRows.length+' dossier(s) affiché(s) (50 plus anciens au maximum) · '+state.reportRows.length+' signalement(s) affiché(s).';
       if(!state.reviewRows.length){out.append(node('p','Aucun segment à contrôler pour le moment.','dcs-empty'));drawMapLayers();return;}
       state.reviewRows.forEach(row=>{
         const box=node('article',null,'dcs-review-card');
@@ -21221,11 +21226,12 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
   }
   function openModeration(segmentId,reportId){
     if(!state.moderating)return;
+    if(reportId&&!['admin','moderator'].includes(state.reviewerRole))return;
     const row=segmentById(segmentId);if(!row)return;
     state.moderationTarget=segmentId;state.moderationReport=reportId||null;
     $('dcs-moderation-note').value='';$('dcs-moderation-status').textContent='';
     const select=$('dcs-moderation-action');select.replaceChildren();
-    const options=reportId?[['dismissed','Classer le signalement (non fondé)'],['actioned','Suspendre le segment (danger / problème)']]:[['approve','Approuver'],['reject','Demander des corrections'],['suspend','Suspendre']];
+    const options=reportId?[['dismissed','Classer le signalement (non fondé)'],['actioned','Suspendre le segment (danger / problème)']]:state.reviewerRole==='validator'?[['approve','Approuver'],['reject','Demander des corrections']]:[['approve','Approuver'],['reject','Demander des corrections'],['suspend','Suspendre']];
     options.forEach(([value,label])=>{const option=node('option',label);option.value=value;select.append(option);});
     $('dcs-moderation-description').textContent=(reportId?'Traitement de signalement':'Contrôle de publication')+' · '+String(row.title||'Segment')+' · '+String(row.creator_alias||'Créateur non renseigné')+'. Toute décision est enregistrée avec le compte modérateur.';
     $('dcs-moderation-dialog').showModal();
@@ -21235,8 +21241,11 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     const action=$('dcs-moderation-action').value,note=$('dcs-moderation-note').value.trim();
     if(!owner||!c||!segmentId||!state.moderating)return;
     const row=segmentById(segmentId);
-    if(note.length>500||((action!=='approve'&&note.length<10)||(action==='approve'&&row?.created_by===owner&&note.length<20))){
-      $('dcs-moderation-status').textContent='Motif requis (10 caractères ; auto-validation administrateur : 20). Maximum 500.';return;
+    if((action==='suspend'||reportId)&&state.reviewerRole==='validator'){
+      $('dcs-moderation-status').textContent='Ce droit est réservé à un modérateur ou administrateur.';return;
+    }
+    if(note.length>500||note.length<(row?.created_by===owner?20:10)){
+      $('dcs-moderation-status').textContent='Explique chaque décision : 10 caractères minimum, 20 pour une auto-validation administrateur (500 max).';return;
     }
     $('dcs-moderation-save').disabled=true;
     try{
@@ -21244,6 +21253,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
       const request=reportId?c.rpc('dcs_resolve_segment_report',{p_report_id:reportId,p_resolution:action,p_note:note}):c.rpc('dcs_moderate_segment',{p_segment_id:segmentId,p_action:action,p_note:note||null,p_expected_revision:row.review_revision});
       const {error}=await request;if(account()!==owner)return;if(error)throw error;
       $('dcs-moderation-dialog').close();status('Décision enregistrée et auditée.','success');
+      document.dispatchEvent(new Event('dopamine:segment-review-updated'));
       await loadReviewQueue();await load();
     }catch(error){if(account()===owner)$('dcs-moderation-status').textContent='Décision impossible : '+schemaError(error);}
     finally{$('dcs-moderation-save').disabled=false;}
@@ -21290,7 +21300,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     const first=!state.opened;state.opened=true;currentOwner();openMap();if(first||!state.rows.length)load();
   }
   bind();renderDraft();renderList();
-  global.DopamineCommunitySegments=Object.freeze({open,refresh:load,loadMore,openReview:async()=>{open();await loadCapabilities();if(['admin','moderator'].includes(state.reviewerRole)&&creationMode()){openReviewPanel();return true;}return false;},getDraftInfo:()=>({sport:$('dcs-sport').value,points:state.points.length,distance_m:Math.round(distance(state.points)),valid:checkDraft()}),create:showEditor});
+  global.DopamineCommunitySegments=Object.freeze({open,refresh:load,loadMore,openReview:async()=>{open();await loadCapabilities();if(['admin','moderator','validator'].includes(state.reviewerRole)&&creationMode()){openReviewPanel();return true;}return false;},getDraftInfo:()=>({sport:$('dcs-sport').value,points:state.points.length,distance_m:Math.round(distance(state.points)),valid:checkDraft()}),create:showEditor});
   if(isPageVisible())setTimeout(open,0);
 })(window);
 
@@ -22131,7 +22141,7 @@ dialog.dn89-panel.dn-center.dn-session-preview[open]{width:min(700px,calc(100vw 
 .dn-center-bell .dsa-bell-count[hidden]{display:none}
 </style>
 <script id="dopamine-segment-approval-inbox">
-/* V4.1: privé au validateur; lectures RLS seulement; aucune création de notification artificielle. */
+/* V5: permissions graduées et lectures RLS; pas de notifications artificielles. */
 (function(root,doc){
  'use strict';
  if(root.DopamineSegmentApprovalInbox)return;
@@ -22152,7 +22162,7 @@ dialog.dn89-panel.dn-center.dn-session-preview[open]{width:min(700px,calc(100vw 
    const body=panel.querySelector('.dn-body');if(!body)return;
    const box=doc.createElement('section');box.className='dsa-inbox';box.setAttribute('aria-label','Validations des segments');
    const title=doc.createElement('h3');title.textContent='Segments · Validations humaines';box.append(title);
-   const info=doc.createElement('p');info.textContent=cache.pending+' segment(s) en attente · '+cache.reports+' signalement(s) ouvert(s). Réservé à ton compte validateur.';box.append(info);
+   const info=doc.createElement('p');const roleLabel=cache.role==='admin'?'Administrateur':cache.role==='moderator'?'Modérateur':'Validateur';info.textContent=roleLabel+' · '+cache.pending+' segment(s) en attente'+(cache.role==='validator'?' (signalements traités par la modération)':' · '+cache.reports+' signalement(s) ouvert(s).');box.append(info);if(cache.error){const caution=doc.createElement('p');caution.textContent='Lecture des compteurs incomplète : vérifier les droits Supabase.';box.append(caution);}
    const action=doc.createElement('button');action.type='button';action.textContent='Ouvrir les validations';
    action.addEventListener('click',()=>{
       if(active()!==cache?.owner)return;
@@ -22174,14 +22184,17 @@ dialog.dn89-panel.dn-center.dn-session-preview[open]{width:min(700px,calc(100vw 
        const au=await client.auth.getUser();if(active()!==id||token!==seq||au.error||String(au.data?.user?.id)!==id)return;
        const role=await client.from('dopamine_segment_reviewers').select('role').eq('user_id',id).maybeSingle();
        if(active()!==id||token!==seq)return;
-       if(role.error||!['admin','moderator'].includes(role.data?.role)){cache=null;hide();return;}
+       if(role.error||!['admin','moderator','validator'].includes(role.data?.role)){cache=null;hide();return;}
+       const grantedRole=role.data.role;
+       const mayHandleReports=grantedRole==='admin'||grantedRole==='moderator';
        const [p,r]=await Promise.all([
          client.from('dopamine_community_segments').select('id',{count:'exact',head:true}).eq('is_active',true).eq('review_status','pending'),
-         client.from('dopamine_community_segment_reports').select('id',{count:'exact',head:true}).eq('resolution','open')
+         mayHandleReports
+          ? client.from('dopamine_community_segment_reports').select('id',{count:'exact',head:true}).eq('resolution','open')
+          : Promise.resolve({count:0,error:null})
        ]);
        if(active()!==id||token!==seq)return;
-       if(p.error||r.error){cache={owner:id,approved:true,pending:0,reports:0};render();return;}
-       cache={owner:id,approved:true,pending:safe(p.count),reports:safe(r.count)};
+       cache={owner:id,role:grantedRole,approved:true,pending:safe(p.count),reports:mayHandleReports?safe(r.count):0,error:!!(p.error||r.error)};
        render();
      }catch(_){if(active()===id&&token===seq){cache=null;hide();}}
      finally{if(token===seq)request=null;}
