@@ -21117,8 +21117,8 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
   function validPoints(points){return Array.isArray(points)&&points.length>=2&&points.length<=MAX_POINTS&&points.every(p=>Array.isArray(p)&&p.length===2&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&Math.abs(p[0])<=90&&Math.abs(p[1])<=180);}
   function oversizedLegIndex(points,sport){const limit=legLimits[sport]||0;for(let i=1;i<points.length;i++){if(geoDistance(points[i-1],points[i])>limit)return i;}return -1;}
   function tinyLegIndex(points){for(let i=1;i<points.length;i++){if(geoDistance(points[i-1],points[i])<3)return i;}return -1;}
-  function reviewLabel(row){if(row.is_active===false)return 'Retiré';if(row.review_status==='pending')return 'En attente';if(row.review_status==='rejected')return 'À corriger';if(row.review_status==='suspended')return 'Suspendu';if(!row.reviewed_at)return 'Publié avant contrôle';return 'Validé par modérateur';}
-  function reviewKind(row){return row.is_active===false?'rejected':row.review_status||'approved';}
+  function reviewLabel(row){if(row.is_active===false)return 'Retiré';if(row.review_status==='pending')return 'En attente';if(row.review_status==='legacy')return 'Publié avant contrôle';if(row.review_status==='rejected')return 'À corriger';if(row.review_status==='suspended')return 'Suspendu';if(!row.reviewed_at)return 'Non vérifié';return 'Validé par modérateur';}
+  function reviewKind(row){return row.is_active===false?'rejected':row.review_status||'pending';}
   function creationMode(){return state.moderationInstalled===true;}
 
   function checkDraft(){
@@ -21348,7 +21348,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     const r=segmentById(id);if(!r)return;state.selectedId=r.id;renderList();drawMapLayers();
     $('dcs-score-title').textContent='Classement · '+String(r.title||'Segment').slice(0,100);
     $('dcs-score-caption').textContent='Classement : rang, pseudo, chrono et date. Seuls les temps contrôlés côté serveur et publiés avec accord apparaissent. Un chrono Garmin estimé n’est jamais homologué automatiquement.';
-    $('dcs-report').hidden=String(r.created_by)===account()||!account()||!r.is_active||(creationMode()&&r.review_status!=='approved');$('dcs-edit-info').hidden=String(r.created_by)!==account()||!r.is_active||!creationMode();$('dcs-edit-trace').hidden=String(r.created_by)!==account()||!r.is_active||!creationMode();
+    $('dcs-report').hidden=String(r.created_by)===account()||!account()||!r.is_active||(creationMode()&&!['approved','legacy'].includes(r.review_status));$('dcs-edit-info').hidden=String(r.created_by)!==account()||!r.is_active||!creationMode();$('dcs-edit-trace').hidden=String(r.created_by)!==account()||!r.is_active||!creationMode();
     $('dcs-withdraw').hidden=String(r.created_by)!==account()||!r.is_active;
     $('dcs-permanent-delete').hidden=String(r.created_by)!==account();
     $('dcs-map-title').textContent=String(r.title||'Segment').slice(0,100);
@@ -21367,7 +21367,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     const owner=account(),c=db();if(!c||state.checkingModeration)return;
     state.checkingModeration=true;
     try{
-      const test=await c.from(SEGMENTS).select('id,review_status,creator_alias').limit(1);
+      const test=await c.from(SEGMENTS).select('id,review_status,creator_alias,review_revision').limit(1);
       if(account()!==owner)return;
       state.moderationInstalled=!test.error;
       $('dcs-migration-warning').hidden=creationMode();
@@ -21407,8 +21407,8 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
       let query=c.from(SEGMENTS)
         .select('id,created_by,title,event_name,sport,points,distance_m,created_at,is_active'+(creationMode()?',creator_alias,review_status,review_note,reviewed_at':'')).eq('is_active',!retired);
       if(retired||pending)query=query.eq('created_by',owner);
-      if(pending&&creationMode())query=query.neq('review_status','approved');
-      else if(!retired&&!pending&&creationMode())query=query.eq('review_status','approved');
+      if(pending&&creationMode())query=query.not('review_status','in','(approved,legacy)');
+      else if(!retired&&!pending&&creationMode())query=query.in('review_status',['approved','legacy']);
       const result=await query.order('created_at',{ascending:false}).order('id',{ascending:false})
         .range(offset,offset+PAGE_SIZE-1);
       if(seq!==state.loadSeq||account()!==owner||state.showRetired!==retired||state.showPending!==pending)return;
@@ -21420,7 +21420,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
       for(const row of fetched){
         if(!bounds[row.sport]||!validPoints(row.points)||seen.has(String(row.id)))continue;
         if(retired&&row.is_active!==false)continue;
-        if(!retired&&row.is_active!==true)continue;if(pending&&creationMode()&&row.review_status==='approved')continue;
+        if(!retired&&row.is_active!==true)continue;if(pending&&creationMode()&&['approved','legacy'].includes(row.review_status))continue;
         seen.add(String(row.id));state.rows.push(row);
       }
       if(state.selectedId&&!state.rows.some(r=>String(r.id)===String(state.selectedId)))state.selectedId=null;
@@ -21464,7 +21464,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
   async function loadLeaderboard(id){
     const c=db(),owner=account(),seq=++state.effortSeq,box=$('dcs-leaderboard');
     box.replaceChildren();box.append(node('p','Lecture des chronos vérifiés…','dcs-small'));
-    if(!c)return;const chosen=segmentById(id);if(creationMode()&&chosen?.review_status!=='approved'){box.replaceChildren(node('p','Classement indisponible : ce segment attend encore sa validation.','dcs-empty'));return;}
+    if(!c)return;const chosen=segmentById(id);if(creationMode()&&!['approved','legacy'].includes(chosen?.review_status)){box.replaceChildren(node('p','Classement indisponible : ce segment attend encore sa validation.','dcs-empty'));return;}
     try{
       const {data,error}=await c.from(EFFORTS).select('id,display_name,elapsed_seconds,activity_date').eq('segment_id',id).eq('verified',true).eq('consent_public',true).order('elapsed_seconds',{ascending:true}).limit(20);
       if(seq!==state.effortSeq||String(state.selectedId)!==String(id)||account()!==owner)return;
@@ -21607,7 +21607,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
           .eq('is_active',true).eq('review_status','pending').order('created_at',{ascending:true}).limit(50),
         // Pre-moderation V1 segments must remain visible but can now be checked voluntarily.
         c.from(SEGMENTS).select('id,created_by,creator_alias,title,event_name,sport,points,distance_m,created_at,is_active,review_status,review_note,reviewed_at,review_revision')
-          .eq('is_active',true).eq('review_status','approved').is('reviewed_at',null).order('created_at',{ascending:true}).limit(50),
+          .eq('is_active',true).eq('review_status','legacy').is('reviewed_at',null).order('created_at',{ascending:true}).limit(50),
         mayHandleReports
          ? c.from(REPORTS).select('id,segment_id,reason,details,created_at,resolution').eq('resolution','open').order('created_at',{ascending:true}).limit(50)
          : Promise.resolve({data:[],error:null})
@@ -21628,7 +21628,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
         const box=node('article',null,'dcs-review-card');
         box.append(node('strong',String(row.title||'Segment')));
         box.append(node('p','Pseudo déclaré : '+String(row.creator_alias||'Créateur non renseigné')+' · '+(sportNames[row.sport]||row.sport)+' · '+fmt(Number(row.distance_m||0))+' · '+reviewLabel(row)));
-        if(row.review_status==='approved'&&!row.reviewed_at)box.append(node('p','Segment historique : déjà visible, mais sans contrôle humain enregistré. Sa validation pourra nécessiter une correction des points GPS (250 m maximum à pied).','dcs-small'));
+        if(row.review_status==='legacy'&&!row.reviewed_at)box.append(node('p','Segment historique : déjà visible, mais sans contrôle humain enregistré. Sa validation pourra nécessiter une correction des points GPS (250 m maximum à pied).','dcs-small'));
         const reports=state.reportRows.filter(x=>String(x.segment_id)===String(row.id));
         if(reports.length){box.append(node('p',reports.length+' signalement(s) ouvert(s) · '+reports.map(x=>x.reason).join(', ')));reports.forEach(rep=>box.append(node('p','Alerte : '+String(rep.details||'Aucune précision'),'dcs-small')));}
         const actions=node('div',null,'dcs-review-actions');
@@ -21636,7 +21636,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
           state.selectedId=row.id;drawMapLayers();selectSegment(row.id,true);
           $('dcs-map-title').textContent='Contrôle · '+String(row.title||'Segment');
         }));
-        if(!reports.length)actions.append(button(row.review_status==='approved'&&!row.reviewed_at?'Vérifier cet ancien segment':'Valider / rejeter',()=>openModeration(row.id,null)));
+        if(!reports.length)actions.append(button(row.review_status==='legacy'&&!row.reviewed_at?'Vérifier cet ancien segment':'Valider / rejeter',()=>openModeration(row.id,null)));
         else{
           reports.forEach(report=>actions.append(button('Traiter alerte',()=>openModeration(row.id,report.id))));
           actions.append(node('p','Résoudre les signalements avant de valider ce segment.','dcs-small'));
@@ -22915,7 +22915,7 @@ dialog#dcs-edit-dialog:modal{width:min(620px,calc(100vw - 18px))!important}
       const c=$('div',null,'dgov-roles');
       const select=$('select',null,'dgov-input');select.setAttribute('aria-label','Rôle à attribuer');
       select.add(new Option('Choisir une action…',''));
-      [['validator','Superviseur des segments'],['moderator','Modérateur'],['admin','Administrateur de secours'],['user','Retirer toutes les responsabilités']]
+      [['moderator','Modérateur'],['user','Retirer toutes les responsabilités']]
         .forEach(([v,l])=>select.add(new Option(l,v)));
       c.append(select);card.append(c);
       const label=$('label',null,'dgov-confirm');
@@ -22943,11 +22943,28 @@ dialog#dcs-edit-dialog:modal{width:min(620px,calc(100vw - 18px))!important}
  }
  async function loadDecisions(redraw=true){
   const id=account(),seq=nonce;if(!id||!role)return;
-  try{const c=await auth(id);const r=await c.from('dopamine_staff_notifications')
-   .select('id,actor_alias,segment_title,action,note,created_at,read_at').eq('recipient_id',id).order('created_at',{ascending:false}).limit(70);
+  try{
+   const c=await auth(id);
+   const r=await c.from('dopamine_segment_review_decisions')
+     .select('id,segment_id,actor_user_id,action,note,decided_at,revision')
+     .order('decided_at',{ascending:false}).limit(70);
    if(!ok(id,seq))return;
-   if(r.error){rows=[];notify('Journal en attente d’activation Supabase : '+showError(r.error));}
-   else{rows=Array.isArray(r.data)?r.data:[];notice='';}
+   if(r.error){rows=[];notify('Journal de modération indisponible : '+showError(r.error));}
+   else{
+     const decisions=Array.isArray(r.data)?r.data:[];
+     const segmentIds=[...new Set(decisions.map(x=>x.segment_id).filter(Boolean))];
+     const titles=segmentIds.length?await c.from('dopamine_community_segments')
+       .select('id,title').in('id',segmentIds):{data:[],error:null};
+     if(!ok(id,seq))return;
+     const byId=new Map((titles.data||[]).map(x=>[String(x.id),x.title]));
+     rows=decisions.map(x=>({
+       id:x.id,actor_alias:x.actor_user_id===id?'Moi':'Responsable habilité',
+       segment_title:byId.get(String(x.segment_id))||'Segment',
+       action:x.action,note:x.note,created_at:x.decided_at,
+       read_at:x.decided_at
+     }));
+     notice=titles.error?'Titres partiellement indisponibles.':'';
+   }
    showTab();if(redraw&&dialog.open&&mode==='decisions')render();
   }catch(e){if(ok(id,seq))notify(showError(e));}
  }
@@ -22969,7 +22986,7 @@ dialog#dcs-edit-dialog:modal{width:min(620px,calc(100vw - 18px))!important}
   }catch(e){if(ok(id,seq)){members=[];notify('Impossible de vérifier la recherche : '+showError(e));}}
  }
  async function setRole(target,username,next){
-  if(!isPrimary||busy||!validUuid(target)||!['user','validator','moderator','admin'].includes(next)||target===FOUNDER_UUID)return;
+  if(!isPrimary||busy||!validUuid(target)||!['user','moderator'].includes(next)||target===FOUNDER_UUID)return;
   if(mfaLevel!=='aal2'){notify('Action en attente : double authentification aal2 obligatoire.');return;}
   if(!root.confirm('Confirmer pour le compte '+username+' ('+target+') : '+nameRole(next)+' ? Cette opération modifie les droits dans Supabase.'))return;
   const id=account(),seq=nonce;busy=true;
