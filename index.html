@@ -19903,6 +19903,31 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
 })();
 
 </script>
+<style id="dopamine-garmin-v71-style">
+/* V7.1 : Garmin personal access improvements, without altering activity storage. */
+#dopamine-garmin-personal-dialog .dgp-tab-count{
+  display:inline-flex;min-width:21px;height:21px;align-items:center;justify-content:center;
+  padding:0 5px;margin-right:5px;border:1px solid #53677d;border-radius:20px;
+  background:#24364b;color:#f7fbff;font-weight:800;font-size:11px;line-height:1;
+  font-variant-numeric:tabular-nums;box-sizing:border-box;
+}
+#dopamine-garmin-personal-dialog .dgp-filters button[aria-pressed=true] .dgp-tab-count{
+  background:#a64b17;border-color:#ffc087;color:#fff4e6;
+}
+#dopamine-garmin-personal-dialog .dgp-segment-action{
+  border-color:#3a9965;color:#b9f4d0;background:#103729;
+}
+#dopamine-garmin-personal-dialog .dgp-segment-action:disabled{
+  opacity:.45;cursor:not-allowed;
+}
+#dopamine-garmin-personal-dialog .dgp-what-counts,
+#dopamine-garmin-personal-dialog .dgp-segment-guide{
+  color:#aec2d3;font-size:11px;line-height:1.55;margin:7px 0 0;
+}
+#dopamine-garmin-personal-dialog .dgp-segment-guide{padding:9px 10px;border:1px solid #31495f;border-radius:8px;}
+@media (max-width:640px){#dopamine-garmin-personal-dialog .dgp-filters button{display:inline-flex;align-items:center;gap:3px}
+#dopamine-garmin-personal-dialog .dgp-tab-count{margin-right:2px;}}
+</style>
 <script id="dopamine-garmin-personal-preview">
 /* À LA DOPAMINE — Garmin individuel, interface V2. La sécurité et les opérations restent côté API. */
 (function(){
@@ -19934,7 +19959,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     <section class="dgp-summarybar" aria-label="Outils Garmin">
       <p class="dgp-warning"><span class="dgp-warning-icon" aria-hidden="true">✓</span>
         <span><strong>Lecture sécurisée.</strong> Afficher les activités ne les ajoute pas à ton calendrier et ne change ni tes records ni tes XP.
-        Utilise <strong>Comparer / importer</strong> pour vérifier les correspondances avant toute création ou modification.</span></p>
+        <strong>Comparer / importer</strong> signifie : rechercher une séance déjà présente pour la compléter sans doublon, ou créer une séance si elle manque. Aucun segment n’est publié automatiquement.</span></p>
       <div class="dgp-toolbar">
         <div class="dgp-controls">
           <button type="button" id="dgp-list">↻ Actualiser les activités</button>
@@ -19950,6 +19975,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
         <button type="button" data-dgp-filter="swim" aria-pressed="false">🏊 Natation</button>
         <button type="button" data-dgp-filter="other" aria-pressed="false">Autres</button>
       </nav>
+      <p class="dgp-what-counts">Les nombres indiquent les activités du lot Garmin chargé (jusqu’à 20 activités récentes), et non toutes les séances historiques ou les séances non importées.</p>
     </section>
     <div class="dgp-statline">
       <div class="dgp-count"><strong id="dgp-count">—</strong><span>activités affichées</span></div>
@@ -19960,9 +19986,8 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     </div>
     <footer class="dgp-foot">
       <details id="dgp-help"><summary>Importer le fichier FIT original ▾</summary>
-        <p>Choisis « ZIP » sur une activité, ouvre le fichier téléchargé et extrais le fichier .FIT.
-        Dans le calendrier d’À LA DOPAMINE, utilise « Importer FIT / GPX / TCX ».
-        Vérifie toujours si la séance existe déjà via Strava : ne crée pas de doublon.</p>
+        <p>Pour compléter une activité, « Comparer / importer » vérifie les séances déjà présentes et évite les doublons. « Enrichir cette séance » conserve la même activité et ses XP.</p>
+        <p>Pour un segment GPS, utilise « Préparer un segment » : récupère le ZIP Garmin, extrais le FIT puis importe-le en cochant « Conserver la trace GPS ». Dans Cartes & Segments, sélectionne « Depuis une de mes activités » pour choisir la portion. Ce parcours est d’abord privé et ne devient pas automatiquement public ni chronométré.</p>
       </details>
     </footer>`;
   document.body.append(modal);
@@ -20051,19 +20076,79 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     const wrapper=document.createElement('div'),dt=make('dt',label),dd=make('dd',value||'—');
     wrapper.append(dt,dd);return wrapper;
   }
+  function linkedGpsSession(garminId){
+    const uid=currentUser();
+    const history=window.appData?.sessionsHistory;
+    if(!uid||!Array.isArray(history))return null;
+    const linked=history.filter(session=>{
+      if(!session||String(session.user_id||'')!==uid)return false;
+      const ids=[session.garminActivityId,session.garmin_activity_id,session.provenance?.garminActivityId,session.sourceLinks?.garmin?.id];
+      return ids.some(value=>value!=null&&String(value)===String(garminId));
+    });
+    return linked.find(session=>window.DopamineActivityTracks?.eligibility?.(session,uid)?.eligible===true)||null;
+  }
+  async function downloadOriginalZip(id){
+    const blob=await request('download',id,true);
+    if(!blob?.size)throw new Error('L’archive Garmin reçue est vide.');
+    const url=URL.createObjectURL(blob);
+    const a=make('a');a.href=url;a.download='garmin-'+id+'.zip';
+    document.body.append(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),120000);
+  }
+  async function prepareSegment(record,id,button){
+    if(busy)return;
+    const category=summarize(record).sport;
+    if(!['run','ride'].includes(category)){
+      status('Les segments communautaires sont réservés aux courses et vélos extérieurs avec GPS.');return;
+    }
+    const source=linkedGpsSession(id);
+    if(source&&typeof window.DopamineActivitySegments?.openActivity==='function'){
+      // Uses the already-stored ORIGINAL route, never an API summary, and never creates another session.
+      const sourceId=String(source.supabaseId||source.supabase_id||source.id||'');
+      if(!sourceId){status('Impossible de retrouver la séance enregistrée. Utilise son FIT original.',true);return;}
+      modal.close();
+      try{await window.DopamineActivitySegments.openActivity(sourceId);}catch(err){
+        window.showDopamineSaveToast?.(err?.message||'Ouvre Cartes & Segments pour reprendre le tracé.','warning');
+      }
+      return;
+    }
+    if(!window.confirm('Cette activité Garmin n’a pas encore de tracé GPS personnel conservé dans À LA DOPAMINE. Télécharger son ZIP original et ouvrir l’import FIT ? Le segment ne sera ni publié ni chronométré automatiquement.'))return;
+    const startingOwner=owner;
+    busy=true;button.disabled=true;
+    try{
+      status('Téléchargement de ton ZIP Garmin d’origine…');
+      await downloadOriginalZip(id);
+      if(!modal.open||owner!==startingOwner||startingOwner!==currentUser())return;
+      modal.close();
+      // The import flow asks the user to confirm provenance and GPS retention.
+      if(typeof window.openDopamineDirectImport==='function'){
+        window.openDopamineDirectImport();
+        window.alert('ZIP Garmin téléchargé. Extrais le FIT, sélectionne-le dans cet import, puis coche « Conserver la trace GPS ». Après la synchronisation, va dans Cartes & Segments → Depuis une de mes activités. Aucune séance ni segment n’a encore été ajouté.');
+      }else{
+        window.alert('ZIP Garmin téléchargé. Extrais son FIT, puis importe-le depuis Calendrier → Importer FIT / GPX / TCX avec conservation du GPS.');
+      }
+    }catch(err){if(modal.open)status(err.message||'Téléchargement du FIT indisponible.',true);}
+    finally{busy=false;button.disabled=false;}
+  }
   function initButtons(container,record){
     const id=inspectId(record);if(!id)return;
     const actions=make('div',null,'dgp-actions');
     const importSummary=make('button','Comparer / importer','dgp-primary');
     const info=make('button','Détails');
+    const segment=make('button','Préparer un segment','dgp-segment-action');
     const download=make('button','ZIP original','dgp-zip');
-    for(const b of [importSummary,info,download])b.type='button';
-    actions.append(importSummary,info,download);container.append(actions);
+    for(const b of [importSummary,info,segment,download])b.type='button';
+    const supportsSegment=['run','ride'].includes(summarize(record).sport);
+    segment.disabled=!supportsSegment;
+    segment.title=supportsSegment?'Utiliser le FIT Garmin ou la trace GPS déjà conservée, sans créer de doublon':'Segments extérieurs en course à pied ou à vélo uniquement';
+    importSummary.title='Vérifier si la séance existe déjà avant de créer ou compléter son résumé';
+    actions.append(importSummary,info,segment,download);container.append(actions);
     importSummary.addEventListener('click',()=>{
       if(window.DopamineGarminReconciliation?.show){
         window.DopamineGarminReconciliation.show(record,id);
       }else status('La préparation de l’import n’est pas disponible dans cette version de l’index.',true);
     });
+    segment.addEventListener('click',()=>prepareSegment(record,id,segment));
     info.setAttribute('aria-expanded','false');
     info.addEventListener('click',async()=>{
       let block=container.querySelector('.dgp-details');
@@ -20098,17 +20183,25 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
       if(busy)return;busy=true;download.disabled=true;
       try{
         status('Téléchargement de ton fichier Garmin original…');
-        const blob=await request('download',id,true);
+        await downloadOriginalZip(id);
         if(!modal.open||owner!==currentUser())return;
-        const url=URL.createObjectURL(blob);
-        const a=document.createElement('a');a.href=url;a.download='garmin-'+id+'.zip';
-        document.body.append(a);a.click();a.remove();
-        setTimeout(()=>URL.revokeObjectURL(url),120000);
-        status('ZIP téléchargé. Pense à vérifier les doublons avant un import FIT.');
+        status('ZIP téléchargé. Extrais le FIT original avant de l’importer, et vérifie les doublons.');
       }catch(e){status(e.message,true);}finally{busy=false;download.disabled=false;}
     });
   }
+  function renderFilterCounts(){
+    const totals={all:allActivities.length,run:0,ride:0,walk:0,swim:0,other:0};
+    for(const item of allActivities){const sport=classify(item);totals[sport]=(totals[sport]||0)+1;}
+    for(const button of modal.querySelectorAll('button[data-dgp-filter]')){
+      button.querySelector('.dgp-tab-count')?.remove();
+      const n=totals[button.dataset.dgpFilter]||0;
+      const badge=make('span',String(n),'dgp-tab-count');
+      badge.setAttribute('aria-label',n+' activité'+(n>1?'s':''));
+      button.prepend(badge);
+    }
+  }
   function renderList(){
+    renderFilterCounts();
     const host=$('dgp-list-content');host.replaceChildren();
     const query=($('dgp-search').value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
     const matches=allActivities.map(x=>({item:x,meta:summarize(x)})).filter(({meta})=>{
@@ -20150,7 +20243,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
         return dateB.localeCompare(dateA);
       });
       renderList();
-      status(`${allActivities.length} activité(s) Garmin récupérée(s) · aucune importation automatique.`);
+      status(`${allActivities.length} activité(s) Garmin récente(s) chargée(s) (20 maximum par lecture) · aucune importation automatique.`);
     }catch(e){
       if(modal.open)status(e.message,true);
       if(!allActivities.length){$('dgp-list-content').replaceChildren(make('p','Impossible de charger les activités. Réessaie avec Actualiser.','dgp-empty'));$('dgp-count').textContent='0';}
@@ -20163,6 +20256,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     modal.querySelectorAll('[data-dgp-filter]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.dgpFilter==='all')));
     $('dgp-list-content').replaceChildren(make('p','Connexion Garmin en cours…','dgp-empty'));
     $('dgp-count').textContent='—';
+    renderFilterCounts();
     modal.showModal();$('dgp-close').focus();
     status('Vérification de la connexion personnelle…');
     try{
@@ -20336,7 +20430,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
  async function auth(uid){const db=client();if(!db?.auth?.getUser||!uid)throw Error('Connecte-toi au site.');const {data,error}=await db.auth.getUser();if(error||String(data?.user?.id)!==uid)throw Error('Compte Supabase non confirmé.');return db;}
  let dialog=null,pending=null,busy=false,opener=null;
  function dom(){if(dialog)return;dialog=doc.createElement('dialog');dialog.id='dopamine-garmin-reconcile';dialog.className='dgr-dialog';dialog.setAttribute('aria-labelledby','dgr-title');
-  dialog.innerHTML='<header><div><small>GARMIN PERSONNEL · APERÇU</small><h2 id="dgr-title">Importer ou rapprocher une activité</h2></div><button id="dgr-close" type="button">×</button></header><div class="dgr-body"><p id="dgr-summary"></p><p id="dgr-note" role="status" aria-live="polite"></p><div id="dgr-matches"></div><label id="dgr-separate" hidden><input type="checkbox" id="dgr-distinct"> Ce sont deux sorties distinctes malgré leur proximité.</label><div class="dgr-buttons"><button type="button" id="dgr-import" disabled>Créer une activité</button><button type="button" id="dgr-enrich" disabled>Enrichir cette séance</button></div><p class="dgr-help">Seul le résumé de l’API Garmin est disponible ici, pas les relevés FIT. Les champs saisis manuellement et les XP existants ne sont jamais remplacés. Aucune publication communautaire.</p></div>';
+  dialog.innerHTML='<header><div><small>GARMIN PERSONNEL · APERÇU</small><h2 id="dgr-title">Ajouter ou compléter sans doublon</h2></div><button id="dgr-close" type="button">×</button></header><div class="dgr-body"><p id="dgr-summary"></p><p id="dgr-note" role="status" aria-live="polite"></p><div id="dgr-matches"></div><label id="dgr-separate" hidden><input type="checkbox" id="dgr-distinct"> Ce sont deux sorties distinctes malgré leur proximité.</label><div class="dgr-buttons"><button type="button" id="dgr-import" disabled>Créer une activité</button><button type="button" id="dgr-enrich" disabled>Enrichir cette séance</button></div><p class="dgr-help"><strong>Créer une activité</strong> : ajouter une nouvelle séance dans le calendrier si elle n’existe pas. <strong>Enrichir cette séance</strong> : compléter les mesures manquantes d’une séance existante, sans changer ses XP ou ses champs personnels. Si Garmin ne donne pas une heure UTC fiable, aucune fusion n’est autorisée : importe le FIT original. Le résumé de l’API ne contient pas le tracé GPS destiné aux segments. Aucune publication communautaire.</p></div>';
   doc.body.append(dialog);dialog.querySelector('#dgr-close').onclick=()=>!busy&&dialog.close();dialog.addEventListener('close',()=>{pending=null;opener?.focus?.();});}
  function status(s,error){const p=$('dgr-note');p.textContent=s;p.style.color=error?'#ff9b9b':'#cbd5e1';}
  function buttons(){if(!pending)return;const chosen=$('dgr-matches')?.querySelector('input:checked')?.value||'',exact=pending.candidates.exact.length,near=pending.candidates.similar.length;
