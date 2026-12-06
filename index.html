@@ -22572,7 +22572,46 @@ dialog.dn89-panel.dn-center.dn-session-preview[open]{width:min(700px,calc(100vw 
 .dgov-notifications-tab[aria-current="true"]{background:#9a3412!important;color:#fff!important}
 .dgov-notifications-tab.dgov-urgent{border-color:#ef4444!important;color:#fecaca!important}
 .dgov-notifications-tab .dgov-unread{background:#ea580c;color:white;border-radius:20px;min-width:16px;padding:1px 5px;font-weight:800;margin-left:4px}
-.dgov-dialog{border:1px solid #415267;border-radius:16px;color:#e5edf6;background:#0d1724;padding:0;width:min(850px,calc(100vw - 24px));max-height:90dvh;overflow:auto;box-shadow:0 20px 70px #000c}
+.dgov-dialog{
+  /* V7.5: the global * {margin:0} reset disabled native dialog centring. */
+  box-sizing:border-box!important;position:fixed!important;
+  inset:0!important;margin:auto!important;
+  width:min(940px,calc(100vw - 32px))!important;
+  max-width:calc(100vw - 32px)!important;
+  height:min(675px,calc(100dvh - 40px))!important;
+  max-height:calc(100dvh - 40px)!important;
+  border:1px solid #415267;border-radius:18px;
+  color:#e5edf6;background:#0d1724;padding:0;
+  overflow:hidden;box-shadow:0 26px 84px #000e;
+  color-scheme:dark;z-index:10000;
+}
+.dgov-dialog[open]{display:flex;flex-direction:column}
+.dgov-dialog .dgov-wrap{display:flex;flex-direction:column;gap:14px;min-height:0;min-width:0;height:100%;width:100%;padding:20px}
+.dgov-dialog .dgov-head{position:relative;z-index:1;top:auto;flex:none;flex-wrap:wrap;background:transparent;backdrop-filter:none;border:0;border-bottom:1px solid #32475d;padding-bottom:13px}
+.dgov-dialog .dgov-tabs{flex:none;padding-bottom:10px;border-bottom:1px solid #2b3c4d}
+.dgov-dialog .dgov-status{flex:none;line-height:1.55}
+.dgov-dialog .dgov-status:empty{display:none}
+.dgov-dialog .dgov-panel{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;align-content:start;padding:4px 5px 16px 0;scrollbar-width:thin}
+.dgov-dialog .dgov-card{min-width:0;overflow-wrap:anywhere}
+.dgov-dialog .dgov-tabs button{min-height:40px}
+.dgov-dialog .dgov-tabs button[aria-selected="true"]{border-color:#fb923c;background:#7c2d12;color:#fff}
+.dgov-dialog .dgov-actions input{min-width:0}
+.dgov-dialog::backdrop{background:rgba(1,7,15,.83);backdrop-filter:blur(3px)}
+@media (max-width:640px){
+ .dgov-dialog{width:calc(100vw - 16px)!important;max-width:calc(100vw - 16px)!important;
+  height:calc(100dvh - 20px)!important;max-height:calc(100dvh - 20px)!important;
+  border-radius:14px!important}
+ .dgov-dialog .dgov-wrap{padding:14px;gap:11px}
+ .dgov-dialog .dgov-head h2{font-size:1.08rem}
+ .dgov-dialog .dgov-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .dgov-dialog .dgov-tabs button{font-size:.77rem;white-space:normal;overflow-wrap:anywhere;line-height:1.35;min-height:43px}
+ .dgov-dialog .dgov-tabs button:last-child:nth-child(odd){grid-column:1/-1}
+ .dgov-dialog .dgov-actions button{min-height:42px}
+ .dgov-dialog .dgov-card{padding:12px}
+ .dgov-dialog .dgov-roles select{min-width:0;width:100%}
+}
+@media (max-height:520px){.dgov-dialog{height:calc(100dvh - 12px)!important;max-height:calc(100dvh - 12px)!important}}
+
 .dgov-dialog::backdrop{background:#000b}
 .dgov-wrap{padding:20px;display:grid;gap:14px}
 .dgov-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
@@ -22619,6 +22658,21 @@ dialog.dn89-panel.dn-center.dn-session-preview[open]{width:min(700px,calc(100vw 
  });
 })(window,document);
 </script>
+
+<style id="dopamine-v75-community-dialog-alignment">
+/* Same root cause for the segment review / correction dialogs. */
+dialog#dcs-moderation-dialog:modal,dialog#dcs-edit-dialog:modal,dialog#dcs-report-dialog:modal{
+  position:fixed!important;inset:0!important;margin:auto!important;
+  max-width:calc(100vw - 18px);max-height:calc(100dvh - 24px);
+  overflow-y:auto;overscroll-behavior:contain;z-index:10000;
+}
+dialog#dcs-moderation-dialog:modal{width:min(640px,calc(100vw - 18px))!important}
+dialog#dcs-edit-dialog:modal{width:min(620px,calc(100vw - 18px))!important}
+@media(max-width:640px){
+ dialog#dcs-moderation-dialog:modal,dialog#dcs-edit-dialog:modal,dialog#dcs-report-dialog:modal{padding:17px!important}
+}
+</style>
+
 <script id="dopamine-governance-v7-3">
 /* V6: interface de gouvernance. AUCUN privilege depuis le navigateur:
  * tous les changements de role sont controles par les RPC SQL (auth.uid). */
@@ -22678,25 +22732,44 @@ dialog.dn89-panel.dn-center.dn-session-preview[open]{width:min(700px,calc(100vw 
   const id=account();if(!id)return;
   await refreshRights();if(!role||account()!==id)return;
   const bell=doc.querySelector('dialog.dn-inbox[open]');if(bell)bell.close();
-  mode='decisions';render();if(!dialog.open)dialog.showModal();loadDecisions();
+  mode='decisions';notice='';render();if(!dialog.open)dialog.showModal();dialog.querySelector('.dgov-tabs button[aria-selected="true"]')?.focus();loadDecisions();
  }
  function render(){
   dialog.replaceChildren();if(!role)return;
   const wrap=$('section',null,'dgov-wrap');
   const head=$('header',null,'dgov-head');const intro=$('div');const title=$('h2','Modération et équipe');title.id='dgov-title';intro.append(title,$('p',nameRole(role)+(isPrimary?' · Responsable principal':''),'dgov-muted'));
   head.append(intro);appendButton(head,'Fermer',close);wrap.append(head);
-  const nav=$('nav',null,'dgov-tabs');nav.setAttribute('aria-label','Gestion des segments');
+  const nav=$('nav',null,'dgov-tabs');nav.setAttribute('aria-label','Gestion des segments');nav.setAttribute('role','tablist');
   [['decisions','Journal des décisions'],['pending','Segments à valider'],...(isPrimary?[['team','Équipe et permissions']]:[])].forEach(([id,label])=>{
-    const b=appendButton(nav,label,()=>{mode=id;render();if(id==='decisions')loadDecisions();if(id==='team'&&!members.length)notify('Colle un UUID récupéré dans Supabase → Authentication → Users.');});
-    b.setAttribute('aria-selected',String(mode===id));
+    const b=appendButton(nav,label,()=>{mode=id;notice='';render();dialog.querySelector('.dgov-tabs button[aria-selected="true"]')?.focus();if(id==='decisions')loadDecisions();if(id==='team'&&!members.length)notify('Colle un UUID récupéré dans Supabase → Authentication → Users.');});
+    b.setAttribute('role','tab');b.setAttribute('aria-controls','dgov-tab-panel');b.setAttribute('aria-selected',String(mode===id));b.tabIndex=mode===id?0:-1;
   });wrap.append(nav);
   const message=$('p',notice,'dgov-status');message.setAttribute('role','status');wrap.append(message);
-  const content=$('section',null,'dgov-panel');wrap.append(content);
+  const content=$('section',null,'dgov-panel');content.id='dgov-tab-panel';content.setAttribute('role','tabpanel');content.setAttribute('tabindex','0');wrap.append(content);
   if(mode==='pending'){
     content.append($('p','Les nouveaux segments passent dans la file de validation. Contrôle le tracé et le motif avant toute décision.','dgov-muted'));
-    appendButton(content,'Ouvrir les segments à valider',()=>{
-      close();if(typeof root.showPage==='function')root.showPage('gps');
-      root.DopamineCommunitySegments?.open?.();root.DopamineCommunitySegments?.openReview?.();
+    const explanation=$('div',null,'dgov-card');
+    explanation.append($('strong','Contrôler les propositions et les segments historiques'));
+    explanation.append($('p','Une fois la modération Supabase installée, tu pourras examiner tes trois premiers tracés ainsi que les futures demandes, puis valider ou demander une correction. Cette validation ne crée aucun chrono Garmin.','dgov-muted'));
+    content.append(explanation);
+    appendButton(content,'Ouvrir la file et la carte',async()=>{
+      const current=account();
+      close();
+      try{
+        if(typeof root.showPage!=='function')throw new Error('Navigation vers les segments indisponible.');
+        root.showPage('gps');
+        root.DopamineCommunitySegments?.open?.();
+        const allowed=await root.DopamineCommunitySegments?.openReview?.();
+        if(account()!==current)return;
+        if(allowed!==true){
+          mode='pending';notice='La file de validation n’est pas encore accessible. Vérifie que les migrations de modération V5/V6 et les permissions Supabase sont installées. Ton rôle administrateur principal, à lui seul, ne suffit pas.';
+          render();if(!dialog.open)dialog.showModal();
+        }
+      }catch(error){
+        if(account()!==current)return;
+        mode='pending';notice='Impossible d’ouvrir les validations : '+showError(error);
+        render();if(!dialog.open)dialog.showModal();
+      }
     },'dgov-primary');
   }else if(mode==='team'&&isPrimary){
     content.append($('p','Recherche par UUID Supabase uniquement. Le pseudonyme sert à reconnaître le compte, jamais à identifier son rôle.','dgov-muted'));
@@ -22813,7 +22886,7 @@ dialog.dn89-panel.dn-center.dn-session-preview[open]{width:min(700px,calc(100vw 
  doc.addEventListener('click',e=>{if(e.target?.closest?.('.dn-center-bell')){queueMicrotask(refreshRights);}},true);
  doc.addEventListener('dopamine:segment-review-updated',()=>{if(role)loadDecisions(false);});
  db()?.auth?.onAuthStateChange?.((evt)=>{if(evt==='SIGNED_OUT'||owner!==account())reset();});
- root.DopamineGovernanceV7=Object.freeze({open,refreshRights,version:'7.3'});
+ root.DopamineGovernanceV7=Object.freeze({open,refreshRights,version:'7.5'});
 })(window,document);
 </script>
 
