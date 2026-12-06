@@ -22207,5 +22207,170 @@ dialog.dn89-panel.dn-center.dn-session-preview[open]{width:min(700px,calc(100vw 
 })(window,document);
 </script>
 
+<style id="dopamine-governance-v6-css">
+.dgov-notifications-tab{border-color:#f97316!important;color:#fdba74!important;white-space:nowrap}
+.dgov-notifications-tab[aria-current="true"]{background:#9a3412!important;color:#fff!important}
+.dgov-notifications-tab.dgov-urgent{border-color:#ef4444!important;color:#fecaca!important}
+.dgov-notifications-tab .dgov-unread{background:#ea580c;color:white;border-radius:20px;min-width:16px;padding:1px 5px;font-weight:800;margin-left:4px}
+.dgov-dialog{border:1px solid #415267;border-radius:16px;color:#e5edf6;background:#0d1724;padding:0;width:min(850px,calc(100vw - 24px));max-height:90dvh;overflow:auto;box-shadow:0 20px 70px #000c}
+.dgov-dialog::backdrop{background:#000b}
+.dgov-wrap{padding:20px;display:grid;gap:14px}
+.dgov-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.dgov-head h2{color:#fdba74;margin:0;font-size:1.15rem}
+.dgov-muted{color:#a7bacd;font-size:.8rem;margin:4px 0}
+.dgov-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.dgov-dialog button{cursor:pointer;background:#1f3549;border:1px solid #56718c;color:#f1f5f9;border-radius:8px;padding:8px 12px;min-height:36px;font:inherit;font-size:.82rem}
+.dgov-dialog button[disabled]{opacity:.5;cursor:default}
+.dgov-dialog button:focus-visible,.dgov-dialog input:focus-visible,.dgov-dialog select:focus-visible{outline:2px solid #fb923c;outline-offset:3px}
+.dgov-dialog .dgov-primary{background:#9a3412;color:white;border-color:#f97316}
+.dgov-card{background:#122335;border:1px solid #2f455b;border-radius:10px;padding:12px;display:grid;gap:7px}
+.dgov-card strong{color:#f8fafc}
+.dgov-meta{font-size:.75rem;color:#bac9d8}
+.dgov-tabs{display:flex;gap:7px;flex-wrap:wrap}
+.dgov-tabs button[aria-selected="true"]{border-color:#fb923c;background:#7c2d12;color:#fff}
+.dgov-input{background:#07131f;border:1px solid #50647b;border-radius:7px;padding:9px;color:#f8fafc;min-width:0;max-width:100%;font-size:.87rem}
+.dgov-roles{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.dgov-panel{display:grid;gap:10px}
+.dgov-status{color:#fde68a;font-size:.85rem;min-height:1rem}
+.dgov-badge{display:inline-flex;border:1px solid #fb923c;border-radius:20px;padding:2px 8px;font-size:.68rem;color:#fdba74}
+@media(max-width:600px){.dgov-wrap{padding:12px}.dgov-head h2{font-size:1rem}}
+</style>
+<script id="dopamine-governance-v6">
+/* V6: interface de gouvernance. AUCUN privilege depuis le navigateur:
+ * tous les changements de role sont controles par les RPC SQL (auth.uid). */
+(function(root,doc){
+ 'use strict';
+ if(root.DopamineGovernanceV6)return;
+ const db=()=>{try{return typeof supabaseClient!=='undefined'?supabaseClient:null;}catch(_){return null;}};
+ const account=()=>{try{return typeof activeUserId!=='undefined'?String(activeUserId||''):'';}catch(_){return '';}};
+ const $=(tag,text,klass)=>{const e=doc.createElement(tag);if(text!=null)e.textContent=String(text);if(klass)e.className=klass;return e;};
+ let owner='',nonce=0,role='',isPrimary=false,rows=[],members=[],mode='decisions',query='',busy=false,notice='',mounted=false;
+ const dialog=$('dialog',null,'dgov-dialog');dialog.setAttribute('aria-labelledby','dgov-title');doc.body.append(dialog);
+ function reset(){nonce++;owner=account();role='';isPrimary=false;rows=[];members=[];query='';notice='';busy=false;dialog.close?.();doc.querySelectorAll('.dgov-notifications-tab').forEach(x=>x.remove());}
+ function ok(id,seq){return id&&id===account()&&id===owner&&seq===nonce;}
+ function nameRole(r){return ({admin:'Administrateur',moderator:'Modérateur',validator:'Validateur',user:'Sportif'})[r]||'Sportif';}
+ function actionName(a){return ({approve:'Approuvé',reject:'Correction demandée',suspend:'Suspendu',report_dismissed:'Signalement classé'})[a]||a;}
+ function showError(err){return String(err?.message||err||'Erreur technique').slice(0,240);}
+ async function auth(id){const c=db();if(!id||!c?.auth?.getUser)throw new Error('Connexion requise.');const a=await c.auth.getUser();if(a.error||String(a.data?.user?.id||'')!==id||account()!==id)throw new Error('Le compte connecté a changé.');return c;}
+ async function refreshRights(){
+  const id=account();if(id!==owner)reset();if(!id)return;
+  const seq=++nonce;
+  try{
+   const c=await auth(id);
+   const r=await c.from('dopamine_segment_reviewers').select('role').eq('user_id',id).maybeSingle();
+   if(!ok(id,seq))return;
+   if(r.error||!['admin','moderator','validator'].includes(r.data?.role)){role='';isPrimary=false;showTab();return;}
+   role=r.data.role;
+   const rights=role==='admin'?await c.rpc('dgov_is_owner'):null;
+   if(!ok(id,seq))return;
+   isPrimary=rights?.error?false:rights?.data===true;
+   showTab();
+   await loadDecisions(false);
+  }catch(_){if(ok(id,seq)){role='';isPrimary=false;showTab();}}
+ }
+ function showTab(){
+  doc.querySelectorAll('.dgov-notifications-tab').forEach(n=>n.remove());
+  if(!role)return;
+  const filter=doc.querySelector('dialog.dn-inbox .dn-filters');if(!filter)return;
+  const b=$('button','Modération','dn-filter dgov-notifications-tab');b.type='button';b.title='Mes validations et décisions de modération';
+  const unread=rows.filter(r=>!r.read_at).length;
+  if(rows.some(r=>!r.read_at&&r.action==='suspend'))b.classList.add('dgov-urgent');
+  if(unread){const count=$('span',unread>99?'99+':unread,'dgov-unread');b.append(count);}
+  b.addEventListener('click',()=>open());filter.append(b);
+ }
+ function notify(text){notice=String(text||'');const status=dialog.querySelector('.dgov-status');if(status)status.textContent=notice;}
+ function appendButton(parent,label,callback,css=''){const b=$('button',label,css);b.type='button';b.addEventListener('click',callback);parent.append(b);return b;}
+ function close(){if(dialog.open)dialog.close();}
+ async function open(){
+  const id=account();if(!id)return;
+  await refreshRights();if(!role||account()!==id)return;
+  const bell=doc.querySelector('dialog.dn-inbox[open]');if(bell)bell.close();
+  mode='decisions';render();if(!dialog.open)dialog.showModal();loadDecisions();
+ }
+ function render(){
+  dialog.replaceChildren();if(!role)return;
+  const wrap=$('section',null,'dgov-wrap');
+  const head=$('header',null,'dgov-head');const intro=$('div');const title=$('h2','Modération et équipe');title.id='dgov-title';intro.append(title,$('p',nameRole(role)+(isPrimary?' · Responsable principal':''),'dgov-muted'));
+  head.append(intro);appendButton(head,'Fermer',close);wrap.append(head);
+  const nav=$('nav',null,'dgov-tabs');nav.setAttribute('aria-label','Gestion des segments');
+  [['decisions','Journal des décisions'],['pending','Segments à valider'],...(isPrimary?[['team','Équipe et permissions']]:[])].forEach(([id,label])=>{
+    const b=appendButton(nav,label,()=>{mode=id;render();if(id==='decisions')loadDecisions();if(id==='team'&&!members.length)notify('Recherche un sportif déjà inscrit, avec au moins deux caractères.');});
+    b.setAttribute('aria-selected',String(mode===id));
+  });wrap.append(nav);
+  const message=$('p',notice,'dgov-status');message.setAttribute('role','status');wrap.append(message);
+  const content=$('section',null,'dgov-panel');wrap.append(content);
+  if(mode==='pending'){
+    content.append($('p','Les nouveaux segments passent dans la file de validation. Contrôle le tracé et le motif avant toute décision.','dgov-muted'));
+    appendButton(content,'Ouvrir les segments à valider',()=>{
+      close();if(typeof root.showPage==='function')root.showPage('gps');
+      root.DopamineCommunitySegments?.open?.();root.DopamineCommunitySegments?.openReview?.();
+    },'dgov-primary');
+  }else if(mode==='team'&&isPrimary){
+    content.append($('p','Attribue un rôle à un compte À LA DOPAMINE déjà existant. Les identifiants Garmin et Strava restent privés.','dgov-muted'));
+    const bar=$('div',null,'dgov-actions');const input=$('input',null,'dgov-input');input.type='search';input.placeholder='Pseudonyme (2 caractères minimum)';input.autocomplete='off';input.value=query;input.setAttribute('aria-label','Pseudonyme du sportif');bar.append(input);
+    appendButton(bar,'Rechercher',()=>{query=input.value.trim();loadMembers();},'dgov-primary');
+    content.append(bar);
+    for(const member of members){
+      const card=$('div',null,'dgov-card');card.append($('strong',member.username||'Sportif'),$('span','Rôle actuel : '+nameRole(member.staff_role),'dgov-meta'));
+      if(String(member.user_id)===owner){card.append($('span','Compte actuel','dgov-badge'));content.append(card);continue;}
+      const c=$('div',null,'dgov-roles');const select=$('select',null,'dgov-input');select.setAttribute('aria-label','Rôle de '+member.username);
+      [['user','Sportif (aucun droit de validation)'],['validator','Validateur'],['moderator','Modérateur'],['admin','Administrateur de secours']].forEach(([v,l])=>{const o=new Option(l,v);select.add(o);});select.value=member.staff_role||'user';c.append(select);
+      appendButton(c,'Enregistrer ce rôle',()=>setRole(member.user_id,member.username,select.value),'dgov-primary');card.append(c);content.append(card);
+    }
+  }else{
+    const top=$('div',null,'dgov-actions');appendButton(top,'Actualiser les décisions',()=>loadDecisions());
+    if(rows.some(r=>!r.read_at))appendButton(top,'Tout marquer comme lu',()=>markAll());content.append(top);
+    if(!rows.length)content.append($('p','Aucune décision d’un autre responsable pour le moment. Les nouvelles décisions apparaîtront ici après activation de Supabase.','dgov-muted'));
+    rows.forEach(row=>{
+      const card=$('article',null,'dgov-card');const header=$('div',null,'dgov-actions');header.append($('strong',actionName(row.action)+' · '+(row.segment_title||'Segment')));
+      if(!row.read_at)header.append($('span','Nouveau','dgov-badge'));card.append(header);
+      const when=new Date(row.created_at);card.append($('div',(row.actor_alias||'Responsable')+' · '+(isNaN(when.getTime())?'Date inconnue':when.toLocaleString('fr-FR')),'dgov-meta'));
+      card.append($('p',row.note||'Aucune explication','dgov-muted'));
+      if(!row.read_at)appendButton(card,'Marquer comme lu',()=>markOne(row.id));content.append(card);
+    });
+  }
+  dialog.append(wrap);
+ }
+ async function loadDecisions(redraw=true){
+  const id=account(),seq=nonce;if(!id||!role)return;
+  try{const c=await auth(id);const r=await c.from('dopamine_staff_notifications')
+   .select('id,actor_alias,segment_title,action,note,created_at,read_at').eq('recipient_id',id).order('created_at',{ascending:false}).limit(70);
+   if(!ok(id,seq))return;
+   if(r.error){rows=[];notify('Journal en attente d’activation Supabase : '+showError(r.error));}
+   else{rows=Array.isArray(r.data)?r.data:[];notice='';}
+   showTab();if(redraw&&dialog.open&&mode==='decisions')render();
+  }catch(e){if(ok(id,seq))notify(showError(e));}
+ }
+ async function loadMembers(){
+  if(!isPrimary||query.trim().length<2){notify('Entre au moins deux caractères du pseudonyme.');return;}
+  const id=account(),seq=nonce;
+  try{const c=await auth(id);const r=await c.rpc('dgov_members',{p_search:query.trim()});if(!ok(id,seq))return;
+   if(r.error)throw r.error;members=Array.isArray(r.data)?r.data:[];notice=members.length?'':'Aucun compte correspondant.';render();
+  }catch(e){if(ok(id,seq))notify(showError(e));}
+ }
+ async function setRole(target,username,next){
+  if(!isPrimary||busy||!target||!['user','validator','moderator','admin'].includes(next))return;
+  if(!root.confirm('Attribuer « '+nameRole(next)+' » à '+username+' ? Ce changement modifie ses droits sur les segments.'))return;
+  const id=account(),seq=nonce;busy=true;
+  try{const c=await auth(id);const r=await c.rpc('dgov_set_role',{p_target:target,p_role:next});if(!ok(id,seq))return;
+   if(r.error)throw r.error;notice='Rôle enregistré côté Supabase pour '+username+'.';await loadMembers();
+  }catch(e){if(ok(id,seq))notify(showError(e));}finally{busy=false;}
+ }
+ async function markOne(noteId){
+  const id=account(),seq=nonce;try{const c=await auth(id);const r=await c.from('dopamine_staff_notifications').update({read_at:new Date().toISOString()}).eq('id',noteId).eq('recipient_id',id);if(!ok(id,seq))return;if(r.error)throw r.error;await loadDecisions();}catch(e){if(ok(id,seq))notify(showError(e));}
+ }
+ async function markAll(){const unread=rows.filter(x=>!x.read_at);if(!unread.length)return;
+  const id=account(),seq=nonce;try{const c=await auth(id);const r=await c.from('dopamine_staff_notifications').update({read_at:new Date().toISOString()}).eq('recipient_id',id).in('id',unread.map(x=>x.id));if(!ok(id,seq))return;if(r.error)throw r.error;await loadDecisions();}catch(e){if(ok(id,seq))notify(showError(e));}
+ }
+ // Ne pas multiplier les scrutations. Les comptes habilites actualisent a l'ouverture.
+ const observer=new MutationObserver(()=>{if(role){const box=doc.querySelector('dialog.dn-inbox .dn-filters');if(box&&!box.querySelector('.dgov-notifications-tab'))showTab();}});
+ const inbox=doc.querySelector('dialog.dn-inbox');if(inbox)observer.observe(inbox,{childList:true,subtree:true});
+ doc.addEventListener('click',e=>{if(e.target?.closest?.('.dn-center-bell')){queueMicrotask(refreshRights);}},true);
+ doc.addEventListener('dopamine:segment-review-updated',()=>{if(role)loadDecisions(false);});
+ db()?.auth?.onAuthStateChange?.((evt)=>{if(evt==='SIGNED_OUT'||owner!==account())reset();});
+ root.DopamineGovernanceV6=Object.freeze({open,refreshRights,version:6});
+})(window,document);
+</script>
+
 </body>
 </html>
