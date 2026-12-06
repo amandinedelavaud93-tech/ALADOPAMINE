@@ -3688,6 +3688,12 @@ header .nav-actions {gap:5px!important;min-width:0;}
         <div class="p50-section-heading p50-panel-intro"><div><p class="p50-eyebrow">TES CHOIX, TES DONNÉES</p><h2>Confidentialité & compte</h2></div><span class="p50-chip"><i class="fa-solid fa-lock" aria-hidden="true"></i> Espace personnel</span></div>
         <div id="p50-privacy-status" class="p50-note" role="status" aria-live="polite"></div>
         <div class="p50-settings-grid">
+          <section class="p50-card p78-security-card" id="p78-security-card" aria-labelledby="p78-security-title">
+            <div class="p50-section-heading"><h3 id="p78-security-title"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Double authentification (2FA)</h3><span class="p78-security-chip">Code TOTP</span></div>
+            <p class="p50-muted p50-field-intro">Prot&egrave;ge ton compte avec un code de 6 chiffres dans Google Authenticator, Microsoft Authenticator ou une autre application compatible. Pas de SMS ni d'abonnement.</p>
+            <div class="p50-card-actions"><button type="button" id="p50-mfa-open" class="p50-button p50-button-primary" onclick="window.DopamineMFA77?.open()"><i class="fa-solid fa-lock" aria-hidden="true"></i> Activer ou v&eacute;rifier la 2FA</button></div>
+            <p class="p50-muted p50-field-intro" id="p78-mfa-state" role="status" aria-live="polite">Le niveau de s&eacute;curit&eacute; sera v&eacute;rifi&eacute; &agrave; l'ouverture. Chaque mod&eacute;rateur utilise son propre compte et ses propres codes.</p>
+          </section>
           <fieldset id="p50-privacy-editor" class="p50-card p50-form-section" data-profile-editable disabled>
             <legend>Visibilité de mon profil</legend>
             <div class="p50-field"><label for="user-profile-visibility">Qui peut voir mon profil ? <i class="fa-solid fa-lock p50-label-lock" aria-hidden="true"></i></label><select id="user-profile-visibility"><option value="private">Privé — moi uniquement</option><option value="friends">Amis acceptés</option><option value="public">Public — membres du site</option></select></div>
@@ -21743,66 +21749,114 @@ dialog.dn89-panel.dn-center.dn-session-preview[open]{width:min(700px,calc(100vw 
 </style>
 
 <script id="dopamine-v3-profile-privacy-layout">
-/* Layout-only organization of existing controls: no change to IDs, RLS or saved choices. */
+/* V7.8: layout-only compact privacy groups; preserve original IDs and event listeners. */
 (function(){
   'use strict';
   function init(){
     const grid=document.querySelector('#p50-panel-privacy .p50-settings-grid');
-    if(!grid || grid.dataset.v3Organized==='1')return;
-    const original=[...grid.children];
+    if(!grid || grid.dataset.v78Organized==='1')return;
+    const original=[...grid.children], used=new Set(), groups=[];
     const cardOf=id=>document.getElementById(id)?.closest('.p50-card');
     const nodes={
       visibility:document.getElementById('p50-privacy-editor'),
-      identity:document.getElementById('p50-identity-editor'),
       personal:document.getElementById('p50-personal-editor'),
+      identity:document.getElementById('p50-identity-editor'),
+      security:document.getElementById('p78-security-card'),
+      phone:document.getElementById('p50-phone-editor'),
       blocked:cardOf('blocked-users-container'),
       notifications:document.getElementById('p50-notifications-editor'),
       connections:cardOf('p50-connections'),
       comparisons:cardOf('s28-sharing-card'),
       coach:document.getElementById('dcp-coach-editor'),
       data:cardOf('p50-data-title'),
-      phone:document.getElementById('p50-phone-editor'),
       health:cardOf('dcp-health-title'),
       help:cardOf('dcp-privacy-help-title')
     };
-    const already=new Set();
-    const heading=(name,detail,icon)=>{
-      const element=document.createElement('div');element.className='p51-privacy-group-heading';
-      const symbol=document.createElement('i');symbol.className='fa-solid '+icon;symbol.setAttribute('aria-hidden','true');
-      const content=document.createElement('div');const title=document.createElement('h3');title.textContent=name;
-      const paragraph=document.createElement('p');paragraph.textContent=detail;
-      content.append(title,paragraph);element.append(symbol,content);grid.append(element);
+    const group=(key,title,description,icon,expanded=false)=>{
+      const details=document.createElement('details');
+      details.id='p78-group-'+key;
+      details.className='p78-privacy-group';
+      details.open=expanded;
+      const summary=document.createElement('summary');
+      const image=document.createElement('i');image.className='fa-solid '+icon;image.setAttribute('aria-hidden','true');
+      const text=document.createElement('span');text.className='p78-privacy-label';
+      const strong=document.createElement('strong');strong.textContent=title;
+      const small=document.createElement('small');small.textContent=description;
+      text.append(strong,small);
+      const arrow=document.createElement('i');arrow.className='fa-solid fa-chevron-down p78-chevron';arrow.setAttribute('aria-hidden','true');
+      summary.append(image,text,arrow);
+      const content=document.createElement('div');content.className='p78-privacy-grid';
+      details.append(summary,content);grid.append(details);groups.push(details);
+      return content;
     };
-    const put=key=>{const el=nodes[key];if(el && !already.has(el)){grid.append(el);already.add(el);}};
+    const move=(target,key)=>{let n=nodes[key];if(n&&!used.has(n)){target.append(n);used.add(n);}};
     grid.replaceChildren();
-    heading('Profil, visibilit\u00e9 et informations','Renseigne ton profil à côté des informations que tu choisis de montrer.','fa-shield-halved');
-    put('visibility');put('personal');
+    const profile=group('profil','Mon profil et ma visibilit\u00e9','Informations personnelles, photo et partage','fa-user-shield');
+    move(profile,'visibility');move(profile,'personal');
+    // Preserve the identity editor inside Vue d'ensemble, which remains unchanged.
+    // Provide a shortcut here instead of moving its original DOM node.
     if(nodes.identity){
-      const fold=document.createElement('details');fold.className='p541-privacy-accordion p50-span-2';fold.id='p541-profile-edit-wrap';
-      const sum=document.createElement('summary');sum.textContent='Modifier ma photo, mon pseudo, ma ville et ma biographie';
-      fold.append(sum,nodes.identity);grid.append(fold);already.add(nodes.identity);
+      const shortcut=document.createElement('div');shortcut.className='p78-privacy-shortcut p50-span-2';
+      const desc=document.createElement('p');desc.textContent='Photo, pseudonyme, ville et biographie restent modifiables dans Vue d’ensemble.';
+      const go=document.createElement('button');go.type='button';go.className='p50-button';
+      go.textContent='Modifier mon identité sportive';
+      go.addEventListener('click',()=>{
+        document.getElementById('p50-tab-overview')?.click();
+        if(!window.isProfileEditing) window.toggleProfileEdit?.();
+        requestAnimationFrame(()=>document.getElementById('p50-identity-editor')?.scrollIntoView({block:'start',behavior:'smooth'}));
+      });
+      shortcut.append(desc,go);profile.append(shortcut);
     }
-    if(nodes.blocked){
-      const fold=document.createElement('details');fold.className='p541-privacy-accordion p50-span-2';
-      const sum=document.createElement('summary');sum.textContent='Utilisateurs bloqués et protection des échanges';
-      fold.append(sum,nodes.blocked);grid.append(fold);already.add(nodes.blocked);
-    }
-    heading('Notifications et applications','G\u00e8re les alertes et les sources de tes activit\u00e9s.','fa-plug');
-    put('notifications');put('connections');
-    heading('Consentements et donn\u00e9es','Choisis les usages autoris\u00e9s et garde le contr\u00f4le de ton compte.','fa-user-lock');
-    put('comparisons');put('coach');put('data');
-    heading('Informations compl\u00e9mentaires','Options facultatives et fonctions encore en pr\u00e9paration.','fa-circle-info');
-    put('phone');put('health');
+    const safety=group('securite','S\u00e9curit\u00e9 du compte','2FA, t\u00e9l\u00e9phone priv\u00e9 et blocages','fa-shield-halved',true);
+    move(safety,'security');move(safety,'phone');move(safety,'blocked');
+    const alerts=group('notifications','Notifications et applications','Sons, rappels, Garmin, Strava et fichiers','fa-bell');
+    move(alerts,'notifications');move(alerts,'connections');
+    const choices=group('consentements','Mes autorisations','Comparaison sportive et rep\u00e8res du Coach','fa-user-lock');
+    move(choices,'comparisons');move(choices,'coach');
+    const shortcut=document.createElement('div');shortcut.className='p78-privacy-shortcut p50-span-2';
+    const hint=document.createElement('p');hint.textContent='Les objectifs, FC max, FTP et allures sont dans Mes rep\u00e8res sportifs.';
+    const btn=document.createElement('button');btn.type='button';btn.className='p50-button';btn.textContent='Ouvrir mes rep\u00e8res sportifs';
+    btn.addEventListener('click',()=>{
+      const fold=document.getElementById('p78-training-fold');
+      if(fold){fold.open=true;fold.scrollIntoView({block:'start',behavior:'smooth'});}
+    });
+    shortcut.append(hint,btn);choices.append(shortcut);
+    const data=group('donnees','Mes donn\u00e9es et sauvegardes','Export, restauration, droits et aide','fa-folder-open');
+    move(data,'data');move(data,'health');
     if(nodes.help){
-      const container=document.createElement('details');container.className='p51-privacy-help p50-span-2';
-      const summary=document.createElement('summary');summary.textContent='Comprendre mes r\u00e9glages et la confidentialit\u00e9 GPS';
-      nodes.help.replaceWith(container);container.append(summary,nodes.help);grid.append(container);already.add(nodes.help);
+      const fold=document.createElement('details');fold.className='p541-privacy-accordion p50-span-2';
+      const sum=document.createElement('summary');sum.textContent='Comprendre mes r\u00e9glages et la confidentialit\u00e9 GPS';
+      fold.append(sum,nodes.help);data.append(fold);used.add(nodes.help);
     }
-    for(const node of original) if(!already.has(node) && node.isConnected===false) grid.append(node);
-    grid.dataset.v3Organized='1';
+    for(const el of original)if(!used.has(el))data.append(el);
+    groups.forEach(details=>details.addEventListener('toggle',()=>{
+      if(details.open)for(const sibling of groups)if(sibling!==details)sibling.open=false;
+    }));
+    // Sports settings belong to Privacy in the original code; keep them available but compact.
+    const training=document.getElementById('p50-panel-training');
+    if(training&&!document.getElementById('p78-training-fold')){
+      const children=[...training.children];
+      const fold=document.createElement('details');fold.className='p78-privacy-group p78-training-fold';fold.id='p78-training-fold';
+      const summary=document.createElement('summary');
+      const image=document.createElement('i');image.className='fa-solid fa-person-running';image.setAttribute('aria-hidden','true');
+      const text=document.createElement('span');text.className='p78-privacy-label';
+      const strong=document.createElement('strong');strong.textContent='Mes rep\u00e8res sportifs';
+      const small=document.createElement('small');small.textContent='Objectifs, FC max, FTP et allure seuil';
+      text.append(strong,small);
+      const arrow=document.createElement('i');arrow.className='fa-solid fa-chevron-down p78-chevron';arrow.setAttribute('aria-hidden','true');
+      summary.append(image,text,arrow);
+      const body=document.createElement('div');body.className='p78-training-body';
+      for(const el of children){if(!el.classList?.contains('p50-panel-intro'))body.append(el);}
+      fold.append(summary,body);training.replaceChildren(fold);
+    }
+    const intro=document.createElement('p');intro.className='p78-privacy-intro';
+    intro.textContent='Cinq rubriques pour retrouver tes r\u00e9glages. Ouvre celle dont tu as besoin : tous tes choix sont conserv\u00e9s.';
+    grid.before(intro);
+    grid.dataset.v78Organized='1';
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
+
 </script>
 <style id="p54-layout-final">
 /* V4 PROFILE: identity occupies 2/8 (25%), six custom widgets occupy 6/8 (75%). */
@@ -22928,5 +22982,298 @@ dialog#dcs-edit-dialog:modal{width:min(620px,calc(100vw - 18px))!important}
  };
 })(window);
 </script>
+<style id="dopamine-mfa77-style">
+#p50-mfa-open{border-color:#60a5fa;color:#e2f2ff}
+dialog#dmfa77-dialog{position:fixed;inset:0;margin:auto!important;width:min(530px,calc(100vw - 26px));max-width:calc(100vw - 26px);max-height:90dvh;padding:0;overflow:auto;border:1px solid #4b718d;border-radius:16px;background:#102131;color:#f5f9ff;box-shadow:0 15px 70px #000a;z-index:2147483000}
+#dmfa77-dialog::backdrop{background:#020b19bb;backdrop-filter:blur(3px)}
+.dmfa77-wrap{padding:20px;display:grid;gap:14px}
+.dmfa77-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.dmfa77-head h2{font-size:1.16rem;margin:0;color:#f8fafc}
+.dmfa77-hint{font-size:.82rem;color:#b6cbd9;line-height:1.55;margin:0}
+.dmfa77-button{border:1px solid #4d7898;border-radius:9px;background:#17354b;color:#eef6ff;padding:10px 14px;cursor:pointer;font-weight:650}
+.dmfa77-button:hover{background:#205574}.dmfa77-button:focus-visible{outline:2px solid #fbbf24;outline-offset:2px}
+.dmfa77-button.primary{background:#186a57;border-color:#27a787;color:#fff}
+.dmfa77-button[disabled]{opacity:.5;cursor:wait}
+#dmfa77-status{font-size:.83rem;line-height:1.55;padding:12px;border:1px solid #375c76;background:#152c40;border-radius:10px;margin:0}
+#dmfa77-status[data-error="true"]{border-color:#ef8e73;color:#ffcbc1}
+#dmfa77-setup{text-align:center;border:1px solid #35566d;border-radius:12px;padding:12px;display:grid;gap:10px;justify-items:center}
+#dmfa77-setup[hidden],#dmfa77-code-area[hidden],#dmfa77-qr[hidden],#dmfa77-enroll[hidden],#dmfa77-verify[hidden]{display:none!important}
+#dmfa77-qr{width:min(240px,65vw);height:auto;background:white;border-radius:8px;padding:8px}
+#dmfa77-secret{word-break:break-all;user-select:all;background:#092031;border-radius:6px;padding:9px;font-size:.9rem;color:#d7eeff;display:block}
+#dmfa77-code-area{display:grid;gap:9px}
+#dmfa77-code{box-sizing:border-box;border:1px solid #557d95;background:#091b2a;border-radius:10px;padding:12px;color:#fff;font-size:1.18rem;letter-spacing:.18em;text-align:center;width:100%;max-width:280px}
+#dmfa77-dialog [hidden]{display:none!important}
+</style>
+<dialog id="dmfa77-dialog" aria-labelledby="dmfa77-title">
+  <div class="dmfa77-wrap">
+    <header class="dmfa77-head"><h2 id="dmfa77-title">S&eacute;curit&eacute; du compte &mdash; 2FA</h2><button type="button" class="dmfa77-button" id="dmfa77-close">Fermer</button></header>
+    <p class="dmfa77-hint">Cette protection concerne ton compte sportif &Agrave; LA DOPAMINE. Chaque administrateur ou mod&eacute;rateur doit activer son propre code. Utilise une application compatible sur t&eacute;l&eacute;phone ou ordinateur.</p>
+    <p id="dmfa77-status" role="status" aria-live="polite">V&eacute;rification...</p>
+    <button type="button" class="dmfa77-button primary" id="dmfa77-enroll" hidden>Activer la double authentification</button>
+    <div id="dmfa77-setup" hidden>
+      <p class="dmfa77-hint">Scanne le QR code ou saisis la cl&eacute; dans l'application de ton choix. Ne partage jamais le QR code ni la cl&eacute;.</p>
+      <img id="dmfa77-qr" alt="QR code personnel pour l'activation TOTP" hidden>
+      <details style="width:100%;text-align:left"><summary style="cursor:pointer;font-size:.82rem">Je ne peux pas scanner : afficher ma cl&eacute; priv&eacute;e</summary><code id="dmfa77-secret"></code></details>
+    </div>
+    <div id="dmfa77-code-area" hidden><label for="dmfa77-code">Code actuel de l'application (6 chiffres)</label><input id="dmfa77-code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000"><button type="button" class="dmfa77-button primary" id="dmfa77-verify">V&eacute;rifier mon code</button></div>
+    <details class="dmfa77-help"><summary>Besoin d'aide ? T&eacute;l&eacute;phone perdu ou code refus&eacute;</summary><p>V&eacute;rifie l'heure de ton appareil et utilise le code le plus r&eacute;cent. Pr&eacute;pare un second appareil TOTP de secours tant que tu as acc&egrave;s &agrave; ton compte. En cas de perte de tous les facteurs, contacte l'&eacute;quipe pour une proc&eacute;dure de r&eacute;cup&eacute;ration avec v&eacute;rification d'identit&eacute; ; ne transmets jamais le QR code, la cl&eacute; ou un code &agrave; 6 chiffres.</p></details>
+    <p class="dmfa77-hint">Supabase Auth TOTP est diff&eacute;rent de la double authentification du tableau de bord Supabase. Pour &eacute;viter de perdre l'acc&egrave;s, ajoute ensuite un deuxi&egrave;me appareil de secours.</p>
+  </div>
+</dialog>
+
+<script id="dopamine-mfa77">
+/* A LA DOPAMINE V7.7 - Supabase Auth TOTP setup and verification UI.
+   Each user enrolls their own factor. No SQL writes and no stored secret. */
+(function (global) {
+  'use strict';
+  if (global.DopamineMFA77) return;
+  const doc = global.document;
+  const dialog = doc.getElementById('dmfa77-dialog');
+  if (!dialog) return;
+  const el = (id) => doc.getElementById('dmfa77-' + id);
+  const status = el('status');
+  const enroll = el('enroll');
+  const verify = el('verify');
+  const input = el('code');
+  const qr = el('qr');
+  const secret = el('secret');
+  const setup = el('setup');
+  const codeArea = el('code-area');
+  let userId = '', factorId = '', newFactorId = '', loading = false;
+  let lastPromptOwner = '', closeReason = '';
+
+  function client() {
+    try { return typeof supabaseClient !== 'undefined' ? supabaseClient : null; }
+    catch (_) { return null; }
+  }
+  function appOwner() {
+    try { return typeof activeUserId !== 'undefined' ? String(activeUserId || '') : ''; }
+    catch (_) { return ''; }
+  }
+  function message(t, failed) {
+    status.textContent = String(t || '');
+    status.dataset.error = failed ? 'true' : 'false';
+    const hint = doc.getElementById('p78-mfa-state');
+    if(hint) hint.textContent = String(t || '');
+  }
+  function busy(on) {
+    loading = !!on;
+    enroll.disabled = loading;
+    verify.disabled = loading;
+    input.disabled = loading;
+  }
+  function hideSecret() {
+    secret.textContent = '';
+    qr.removeAttribute('src');
+    qr.hidden = true;
+    setup.hidden = true;
+    input.value = '';
+  }
+  function showCode(on) { codeArea.hidden = !on; }
+  function showEnroll(on) { enroll.hidden = !on; }
+  function showVerify(on) { verify.hidden = !on; }
+
+  async function identified() {
+    const c = client();
+    if (!c?.auth?.mfa?.enroll || !c?.auth?.mfa?.challengeAndVerify || !c?.auth?.getUser)
+      throw Error('Service d\u0027authentification indisponible.');
+    const result = await c.auth.getUser();
+    const uid = String(result.data?.user?.id || '');
+    if (result.error || !uid) throw Error('Connecte-toi \u00e0 ton compte pour configurer la double authentification.');
+    const local = appOwner();
+    if (local && local !== uid) throw Error('Ton compte est en cours de chargement. R\u00e9essaie une fois la synchronisation termin\u00e9e.');
+    if (userId && userId !== uid) throw Error('Le compte actif a chang\u00e9. Ferme puis rouvre la s\u00e9curit\u00e9 du compte.');
+    userId = uid;
+    return c;
+  }
+  function factorsOf(data) {
+    const a = Array.isArray(data?.totp) ? data.totp : (Array.isArray(data?.all) ? data.all : []);
+    return a.filter(f => (f.factor_type === 'totp' || f.factorType === 'totp') && f.status === 'verified');
+  }
+  async function refresh() {
+    busy(true);
+    hideSecret();
+    showCode(false);
+    showEnroll(false);
+    showVerify(false);
+    message('V\u00e9rification de la s\u00e9curit\u00e9 du compte...');
+    try {
+      const c = await identified();
+      const [fs, al] = await Promise.all([
+        c.auth.mfa.listFactors(), c.auth.mfa.getAuthenticatorAssuranceLevel()
+      ]);
+      if (fs.error) throw fs.error;
+      if (al.error) throw al.error;
+      const factors = factorsOf(fs.data);
+      const current = al.data?.currentLevel;
+      if (factors.length) {
+        factorId = String(factors[0].id);
+        if (current === 'aal2') {
+          message('Double authentification ACTIVE. Cette session est bien v\u00e9rifi\u00e9e (aal2). Tu peux g\u00e9rer les permissions autoris\u00e9es.');
+          enroll.textContent = 'Ajouter un appareil de secours';
+          showEnroll(true);
+        } else {
+          message('Ton compte a d\u00e9j\u00e0 un appareil TOTP enregistr\u00e9. Entre son code pour v\u00e9rifier cette session (aal2).');
+          showCode(true);
+          showVerify(true);
+        }
+      } else {
+        factorId = '';
+        enroll.textContent = 'Activer la double authentification';
+        showEnroll(true);
+        message('Aucun code TOTP activ\u00e9 sur ce compte. Chaque mod\u00e9rateur doit configurer son propre appareil.');
+      }
+    } catch (e) { message(e?.message || 'Lecture impossible.', true); }
+    finally { busy(false); }
+  }
+  async function startEnrollment() {
+    if (loading) return;
+    busy(true);
+    try {
+      const c = await identified();
+      const response = await c.auth.mfa.enroll({factorType:'totp', friendlyName:'A LA DOPAMINE ' + Math.floor(Date.now()/1000)});
+      if (response.error) throw response.error;
+      if (!response.data?.id || !response.data?.totp?.secret) throw Error('La cr\u00e9ation TOTP est incompl\u00e8te.');
+      newFactorId = String(response.data.id);
+      factorId = newFactorId;
+      const svg = String(response.data.totp.qr_code || '');
+      qr.hidden = !svg;
+      if (svg) qr.src = /^data:image\/svg\+xml[;,]/i.test(svg) ? svg : 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      secret.textContent = response.data.totp.secret;
+      setup.hidden = false;
+      showEnroll(false);
+      showCode(true);
+      showVerify(true);
+      message('Scanne le QR code avec ton application d\u0027authentification ou saisis la cl\u00e9 manuellement. Puis entre le code \u00e0 6 chiffres. Ne partage jamais la cl\u00e9 ni le QR code.');
+      input.focus();
+    } catch (e) { message(e?.message || 'Activation impossible.', true); }
+    finally { busy(false); }
+  }
+  async function confirmCode() {
+    if (loading) return;
+    if (!/^\d{6}$/.test(input.value.trim())) {
+      message('Entre les 6 chiffres actuellement affich\u00e9s par ton application d\u0027authentification.', true);
+      return;
+    }
+    busy(true);
+    try {
+      const c = await identified();
+      if (!factorId) throw Error('Aucun appareil \u00e0 v\u00e9rifier.');
+      const result = await c.auth.mfa.challengeAndVerify({factorId, code:input.value.trim()});
+      if (result.error) throw result.error;
+      const assurance = await c.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (assurance.error || assurance.data?.currentLevel !== 'aal2')
+        throw Error('Code accept\u00e9, mais la session aal2 n\u0027est pas encore confirm\u00e9e. Actualise la s\u00e9curit\u00e9 du compte.');
+      newFactorId = '';
+      hideSecret();
+      showCode(false);
+      showVerify(false);
+      enroll.textContent = 'Ajouter un appareil de secours';
+      showEnroll(true);
+      message('Double authentification ACTIV\u00c9E : session confirm\u00e9e aal2. Pour le compte administrateur, ferme puis rouvre Mod\u00e9ration et \u00e9quipe afin de rafra\u00eechir les permissions.');
+      global.dispatchEvent(new Event('dopamine:mfa-verified'));
+    } catch (e) { message(e?.message || 'Code refus\u00e9.', true); input.value = ''; }
+    finally { busy(false); }
+  }
+  async function close() {
+    if (loading) return;
+    if (newFactorId) {
+      // Cleanup ONLY a factor created by this dialog but never verified.
+      const abandoned = newFactorId;
+      newFactorId = '';
+      try { const c = client(); await c?.auth?.mfa?.unenroll?.({factorId: abandoned}); }
+      catch (_) { /* Unverified factor expires/cleans up server-side as configured. */ }
+    }
+    hideSecret();
+    userId = '';
+    factorId = '';
+    closeReason = '';
+    if (dialog.open) dialog.close();
+  }
+  async function open() {
+    if (!dialog.open) dialog.showModal();
+    userId = '';
+    factorId = '';
+    newFactorId = '';
+    await refresh();
+  }
+  async function promptIfNeeded() {
+    try {
+      if (dialog.open || loading) return;
+      const c = client();
+      if (!c?.auth?.mfa) return;
+      const a = await c.auth.getUser();
+      const uid = String(a.data?.user?.id || '');
+      if (!uid || a.error || uid === lastPromptOwner) return;
+      const v = await c.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (!v.error && v.data?.currentLevel === 'aal1' && v.data?.nextLevel === 'aal2') {
+        lastPromptOwner = uid;
+        await open();
+      }
+    } catch (_) { /* Sign-in remains available; account-security button stays accessible. */ }
+  }
+  enroll.addEventListener('click', startEnrollment);
+  verify.addEventListener('click', confirmCode);
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); confirmCode(); } });
+  el('close').addEventListener('click', close);
+  dialog.addEventListener('cancel', e => { e.preventDefault(); close(); });
+  global.DopamineMFA77 = Object.freeze({open, refresh, promptIfNeeded});
+  // Never enroll or verify without a direct action from the signed-in user.
+  global.setTimeout(() => {
+    try {
+      const c = client();
+      c?.auth?.onAuthStateChange?.((event) => {
+        if (event === 'SIGNED_OUT') {lastPromptOwner = ''; if (dialog.open) close();}
+        if (event === 'SIGNED_IN') global.setTimeout(promptIfNeeded, 1200);
+      });
+      global.setTimeout(promptIfNeeded, 2600);
+    } catch (_) {}
+  }, 900);
+})(window);
+
+</script>
+<style id="dopamine-v78-privacy-style">
+/* V7.8 - compact privacy groups and training fold. */
+.p50-profile #p50-panel-privacy .p50-settings-grid{display:flex;flex-direction:column;gap:10px;align-items:stretch}
+.p50-profile #p50-panel-privacy .p78-privacy-intro{font-size:.82rem;line-height:1.55;margin:0 0 14px;color:#abc4d7}
+.p50-profile .p78-privacy-group{margin:0;min-width:0;border:1px solid #344f65;border-radius:12px;background:#101f2d;overflow:hidden}
+.p50-profile .p78-privacy-group[open]{border-color:#4d7d8a;background:#122638}
+.p50-profile .p78-privacy-group>summary{cursor:pointer;list-style:none;display:flex;gap:14px;align-items:center;padding:16px 18px;min-height:66px;color:#eef6fa}
+.p50-profile .p78-privacy-group>summary::-webkit-details-marker{display:none}
+.p50-profile .p78-privacy-group>summary>.fa-solid:first-child{font-size:18px;flex:0 0 30px;color:#f9aa5e;text-align:center}
+.p50-profile .p78-privacy-group>summary .p78-privacy-label{display:grid;gap:4px;flex:1;min-width:0}
+.p50-profile .p78-privacy-group>summary strong{font-size:15px;font-weight:800;line-height:1.25}
+.p50-profile .p78-privacy-group>summary small{font-size:12px;color:#a7c3d6;line-height:1.35}
+.p50-profile .p78-privacy-group>summary .p78-chevron{font-size:14px;color:#96b4c7;transition:transform .15s}
+.p50-profile .p78-privacy-group[open]>summary .p78-chevron{transform:rotate(180deg)}
+.p50-profile .p78-privacy-group>summary:hover{background:#1a3444}
+.p50-profile .p78-privacy-group>summary:focus-visible{outline:2px solid #fbbf24;outline-offset:-3px}
+.p50-profile .p78-privacy-grid{border-top:1px solid #345269;padding:16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:12px}
+.p50-profile .p78-privacy-grid>.p50-card{margin:0;min-width:0}
+.p50-profile .p78-privacy-grid>.p50-span-2,.p50-profile .p78-privacy-grid>.p78-privacy-shortcut{grid-column:1/-1}
+.p50-profile .p78-privacy-grid .p541-privacy-accordion{margin:0}
+.p50-profile .p78-privacy-grid .p541-privacy-accordion .p50-card{margin:12px 0 0}
+.p50-profile .p78-security-card{border-top:3px solid #34c28a!important}
+.p50-profile .p78-security-chip{border-radius:20px;border:1px solid #457d72;color:#9de7cd;padding:4px 9px;font-size:.72rem}
+.p50-profile .p78-privacy-shortcut{padding:10px 13px;border:1px dashed #3a5668;border-radius:10px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.p50-profile .p78-privacy-shortcut>p{color:#abc4d7;font-size:.78rem;flex:1;min-width:220px;margin:0}
+.p50-profile #p50-panel-training{margin-top:12px!important}
+.p50-profile #p50-panel-training .p78-training-body{padding:14px 16px;border-top:1px solid #345269}
+.p50-profile #p50-panel-training .p78-training-body .p54-private-training-actions{margin-bottom:12px}
+.p50-profile #p50-panel-training .p78-training-body .p50-settings-grid{margin-top:12px}
+@media(max-width:760px){
+ .p50-profile .p78-privacy-grid{grid-template-columns:1fr;padding:12px}
+ .p50-profile .p78-privacy-grid>.p50-span-2,.p50-profile .p78-privacy-grid>.p78-privacy-shortcut{grid-column:auto}
+ .p50-profile .p78-privacy-group>summary{padding:13px 12px;min-height:64px;gap:9px}
+ .p50-profile .p78-privacy-group>summary strong{font-size:13px}
+ .p50-profile .p78-privacy-group>summary small{font-size:11px}
+ .p50-profile #p50-panel-training .p78-training-body{padding:10px}
+}
+
+#dmfa77-dialog .dmfa77-help{border:1px solid #38546c;border-radius:9px;padding:9px 12px;font-size:.82rem;color:#cbdfea}
+#dmfa77-dialog .dmfa77-help summary{cursor:pointer;font-weight:650;color:#e1f4ff}
+#dmfa77-dialog .dmfa77-help p{margin:9px 0 3px;line-height:1.5}
+
+</style>
 </body>
 </html>
