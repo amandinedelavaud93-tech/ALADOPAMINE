@@ -119,7 +119,7 @@
   let state={owner:'',connected:false,checkedAt:0,configured:null},pending=null,callbackTask=null,epoch=0;
   const S=()=>global.DopamineSourceIsolation;
   function failure(code){
-    const text={server_not_configured:'La connexion Strava sécurisée reste à configurer sur le serveur. Tes activités enregistrées et les imports FIT / GPX / TCX restent disponibles.',storage_unavailable:'La connexion Strava sécurisée attend sa configuration Supabase. Tes activités enregistrées restent disponibles.',login_required:'Reconnecte-toi à ton compte À LA DOPAMINE.',reconnect_required:'Reconnecte Strava depuis ton profil.',scope_missing:'Autorise la lecture des activités pour connecter Strava.',connection_busy:'Une connexion Strava est déjà en cours. Réessaie dans quelques secondes.',connection_changed:'La connexion Strava a changé pendant le chargement. Actualise sa connexion depuis ton profil, puis relance la synchronisation.',connection_rate_limit:'La limite de connexion temporaire est atteinte. Réessaie plus tard.',provider_rate_limit:'Strava limite temporairement les demandes. Réessaie plus tard.',request_timeout:'La connexion met trop de temps à répondre. Réessaie.',account_changed:'Le compte a changé pendant la connexion. Relance depuis le compte souhaité.',oauth_state_invalid:'La connexion Strava a expiré. Relance-la depuis ton profil.',authorization_declined:'Tu as refusé la connexion Strava. Tes activités restent disponibles.',resource_refused:'Cette requête Strava n’est pas prise en charge.',activity_owner_mismatch:'Cette activité ne correspond pas au compte Strava connecté.'};
+    const text={server_not_configured:'Le serveur Strava de ce déploiement ne répond pas sur /api/strava/status (route absente ou configuration incomplète). Vérifie les fichiers API dans GitHub et Vercel. Tes séances restent enregistrées et les imports FIT / GPX / TCX restent disponibles.',storage_unavailable:'La connexion Strava sécurisée attend sa configuration Supabase. Tes activités enregistrées restent disponibles.',login_required:'Reconnecte-toi à ton compte À LA DOPAMINE.',reconnect_required:'Reconnecte Strava depuis ton profil.',scope_missing:'Autorise la lecture des activités pour connecter Strava.',connection_busy:'Une connexion Strava est déjà en cours. Réessaie dans quelques secondes.',connection_changed:'La connexion Strava a changé pendant le chargement. Actualise sa connexion depuis ton profil, puis relance la synchronisation.',connection_rate_limit:'La limite de connexion temporaire est atteinte. Réessaie plus tard.',provider_rate_limit:'Strava limite temporairement les demandes. Réessaie plus tard.',request_timeout:'La connexion met trop de temps à répondre. Réessaie.',account_changed:'Le compte a changé pendant la connexion. Relance depuis le compte souhaité.',oauth_state_invalid:'La connexion Strava a expiré. Relance-la depuis ton profil.',authorization_declined:'Tu as refusé la connexion Strava. Tes activités restent disponibles.',resource_refused:'Cette requête Strava n’est pas prise en charge.',activity_owner_mismatch:'Cette activité ne correspond pas au compte Strava connecté.'};
     return S().failure(code,text[code]||'La connexion Strava est momentanément indisponible. Tes activités enregistrées restent disponibles.');
   }
   const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -127,7 +127,7 @@
   function renderStatus(){
     const out=document.getElementById('p50-strava-state'),button=document.getElementById('p50-connect-strava');
     if(!out||state.owner!==S().owner())return;
-    out.textContent=state.connected?'Connexion sécurisée enregistrée pour ce compte':state.configured===false?'Connexion Strava à configurer — tes activités enregistrées restent disponibles':'Connecte Strava pour importer tes activités';
+    out.textContent=state.connected?'Connexion sécurisée enregistrée pour ce compte':state.configured===false?'Connexion Strava indisponible sur ce déploiement — vérifier /api/strava/status':'Connecte Strava pour importer tes activités';
     if(button)button.textContent=state.connected?'Reconnecter Strava':'Connecter Strava';
     const actions=button?.parentElement;if(actions){let remove=document.getElementById('p50-disconnect-strava');if(state.connected&&!remove){remove=document.createElement('button');remove.type='button';remove.id='p50-disconnect-strava';remove.className='p50-button';remove.textContent='Déconnecter';remove.addEventListener('click',()=>disconnect(remove));actions.append(remove);}else if(!state.connected&&remove)remove.remove();}
   }
@@ -148,7 +148,7 @@
   }
   async function ensure(ctx,{force=false}={}){
     noteOwner();S().assert(ctx);const mine=epoch;
-    if(!force&&state.owner===ctx.owner&&Date.now()-state.checkedAt<30000){if(state.configured===false)throw failure('server_not_configured');return metadata(ctx);}
+    if(!force&&state.owner===ctx.owner&&Date.now()-state.checkedAt<(state.configured===false?300000:30000)){if(state.configured===false)throw failure('server_not_configured');return metadata(ctx);}
     if(pending&&!force)return pending;
     const task=(async()=>{try{
       const {data}=await request(ctx,'status');S().assert(ctx);if(mine!==epoch)throw failure('account_changed');
@@ -2240,6 +2240,74 @@ header .nav-actions {gap:5px!important;min-width:0;}
 .dco-effort-details summary{cursor:pointer;color:#a6c5dc;font-size:.8rem;padding:8px 0;}
 @media(max-width:600px){.dco-summary-metrics{grid-template-columns:1fr;gap:6px}.dco-summary{padding:10px}.dco-table-wrap{margin:8px -2px;}}
 </style>
+
+<style id="dopamine-v72-efforts-table">
+/* V7.2 - Fast scanning of distance records; matched to established sport colors. */
+.p50-profile .p72-efforts-layout .p50-effort-pills>button[aria-pressed="true"]{background:color-mix(in srgb,var(--p72-sport-color) 13%,#0d1724);border-color:var(--p72-sport-color);color:var(--p72-sport-color)}
+.p50-profile .p72-efforts-layout .p50-effort-pills>button .p50-pill-count{color:inherit}
+.p50-profile .p72-subtabs{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin:6px 0 16px;padding:12px;border:1px solid color-mix(in srgb,var(--p72-accent) 32%,#334155);border-radius:11px;background:#0b1521}
+.p50-profile .p72-subtabs>strong{font-size:12px;color:var(--p72-accent);margin-right:5px}
+.p50-profile .p72-subtabs button{border:1px solid #3c5269;border-radius:20px;background:#142233;color:#cbd5e1;padding:8px 11px;cursor:pointer;font:inherit;font-size:11px;min-height:36px}
+.p50-profile .p72-subtabs button[aria-pressed="true"]{border-color:var(--p72-accent);color:var(--p72-accent);background:color-mix(in srgb,var(--p72-accent) 12%,#0b1521);font-weight:750}
+.p50-profile .p72-subtabs button span{font-variant-numeric:tabular-nums;opacity:.84}
+.p50-profile .p72-main-records{margin:12px 0 18px;border:1px solid #30445a;border-radius:12px;overflow:hidden}
+.p50-profile .p72-section-head{padding:14px 16px;border-bottom:1px solid #30445a;background:#132236;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.p50-profile .p72-section-head h4{font-size:14px;margin:0;color:var(--p72-accent)}
+.p50-profile .p72-section-head small{color:#a7bacd;font-size:10px}
+.p50-profile .p72-table-wrap{width:100%;overflow-x:auto;scrollbar-width:thin}
+.p50-profile .p72-record-table{width:100%;border-collapse:separate;border-spacing:0;text-align:left;font-size:12px;color:#dfe9f3;min-width:540px;font-variant-numeric:tabular-nums}
+.p50-profile .p72-record-table caption{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.p50-profile .p72-record-table th,.p50-profile .p72-record-table td{padding:10px 12px;border-bottom:1px solid #26384b;vertical-align:middle}
+.p50-profile .p72-record-table thead th{color:#98b0c7;font-weight:650;font-size:11px;background:#0e1c2b}
+.p50-profile .p72-record-table tbody tr:last-child>*{border-bottom:0}
+.p50-profile .p72-record-table tbody tr:hover{background:#1b2b3c}
+.p50-profile .p72-record-table tbody th{white-space:nowrap;color:var(--p72-record-color);font-weight:750}
+.p50-profile .p72-record-table td strong{color:#f8fafc;white-space:nowrap;font-size:14px}
+.p50-profile .p72-record-table td button{border:0;background:transparent;padding:0;color:#dcecff;cursor:pointer;font:inherit;font-size:11px;text-align:left;text-decoration:underline;text-underline-offset:3px;max-width:250px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.p50-profile .p72-record-table td button:hover{color:var(--p72-record-color)}
+.p50-profile .p72-source{display:inline-block;background:#111f2e;border:1px solid #344d63;border-radius:5px;padding:2px 6px;font-size:10px;color:#c7d5e4}
+.p50-profile .p72-empty{margin:0;padding:20px 16px;color:#b9c9d8;font-size:12px;line-height:1.75}
+.p50-profile .p72-empty strong{color:#e2ebf5;display:block;margin-bottom:3px}
+.p50-profile .p72-privacy{font-size:11px;line-height:1.6;color:#aabed0;margin:16px 0 9px}
+.p50-profile .p72-optional{margin:12px 0;border:1px solid #35495e;border-radius:10px;padding:8px 12px}
+.p50-profile .p72-optional>summary{cursor:pointer;color:#d7e3ef;padding:7px 0;font-size:12px;font-weight:700}
+.p50-profile .p72-optional>summary:focus-visible{outline:2px solid #fb923c;outline-offset:3px}
+.p50-profile .dv7-environments{margin-top:12px}
+.p50-profile .dv7-env-grid{grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr))}
+.p50-profile .dv7-env-card{min-width:0}
+.p50-profile .p72-efforts-layout .p51-effort-explanation{margin-top:8px}
+@media(max-width:700px){.p50-profile .p72-subtabs{padding:10px}.p50-profile .p72-subtabs button{min-height:42px}.p50-profile .p72-record-table{min-width:510px}.p50-profile .p72-record-table th,.p50-profile .p72-record-table td{padding:10px 9px}}
+</style>
+
+<style id="dopamine-v74-top-efforts">
+/* V7.4 : lecture privée sans modification des données, indépendante de Strava/SQL. */
+.p50-profile .p74-top-section,.p50-profile .p74-fit-section{margin:16px 0;border:1px solid #34495c;border-radius:12px;background:#0d1926;overflow:hidden}
+.p50-profile .p74-top-head{padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;background:#152337;border-bottom:1px solid #34495c}
+.p50-profile .p74-top-head h4{font-size:14px;font-weight:800;color:var(--p72-accent,#fb923c);margin:0 0 4px}
+.p50-profile .p74-top-head p{font-size:11px;line-height:1.55;color:#b8c9d8;margin:0;max-width:83ch}
+.p50-profile .p74-top-controls{display:flex;flex-wrap:wrap;gap:7px;padding:12px 14px}
+.p50-profile .p74-top-controls button{border:1px solid #4a6378;color:#dae6f2;background:#142536;border-radius:9px;padding:9px 13px;font:inherit;font-size:12px;min-height:39px;cursor:pointer}
+.p50-profile .p74-top-controls button[aria-pressed="true"]{border-color:var(--p72-accent,#fb923c);color:var(--p72-accent,#fb923c);font-weight:750;background:color-mix(in srgb,var(--p72-accent,#fb923c) 12%,#112031)}
+.p50-profile .p74-top-controls button:focus-visible,.p50-profile .p74-open:focus-visible{outline:2px solid #facc15;outline-offset:3px}
+.p50-profile .p74-top-group{margin:0 14px 13px;border:1px solid #304658;border-left:3px solid var(--p74-group-color,#f97316);border-radius:8px;overflow:hidden}
+.p50-profile .p74-top-group-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;padding:9px 12px;background:#112030}
+.p50-profile .p74-top-group-head h5{font-size:12px;color:var(--p74-group-color,#f97316);font-weight:750;margin:0}
+.p50-profile .p74-top-group-head small{font-size:10px;color:#a8bed0}
+.p50-profile .p74-top-scroll{overflow-x:auto;max-width:100%;scrollbar-width:thin}
+.p50-profile .p74-top-scroll table{border-collapse:collapse;min-width:700px;width:100%;font-size:11px;font-variant-numeric:tabular-nums;color:#e3edf8;text-align:left}
+.p50-profile .p74-top-scroll caption{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.p50-profile .p74-top-scroll th,.p50-profile .p74-top-scroll td{padding:9px 11px;border-bottom:1px solid #253747;vertical-align:middle}
+.p50-profile .p74-top-scroll tbody tr:last-child>*{border-bottom:0}
+.p50-profile .p74-top-scroll thead{background:#0b1725;color:#a8c0d3}
+.p50-profile .p74-top-scroll tbody tr:hover{background:#183044}
+.p50-profile .p74-top-scroll .p74-rank{color:var(--p74-group-color,#fb923c);font-size:12px}
+.p50-profile .p74-top-scroll .p74-metric{font-weight:800;color:#fff}
+.p50-profile .p74-open{border:0;background:transparent;color:#a4d5ff;text-decoration:underline;text-underline-offset:3px;cursor:pointer;text-align:left;font:inherit;font-weight:650;max-width:210px;overflow-wrap:anywhere}
+.p50-profile .p74-top-empty{padding:12px 14px;color:#b8cadb;margin:0;font-size:12px;line-height:1.6}
+.p50-profile .p74-top-note{color:#9cb4c7;font-size:10px;line-height:1.65;margin:10px 14px 14px}
+.p50-profile .p74-fit-section #dnp-efforts{padding:12px 14px}
+@media (max-width:650px){.p50-profile .p74-top-head{padding:12px}.p50-profile .p74-top-controls{padding:10px 12px}.p50-profile .p74-top-controls button{min-height:44px;flex:1 1 31%;padding:10px 4px}.p50-profile .p74-top-group{margin:0 10px 11px}.p50-profile .p74-top-scroll table{min-width:670px}}
+</style>
 </head>
 <body>
 
@@ -3191,8 +3259,8 @@ header .nav-actions {gap:5px!important;min-width:0;}
   <div id="dcs-root"><section class="dcs-shell" aria-label="Segments communautaires Dopamine">
   <header class="dcs-hero">
     <div><span class="dcs-eyebrow">À LA DOPAMINE · COMMUNAUTÉ</span><h2>Segments Dopamine</h2><p>Crée tes propres portions de parcours sur OpenStreetMap, découvre celles de la communauté et prépare tes prochains défis.</p></div>
-    <p class="p50-muted" style="font-size:.77rem;line-height:1.55;margin:5px 0 12px">Pour créer ton premier segment Garmin : importe un fichier GPS personnel autorisé (FIT/GPX/TCX), vérifie le tracé, puis choisis « Créer un segment ». Une activité Garmin affichée en lecture seule n’est pas automatiquement un parcours publiable. Ne partage pas les abords de ton domicile.</p>
-    <div class="dcs-header-actions"><button type="button" class="dcs-button" data-direct-import title="Importer FIT, GPX ou TCX pour une activité ou un parcours"><i class="fa-solid fa-file-import" aria-hidden="true"></i> Importer FIT / GPX / TCX</button><button id="dcs-create-toggle" type="button" class="dcs-button dcs-button-primary"><i class="fa-solid fa-plus" aria-hidden="true"></i> Créer un segment</button><button id="dcs-refresh" type="button" class="dcs-button"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Actualiser</button></div>
+    <p class="p50-muted" style="font-size:.77rem;line-height:1.55;margin:5px 0 12px">Pour préparer un segment à partir de Garmin : ouvre « Mes activités Garmin », sélectionne une sortie extérieure puis « Préparer un segment ». Le GPS personnel déjà conservé sera réutilisé ; sinon un fichier FIT original peut être nécessaire. La publication reste soumise à validation. Ne partage pas les abords de ton domicile.</p>
+    <div class="dcs-header-actions"><button type="button" class="dcs-button" data-direct-import title="Importer FIT, GPX ou TCX pour une activité ou un parcours"><i class="fa-solid fa-file-import" aria-hidden="true"></i> Importer FIT / GPX / TCX</button><button id="dcs-open-garmin" type="button" class="dcs-button" title="Ouvrir mes sorties Garmin et préparer un segment"><i class="fa-solid fa-watch-fitness" aria-hidden="true"></i> Mes activités Garmin</button><button id="dcs-create-toggle" type="button" class="dcs-button dcs-button-primary"><i class="fa-solid fa-plus" aria-hidden="true"></i> Créer un segment</button><button id="dcs-refresh" type="button" class="dcs-button"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Actualiser</button></div>
   </header>
   <p class="dcs-banner"><strong>Tracés indépendants :</strong> les segments communautaires sont dessinés directement sur la carte. Aucune activité Garmin ou Strava n'est publiée automatiquement. Les chronos n'apparaîtront qu'après vérification de passages GPS autorisés.</p>
   <details class="p541-segment-guide" id="p541-segment-guide"><summary><i class="fa-solid fa-circle-question" aria-hidden="true"></i> Première fois ? Tutoriel et FAQ des segments Dopamine</summary>
@@ -14817,7 +14885,7 @@ const oldRace=window.race812Open;window.race812Open=function(c){oldRace(c);const
     unknown: { label: 'Sport non renseigné', icon: 'person', color: '#94a3b8' }
   });
   const activitiesState = { query: '', year: 'all', sport: 'all', competition: 'all', from: '', to: '', page: 1 };
-  const effortsState = { sport: 'all', year: 'all', environment: 'all' };
+  const effortsState = { sport: 'all', year: 'all', environment: 'all', topMetric: 'distanceKm' };
   const segmentsState = { query: '', sport: 'all', favorites: false, sort: 'recent', page: 1 };
 
   function data() { return window.appData && typeof window.appData === 'object' ? window.appData : {}; }
@@ -15443,19 +15511,68 @@ const oldRace=window.race812Open;window.race812Open=function(c){oldRace(c);const
   function effortFamily(row) { return row?.activity?.isCompetition ? 'competition' : effortCategory(row?.sport); }
   function effortCategoryLabel(key) { return key === 'all' ? 'Tous' : familyLabel(key); }
   function effortSportPills(raw) {
-    const keys = ['all', ...OVERVIEW_FAMILIES.map(([key]) => key)];
-    if (!keys.includes(effortsState.sport)) effortsState.sport = effortCategory(effortsState.sport);
-    const counts = new Map(), all = new Set();
-    raw.filter(row => effortsState.year === 'all' || row.year === effortsState.year).forEach(row => {
-      const family = effortFamily(row);
-      all.add(row.key);
-      if (!counts.has(family)) counts.set(family, new Set());
-      counts.get(family).add(row.key);
+    const keys=['all',...OVERVIEW_FAMILIES.map(([key])=>key)];
+    if(!keys.includes(effortsState.sport)) effortsState.sport=effortCategory(effortsState.sport);
+    // Counts represent complete sessions, not only precomputed Strava records.
+    const uniq=new Map(), families=new Map();
+    normalizedSessions().filter(r=>effortsState.year==='all'||r.year===effortsState.year).forEach(r=>{
+      if(!r.id)return;
+      const fam=r.isCompetition?'competition':effortCategory(r.sport);
+      if(!families.has(fam))families.set(fam,new Set());
+      families.get(fam).add(String(r.id));uniq.set(String(r.id),true);
     });
-    return keys.map(key => {
-      const label = effortCategoryLabel(key), count = key === 'all' ? all.size : (counts.get(key)?.size || 0);
-      return '<button type="button" id="p50-effort-sport-' + escape(key) + '" data-effort-sport="' + escape(key) + '" aria-pressed="' + (effortsState.sport === key) + '" aria-label="' + escape(label + ' : ' + count + ' repère' + (count > 1 ? 's' : '')) + '">' + escape(label) + '<span class="p50-pill-count" aria-hidden="true">' + count + '</span></button>';
+    return keys.map(key=>{
+      const n=key==='all'?uniq.size:(families.get(key)?.size||0);
+      const label=effortCategoryLabel(key);
+      const color=key==='all'?'#9ca3af':(key==='competition'?sportMeta('competition').color:key==='autres'?sportMeta('autres').color:sportMeta(key).color);
+      return '<button type="button" id="p50-effort-sport-'+escape(key)+'" data-effort-sport="'+escape(key)+'" style="--p72-sport-color:'+color+'" aria-pressed="'+(effortsState.sport===key)+'" aria-label="'+escape(label+' : '+n+' activités')+'">'+escape(label)+'<span class="p50-pill-count" aria-hidden="true">'+n+'</span></button>';
     }).join('');
+  }
+  // Consistent classification for the subtabs and the record table.
+  function p72Environment(session) {
+    if(!session)return 'unknown';
+    const spec=[session.sport_type,session.stravaSportType,session.originalSportType,
+      session.stravaDetails?.sport_type,session.stravaSummary?.sport_type,
+      session.terrain,session.location,session.lieu,session.locationName,
+      session.subSport,session.activityType,session.importPlatform,session.indoorType]
+      .map(v=>String(v||'')).join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+    if(session.isIndoor===true||session.trainer===true||session.stravaDetails?.trainer===true||
+       session.stravaSummary?.trainer===true||/virtualride|virtualrun|zwift|rouvy|home.?trainer|tapis|indoor|interieur|salle|maison/.test(spec))return 'indoor';
+    if(session.isIndoor===false||session.trainer===false||session.stravaDetails?.trainer===false||
+       session.stravaSummary?.trainer===false||/exterieur|outdoor|route|bitume|chemin|sous.?bois|trail|gravel|vtt/.test(spec))return 'outdoor';
+    return 'unknown';
+  }
+  function p72EnvironmentOptions(rows) {
+    const sport=effortsState.sport;
+    if(!['velo','course'].includes(sport)){effortsState.environment='all';return '';}
+    const original=new Map();sessions().forEach(s=>{const id=sessionInfo(s).id;if(id)original.set(String(id),s);});
+    const relevant=rows.filter(r=>r.sport===sport&&(effortsState.year==='all'||r.year===effortsState.year));
+    const count=k=>relevant.filter(r=>p72Environment(original.get(String(r.id)))===k).length;
+    const defs=[{key:'all',name:'Toutes',count:relevant.length},
+      {key:sport==='velo'?'bike-out':'run-out',name:sport==='velo'?'Extérieur':'Course extérieure',count:count('outdoor')},
+      {key:sport==='velo'?'bike-in':'run-in',name:sport==='velo'?'Intérieur / Home-trainer':'Tapis de course',count:count('indoor')}];
+    const unknown=count('unknown');if(unknown)defs.push({key:sport==='velo'?'bike-unknown':'run-unknown',name:'À classer',count:unknown});
+    if(!defs.some(d=>d.key===effortsState.environment)) effortsState.environment='all';
+    return '<div class="p72-subtabs" role="group" aria-label="'+escape(sport==='velo'?'Types de vélo':'Types de course')+'"><strong>'+escape(sport==='velo'?'Vélo':'Course')+' :</strong>'+defs.map(d=>'<button type="button" data-dv7-environment="'+d.key+'" aria-pressed="'+(effortsState.environment===d.key)+'">'+escape(d.name)+' <span>'+d.count+'</span></button>').join('')+'</div>';
+  }
+  function p72RecordEnvironment(record,byId) {
+    return p72Environment(byId.get(String(record.activity?.id)));
+  }
+  function p72RecordsTable(records,allActivityRows) {
+    const sourceById=new Map();sessions().forEach(s=>{const id=sessionInfo(s).id;if(id)sourceById.set(String(id),s);});
+    const env=effortsState.environment;
+    const targetKind=env==='bike-in'||env==='run-in'?'indoor':env==='bike-out'||env==='run-out'?'outdoor':env==='bike-unknown'||env==='run-unknown'?'unknown':null;
+    const rows=records.map((r,i)=>({r,i})).filter(x=>!targetKind||p72RecordEnvironment(x.r,sourceById)===targetKind);
+    const notes={'velo':'Les sorties vélo enregistrées ne fournissent pas toujours de chronos sur des distances fixes. Tes records de durée, distance et D+ restent visibles plus bas.',
+      'marche':'Les meilleures séances de marche sont affichées plus bas. Les chronos fixes demandent des données détaillées et autorisées.',
+      'natation':'Les chronos de natation nécessitent des longueurs ou relevés adaptés. Une durée globale ne permet pas de déduire un record.',
+      'course':'Si un chrono manque, il faut une mesure détaillée : il ne sera pas fabriqué à partir de la vitesse moyenne.'};
+    if(!rows.length)return '<p class="p72-empty"><strong>Aucun chrono sur distance disponible pour ce filtre.</strong> '+escape(notes[effortsState.sport]||'Les repères des séances complètes restent consultables ci-dessous.')+'</p>';
+    return '<div class="p72-table-wrap"><table class="p72-record-table"><caption>Meilleurs temps mesurés · distances fixes</caption><thead><tr><th scope="col">Distance</th><th scope="col">Meilleur temps</th><th scope="col">Date</th><th scope="col">Séance</th><th scope="col">Source</th></tr></thead><tbody>'+rows.map(({r,i})=>{
+      const dist=r.distanceMeters>0?(r.distanceMeters===804.672?'½ mile':r.distanceMeters===1609.344?'1 mile':r.distanceMeters<1000?number(r.distanceMeters,0)+' m':number(r.distanceMeters/1000,Math.abs(r.distanceMeters%1000)<2?0:2)+' km'):r.name;
+      const source=(r.source||'Source non précisée');
+      return '<tr style="--p72-record-color:'+escape(sportMeta(r.sport).color)+'"><th scope="row">'+escape(dist)+'</th><td><strong>'+escape(duration(r.seconds))+'</strong></td><td><time datetime="'+escape(r.date)+'">'+escape(formatDate(r.date))+'</time></td><td><button type="button" data-profile-activity="'+i+'" title="Voir la séance : '+escape(r.activity.title)+'">'+escape(r.activity.title)+'</button></td><td><span class="p72-source">'+escape(source)+'</span></td></tr>';
+    }).join('')+'</tbody></table></div>';
   }
   // V7 : repères sur séances COMPLÈTES. Ils ne constituent pas des chronos sur 5 ou 10 km.
   // Privés pour le titulaire du profil. Aucune nouvelle persistance ni diffusion publique.
@@ -15474,27 +15591,11 @@ const oldRace=window.race812Open;window.race812Open=function(c){oldRace(c);const
     if (!keys.includes(effortsState.environment)) effortsState.environment='all';
     const all = sessions(), sources = new Map();
     all.forEach(s => {const id=sessionInfo(s).id;if(id)sources.set(String(id),s);});
-    function environment(s) {
-      const spec=[s.sport_type,s.stravaSportType,s.originalSportType,s.stravaDetails?.sport_type,
-        s.stravaSummary?.sport_type,s.terrain,s.location,s.lieu,s.locationName,s.subSport,s.activityType,
-        s.importPlatform,s.indoorType].map(v=>String(v||'')).join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-      if(s.isIndoor===true || s.trainer===true || s.stravaDetails?.trainer===true || s.stravaSummary?.trainer===true ||
-        /virtualride|virtualrun|zwift|rouvy|home.?trainer|tapis|indoor|interieur|salle|maison/.test(spec))return 'indoor';
-      if(s.isIndoor===false || s.trainer===false || s.stravaDetails?.trainer===false || s.stravaSummary?.trainer===false ||
-        /exterieur|outdoor|route|bitume|chemin|sous.?bois|trail|gravel|vtt/.test(spec))return 'outdoor';
-      return 'unknown';
-    }
     const list=rows.filter(r=>r.id&&(effortsState.year==='all'||r.year===effortsState.year));
     const byGroup = groups.map(group=>({ ...group, entries:list.filter(r=>{
-      const original=sources.get(String(r.id));return r.sport===group.sport && original && environment(original)===group.kind;
+      const original=sources.get(String(r.id));return r.sport===group.sport && original && p72Environment(original)===group.kind;
     })}));
-    const selected=byGroup.filter(g=>effortsState.environment==='all'||effortsState.environment===g.key);
-    const pills='<div class="dv7-environment-pills" role="group" aria-label="Type de pratique">'+
-      ['all',...groups.map(g=>g.key)].map(key=>{
-        const g=groups.find(g=>g.key===key);
-        const label=g?.label||'Toutes les pratiques';
-        return '<button type="button" data-dv7-environment="'+escape(key)+'" aria-pressed="'+(effortsState.environment===key)+'">'+escape(label)+'</button>';
-      }).join('')+'</div>';
+    const selected=byGroup.filter(g=>(effortsState.environment==='all'||effortsState.environment===g.key)&&(g.kind!=='unknown'||g.entries.length));
     function best(entries,key){return entries.filter(r=>Number.isFinite(r[key])&&r[key]>0)
       .sort((a,b)=>b[key]-a[key]||b.sortTime-a.sortTime)[0]||null;}
     const cards=selected.map(g=>{
@@ -15510,8 +15611,69 @@ const oldRace=window.race812Open;window.race812Open=function(c){oldRace(c);const
       }).join('');
       return '<article class="dv7-env-card" style="--dv7-env-color:'+g.color+'"><h5>'+escape(g.label)+'</h5><p>'+g.entries.length+' séance(s) enregistrée(s)</p><div class="dv7-env-metrics">'+lines+'</div></article>';
     }).join('');
-    return '<section class="dv7-environments" aria-label="Meilleures séances par environnement"><div class="p50-section-heading"><div><h4>Mes repères par type de pratique</h4><p class="p50-muted">Vélo extérieur / intérieur, course extérieure / tapis : meilleures séances complètes. Ce ne sont pas des chronos sur une distance fixe.</p></div></div>'+
-      pills+'<div class="dv7-env-grid">'+cards+'</div><p class="p50-muted dv7-env-warning">Si le fichier ou l’activité ne précise pas le type de pratique, elle reste « à classer » : aucune supposition sur un home-trainer ou un parcours extérieur.</p></section>';
+    return '<section class="dv7-environments" aria-label="Meilleures séances par environnement"><div class="p50-section-heading"><div><h4>Meilleures séances complètes</h4><p class="p50-muted">Distance maximale, plus longue durée et D+ maximum par pratique, sans prétendre à des records sur 5 ou 10 km.</p></div></div>'+
+      '<div class="dv7-env-grid">'+cards+'</div><p class="p50-muted dv7-env-warning">Si le fichier ou l’activité ne précise pas le type de pratique, elle reste « à classer » : aucune supposition sur un home-trainer ou un parcours extérieur.</p></section>';
+  }
+
+  /* V7.4 - Classement personnel des activites COMPLETES, toutes disciplines.
+   * Aucun chrono par distance invente, pas de calcul AI, pas de mutation des seances.
+   * Utilise la vue dedupliquee du profil, deja soumise aux exclusions de suppression.
+   */
+  function p74TopSessionsMarkup(rows) {
+    const metrics = {
+      distanceKm: { label: 'Distance', short: 'Distance', unit: 'km' },
+      durationSeconds: { label: 'Durée', short: 'Durée', unit: 'temps' },
+      elevationM: { label: 'Dénivelé positif', short: 'D+', unit: 'm' }
+    };
+    if (!metrics[effortsState.topMetric]) effortsState.topMetric = 'distanceKm';
+    const metric = effortsState.topMetric;
+    const selectedSport = effortsState.sport;
+    const map = new Map();
+    sessions().forEach(session => {
+      const id = sessionInfo(session).id;
+      if (id) map.set(String(id), session);
+    });
+    const env = effortsState.environment;
+    const environment = env.endsWith('-in') ? 'indoor' : env.endsWith('-out') ? 'outdoor' : env.endsWith('-unknown') ? 'unknown' : null;
+    const all = rows.filter(row => row.id && (effortsState.year === 'all' || row.year === effortsState.year) &&
+      (!environment || (['course','velo'].includes(selectedSport) && p72Environment(map.get(String(row.id))) === environment)));
+    const groupKeys = selectedSport === 'all' ? OVERVIEW_FAMILIES.map(([key]) => key) : [selectedSport];
+    const groupMarkup = groupKeys.map(key => {
+      const group = all.filter(row => displayFamily(row) === key);
+      if (!group.length) return selectedSport === 'all' ? '' : '<div class="p74-top-empty">Aucune séance enregistrée dans cette catégorie pour la période choisie.</div>';
+      const measured = group.filter(row => nonnegative(row[metric]) != null && Number(row[metric]) > 0);
+      measured.sort((a,b) => b[metric] - a[metric] || b.sortTime - a.sortTime || String(a.id).localeCompare(String(b.id)));
+      const limit = selectedSport === 'all' ? 3 : 5;
+      const top = measured.slice(0,limit);
+      const label = familyLabel(key);
+      const color = key === 'competition' ? '#ef4444' : sportMeta(key).color;
+      const fmt = (row, attr) => {
+        const value = nonnegative(row[attr]);
+        if (value == null) return '—';
+        if (attr === 'distanceKm') return distance(value);
+        if (attr === 'durationSeconds') return duration(value);
+        return number(value,0) + ' m';
+      };
+      const rowMarkup = top.map((row,i) => '<tr><th scope="row" class="p74-rank">'+(i+1)+'</th>'+
+        '<td class="p74-metric">'+escape(fmt(row, 'distanceKm'))+'</td>'+
+        '<td>'+escape(fmt(row, 'durationSeconds'))+'</td>'+
+        '<td>'+escape(fmt(row, 'elevationM'))+'</td>'+
+        '<td><time datetime="'+escape(row.date||'')+'">'+escape(formatDate(row.date))+'</time></td>'+
+        '<td><button type="button" class="p74-open" data-p74-activity="'+escape(String(row.id))+'" aria-label="'+escape('Voir la séance '+row.title)+'">'+escape(row.title)+'</button></td>'+
+        '<td><span class="p72-source">'+escape(row.source||'Source non précisée')+'</span></td></tr>').join('');
+      return '<div class="p74-top-group" style="--p74-group-color:'+escape(color)+'">'+
+        '<div class="p74-top-group-head"><h5>'+escape(label)+'</h5><small>'+group.length+' séance(s) · '+measured.length+' avec '+escape(metrics[metric].short.toLowerCase())+' mesurée</small></div>'+
+        (top.length ? '<div class="p74-top-scroll" role="region" tabindex="0" aria-label="Top des séances '+escape(label)+'"><table><caption>'+escape('Meilleures séances complètes '+label+' selon '+metrics[metric].label)+'</caption><thead><tr><th scope="col">N°</th><th scope="col">Distance</th><th scope="col">Durée</th><th scope="col">D+</th><th scope="col">Date</th><th scope="col">Séance</th><th scope="col">Source</th></tr></thead><tbody>'+rowMarkup+'</tbody></table></div>' :
+          '<p class="p74-top-empty">Aucune '+escape(metrics[metric].label.toLowerCase())+' positive renseignée. Les valeurs absentes ne sont pas assimilées à zéro.</p>')+
+        '</div>';
+    }).filter(Boolean).join('');
+    return '<section class="p74-top-section" aria-labelledby="p74-top-title">'+
+      '<div class="p74-top-head"><div><h4 id="p74-top-title">Top des séances complètes</h4><p>Classement par distance, durée ou D+ : '+(selectedSport==='all'?'trois séances par discipline':'cinq séances')+'. Il ne s\'agit pas de records chronométrés sur une distance fixe.</p></div></div>'+
+      '<div class="p74-top-controls" role="group" aria-label="Classer les séances par mesure">'+
+      Object.entries(metrics).map(([key,v])=>'<button type="button" id="p74-top-metric-'+key+'" data-p74-metric="'+key+'" aria-pressed="'+(metric===key)+'">'+escape(v.label)+'</button>').join('')+
+      '</div>'+(groupMarkup || '<p class="p74-top-empty">Aucune séance disponible pour les filtres choisis.</p>')+
+      '<p class="p74-top-note">Seules les activités de ton historique sont utilisées, avec une seule occurrence par identifiant reconnu. Les mesures manquantes restent « — ». Les résultats Strava sont consultés ici à titre privé, sans être transmis au Coach IA ni à un classement public.</p>'+
+      '</section>';
   }
 
   function renderEfforts(target) {
@@ -15529,23 +15691,18 @@ const oldRace=window.race812Open;window.race812Open=function(c){oldRace(c);const
     const missingSport = effortsState.sport !== 'all' && !raw.some(row => effortFamily(row) === effortsState.sport);
     const emptyTitle = missingSport ? 'Aucun effort fourni pour ' + effortCategoryLabel(effortsState.sport).toLocaleLowerCase('fr-FR') : raw.length ? 'Aucun effort pour ces filtres' : 'Aucun meilleur effort disponible';
     const emptyDetail = missingSport ? 'Aucun meilleur effort n’est fourni dans les détails disponibles pour cette catégorie. Une vitesse moyenne de sortie ne suffit pas à calculer un record.' : raw.length ? 'Choisis un autre sport ou une autre année.' : 'Tes repères apparaîtront lorsque tes activités contiendront des efforts détaillés. Importer une activité ne fabrique pas un record.';
-    root.innerHTML = '<section class="p50-card p51-efforts-section"><div class="p50-section-heading"><div><h3>Mes meilleurs efforts</h3><p class="p50-muted">Chronos mesurés et repères personnels, avec la provenance de chaque valeur.</p></div><span class="p50-chip">' + number(records.length+personalCount+nativeCount+visibleSessionFamilies, 0) + ' repère' + (records.length+personalCount+nativeCount+visibleSessionFamilies > 1 ? 's' : '') + '</span></div>' +
-      '<div class="p50-effort-filters"><div><span class="p50-effort-filter-label" id="p50-effort-sports-label">Discipline</span><div class="p50-effort-pills" role="group" aria-labelledby="p50-effort-sports-label">' + effortSportPills([...raw,...personalCounts,...nativeCounts,...sessionFamilies]) + '</div></div><label class="p50-effort-year">Année<select id="p50-effort-year">' + yearOptions([...raw,...personalRows,...allActivityRows], effortsState.year) + '</select></label></div>' +
-      (effortsState.sport === 'autres' ? '<p class="p50-muted p51-family-note">HIIT, renforcement, autres pratiques et épreuves multisports restent identifiés par leur discipline sur chaque carte.</p>' : '') +
-      '<h4 class="p50-effort-source-heading">Efforts disponibles depuis Strava · privés</h4>' +
-      (records.length ? '<div class="p50-record-grid p51-effort-grid">' + records.map((record, i) => {
-        const pace = paceOrSpeed(record);
-        return '<article class="p50-record p51-effort-card" style="--p50-sport:' + sportMeta(record.sport).color + '"><header class="p51-effort-head">' + sportIcon(record.sport, record.activity.isCompetition) + '<div><h4>' + escape(record.name) + '</h4><span class="p51-effort-discipline">' + escape(sportMeta(record.sport).label) + '</span></div><span class="p50-source-tag">' + escape(record.source) + '</span></header>' +
-          '<strong class="p50-stat-value p51-effort-value">' + escape(duration(record.seconds)) + '</strong><p class="p50-muted p51-effort-pace">' + (record.distanceMeters == null ? 'Distance non fournie' : escape(number(record.distanceMeters, 1)) + ' m') + '</p>' +
-          '<p class="p50-effort-title p50-clamp-two" title="' + escape(record.activity.title) + '">' + escape(record.activity.title) + '</p>' +
-          '<div class="p51-effort-meta"><time datetime="' + escape(record.date) + '">' + escape(formatDate(record.date)) + '</time>' + (record.activity.isCompetition ? '<span class="p50-chip p50-competition-chip">Compétition</span>' : '') + '</div>' +
-          '<footer class="p51-effort-foot"><span class="p50-muted">Sur ' + number(record.count, 0) + ' effort' + (record.count > 1 ? 's' : '') + '</span><button type="button" class="p50-button" data-profile-activity="' + i + '" aria-label="' + escape('Voir l’activité : ' + record.activity.title) + '">Voir la séance<i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button></footer></article>';
-      }).join('') + '</div>' : empty(emptyTitle, emptyDetail)) +
-      environmentBenchmarksMarkup(allActivityRows) + fullSessionBenchmarksMarkup(allActivityRows) + '<div id="dnp-efforts"></div><div id="p52-personal-reperes"></div>' +
-      '<p class="p50-muted" style="font-size:.73rem;line-height:1.55;margin:10px 0">Confidentialité et provenance : les données de l’API Strava restent visibles uniquement par leur propriétaire et ne sont pas publiées dans la communauté. Les relevés personnels Garmin / FIT / GPX / TCX autorisés sont traités séparément. Chaque record indique sa source. Un lien vers une séance respecte ses droits d’accès. Voir Aide &amp; FAQ pour les règles applicables.</p>' +
-      '<details class="p51-effort-explanation"><summary>D’où viennent ces repères ?</summary><p>Source : Strava · ' + number(coverage.loaded, 0) + ' / ' + number(coverage.imported, 0) + ' activités importées avec des détails disponibles. Les cartes montrent les meilleurs efforts fournis dans ces détails, pour ton propre compte. Aucun chargement en masse n’est lancé.</p><p><strong>Repères personnels À LA DOPAMINE.</strong> Les performances calculées utilisent les relevés détaillés conservés depuis tes fichiers personnels. Elles restent des estimations. Les repères de volume utilisent les valeurs d’activités complètes. Créer un segment ne crée pas automatiquement un temps de passage ; sa fiche permet de vérifier une activité détaillée.</p></details></section>';
+    root.innerHTML = '<section class="p50-card p51-efforts-section p72-efforts-layout" style="--p72-accent:'+escape(effortsState.sport==='all'?'#f97316':sportMeta(effortsState.sport).color)+'"><div class="p50-section-heading"><div><h3>Mes meilleurs efforts</h3><p class="p50-muted">Distances mesurées, meilleur temps, date, séance et source · vue privée</p></div><span class="p50-chip">'+number(allActivityRows.length,0)+' séances</span></div>'+
+      '<div class="p50-effort-filters"><div><span class="p50-effort-filter-label" id="p50-effort-sports-label">Discipline</span><div class="p50-effort-pills" role="group" aria-labelledby="p50-effort-sports-label">'+effortSportPills([...raw,...personalCounts,...nativeCounts,...sessionFamilies])+'</div></div><label class="p50-effort-year">Année<select id="p50-effort-year">'+yearOptions([...raw,...personalRows,...allActivityRows], effortsState.year)+'</select></label></div>'+
+      p72EnvironmentOptions(allActivityRows)+
+      '<section class="p72-main-records"><div class="p72-section-head"><h4>Meilleurs chronos par distance</h4><small>Valeurs disponibles · pas de calcul depuis une vitesse moyenne</small></div>'+p72RecordsTable(records,allActivityRows)+'</section>'+
+      environmentBenchmarksMarkup(allActivityRows)+(['velo','course'].includes(effortsState.sport)?'':fullSessionBenchmarksMarkup(effortsState.sport==='all'?allActivityRows.filter(row=>!['velo','course'].includes(displayFamily(row))):allActivityRows))+p74TopSessionsMarkup(allActivityRows)+
+      '<section class="p74-fit-section" aria-labelledby="p74-fit-heading"><div class="p74-top-head"><div><h4 id="p74-fit-heading">Mes temps depuis mes fichiers FIT / GPX / TCX</h4><p>Estimation privée sur relevés horodatés. Lance le calcul si tes fichiers personnels sont déjà conservés. Aucun chrono officiel ni doublon créé.</p></div><span class="p50-chip">Garmin et fichiers originaux</span></div><div id="dnp-efforts"></div></section>'+
+      '<details class="p72-optional"><summary>Mes autres repères personnels</summary><div id="p52-personal-reperes"></div></details>'+
+      '<p class="p72-privacy">🔒 Les temps issus de Strava sont présentés uniquement dans ton espace privé lorsqu’ils sont disponibles. Les données Garmin ou fichiers personnels restent séparées : aucune donnée de l’API Strava n’est utilisée pour entraîner le Coach IA ou homologuer un chrono communautaire. La visibilité des séances et des résultats dépend de leurs autorisations.</p>'+
+      '<details class="p51-effort-explanation"><summary>Pourquoi certaines distances manquent-elles ?</summary><p>Strava : '+number(coverage.loaded,0)+' activité(s) avec des détails disponibles sur '+number(coverage.imported,0)+' importée(s). Toutes ne contiennent pas de meilleurs efforts.</p><p>Les fichiers originaux FIT/GPX/TCX peuvent servir à calculer des performances personnelles estimées à partir des relevés horodatés. Les séances complètes affichent séparément les records de volume, de durée et de D+. Aucun chrono homologué n’est créé sans vérification indépendante.</p></details></section>';
     root.querySelectorAll('[data-effort-sport]').forEach(button => button.addEventListener('click', () => {
       effortsState.sport = button.dataset.effortSport;
+      effortsState.environment='all';
       rerenderFocus(() => renderEfforts(root), button);
     }));
     const year = root.querySelector('#p50-effort-year');
@@ -15557,6 +15714,14 @@ const oldRace=window.race812Open;window.race812Open=function(c){oldRace(c);const
     }));
     root.querySelectorAll('[data-dv7-session]').forEach(button=>button.addEventListener('click',()=>{
       if(button.dataset.dv7Session)openActivity(button.dataset.dv7Session);
+    }));
+    root.querySelectorAll('[data-p74-metric]').forEach(button => button.addEventListener('click', () => {
+      effortsState.topMetric = button.dataset.p74Metric;
+      rerenderFocus(() => renderEfforts(root), button);
+    }));
+    root.querySelectorAll('[data-p74-activity]').forEach(button => button.addEventListener('click', () => {
+      const id = String(button.dataset.p74Activity || '');
+      if(id && sessions().some(s => String(sessionInfo(s).id) === id)) openActivity(id);
     }));
     root.querySelectorAll('[data-benchmark-sport]').forEach(button => button.addEventListener('click', () => { const candidates = allActivityRows.filter(row => displayFamily(row) === button.dataset.benchmarkSport && (effortsState.year === 'all' || row.year === effortsState.year) && ((row.distanceKm || 0) > 0 || (row.durationSeconds || 0) > 0)); candidates.sort((a, b) => ((b.distanceKm || 0) - (a.distanceKm || 0)) || ((b.durationSeconds || 0) - (a.durationSeconds || 0)) || b.sortTime - a.sortTime); if (candidates[0]) openActivity(candidates[0].id); }));
     window.DopamineNativePerformance?.render(root.querySelector('#dnp-efforts'),{sport:effortsState.sport,year:effortsState.year,environment:effortsState.environment});
@@ -21375,27 +21540,33 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     try{
       await verifyUser(owner);
       const mayHandleReports=['admin','moderator'].includes(state.reviewerRole);
-      const [segmentResult,reportResult]=await Promise.all([
+      const [segmentResult,legacyResult,reportResult]=await Promise.all([
         c.from(SEGMENTS).select('id,created_by,creator_alias,title,event_name,sport,points,distance_m,created_at,is_active,review_status,review_note,reviewed_at,review_revision')
           .eq('is_active',true).eq('review_status','pending').order('created_at',{ascending:true}).limit(50),
+        // Pre-moderation V1 segments must remain visible but can now be checked voluntarily.
+        c.from(SEGMENTS).select('id,created_by,creator_alias,title,event_name,sport,points,distance_m,created_at,is_active,review_status,review_note,reviewed_at,review_revision')
+          .eq('is_active',true).eq('review_status','approved').is('reviewed_at',null).order('created_at',{ascending:true}).limit(50),
         mayHandleReports
          ? c.from(REPORTS).select('id,segment_id,reason,details,created_at,resolution').eq('resolution','open').order('created_at',{ascending:true}).limit(50)
          : Promise.resolve({data:[],error:null})
       ]);
       if(account()!==owner||!state.moderating)return;
-      if(segmentResult.error)throw segmentResult.error;if(reportResult.error)throw reportResult.error;
+      if(segmentResult.error)throw segmentResult.error;if(legacyResult.error)throw legacyResult.error;if(reportResult.error)throw reportResult.error;
       let rows=Array.isArray(segmentResult.data)?segmentResult.data:[];
+      const oldRows=Array.isArray(legacyResult.data)?legacyResult.data:[];
+      rows=rows.concat(oldRows.filter(x=>!rows.some(r=>String(r.id)===String(x.id))));
       state.reportRows=Array.isArray(reportResult.data)?reportResult.data:[];
       const ids=[...new Set(state.reportRows.map(x=>String(x.segment_id)))].filter(id=>!rows.some(r=>String(r.id)===id));
       if(ids.length){const extra=await c.from(SEGMENTS).select('id,created_by,creator_alias,title,event_name,sport,points,distance_m,created_at,is_active,review_status,review_note,reviewed_at,review_revision').in('id',ids).limit(100);if(extra.error)throw extra.error;rows=rows.concat(extra.data||[]);}
       if(account()!==owner||!state.moderating)return;
       state.reviewRows=rows.filter(r=>validPoints(r.points));out.replaceChildren();
-      $('dcs-reviewer-status').textContent=state.reviewRows.length+' dossier(s) affiché(s) (50 plus anciens au maximum) · '+state.reportRows.length+' signalement(s) affiché(s).';
+      $('dcs-reviewer-status').textContent=state.reviewRows.length+' dossier(s) affiché(s) : propositions en attente et anciens segments à confirmer (jusqu’à 50 de chaque) · '+state.reportRows.length+' signalement(s).';
       if(!state.reviewRows.length){out.append(node('p','Aucun segment à contrôler pour le moment.','dcs-empty'));drawMapLayers();return;}
       state.reviewRows.forEach(row=>{
         const box=node('article',null,'dcs-review-card');
         box.append(node('strong',String(row.title||'Segment')));
         box.append(node('p','Pseudo déclaré : '+String(row.creator_alias||'Créateur non renseigné')+' · '+(sportNames[row.sport]||row.sport)+' · '+fmt(Number(row.distance_m||0))+' · '+reviewLabel(row)));
+        if(row.review_status==='approved'&&!row.reviewed_at)box.append(node('p','Segment historique : déjà visible, mais sans contrôle humain enregistré. Sa validation pourra nécessiter une correction des points GPS (250 m maximum à pied).','dcs-small'));
         const reports=state.reportRows.filter(x=>String(x.segment_id)===String(row.id));
         if(reports.length){box.append(node('p',reports.length+' signalement(s) ouvert(s) · '+reports.map(x=>x.reason).join(', ')));reports.forEach(rep=>box.append(node('p','Alerte : '+String(rep.details||'Aucune précision'),'dcs-small')));}
         const actions=node('div',null,'dcs-review-actions');
@@ -21403,7 +21574,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
           state.selectedId=row.id;drawMapLayers();selectSegment(row.id,true);
           $('dcs-map-title').textContent='Contrôle · '+String(row.title||'Segment');
         }));
-        if(!reports.length)actions.append(button('Valider / rejeter',()=>openModeration(row.id,null)));
+        if(!reports.length)actions.append(button(row.review_status==='approved'&&!row.reviewed_at?'Vérifier cet ancien segment':'Valider / rejeter',()=>openModeration(row.id,null)));
         else{
           reports.forEach(report=>actions.append(button('Traiter alerte',()=>openModeration(row.id,report.id))));
           actions.append(node('p','Résoudre les signalements avant de valider ce segment.','dcs-small'));
@@ -22424,20 +22595,47 @@ dialog.dn89-panel.dn-center.dn-session-preview[open]{width:min(700px,calc(100vw 
 .dgov-badge{display:inline-flex;border:1px solid #fb923c;border-radius:20px;padding:2px 8px;font-size:.68rem;color:#fdba74}
 @media(max-width:600px){.dgov-wrap{padding:12px}.dgov-head h2{font-size:1rem}}
 </style>
-<script id="dopamine-governance-v6">
+
+<style id="dopamine-governance-v73-tweaks">
+/* V7.3 : verification UUID et permissions pre-MFA, couleurs des disciplines preservees. */
+.dgov-dialog .dgov-locked{border:1px solid #d97706;border-radius:9px;background:#3f2617;padding:12px;color:#fde68a;font-size:.84rem}
+.dgov-dialog .dgov-confirm{display:flex;align-items:flex-start;gap:9px;font-size:.78rem;color:#d8e4ec;line-height:1.45}
+.dgov-dialog .dgov-confirm input{width:18px;height:18px;margin:1px 0 0;accent-color:#f97316;flex:none}
+.dgov-dialog .dgov-meta{overflow-wrap:anywhere;word-break:break-word}
+.dgov-dialog .dgov-roles select{flex:1;min-width:190px}
+.dgov-dialog button:disabled{filter:grayscale(.4);opacity:.47;cursor:not-allowed}
+@media (max-width:600px){.dgov-dialog .dgov-actions input{width:100%}.dgov-dialog .dgov-card button{max-width:100%}}
+</style>
+
+<script id="dopamine-v73-garmin-segments-link">
+(function(root,doc){
+ 'use strict';
+ const button=doc.getElementById('dcs-open-garmin');if(!button)return;
+ button.addEventListener('click',()=>{
+  const panel=root.DopamineGarminPersonalPreview;
+  if(!panel||typeof panel.open!=='function'){root.alert('La fenêtre Garmin est indisponible dans cette version.');return;}
+  try{const r=panel.open();if(r&&typeof r.catch==='function')r.catch(e=>root.alert(String(e?.message||'Garmin indisponible.')));}
+  catch(e){root.alert(String(e?.message||'Garmin indisponible.'));}
+ });
+})(window,document);
+</script>
+<script id="dopamine-governance-v7-3">
 /* V6: interface de gouvernance. AUCUN privilege depuis le navigateur:
  * tous les changements de role sont controles par les RPC SQL (auth.uid). */
 (function(root,doc){
  'use strict';
- if(root.DopamineGovernanceV6)return;
+ if(root.DopamineGovernanceV7)return;
  const db=()=>{try{return typeof supabaseClient!=='undefined'?supabaseClient:null;}catch(_){return null;}};
  const account=()=>{try{return typeof activeUserId!=='undefined'?String(activeUserId||''):'';}catch(_){return '';}};
  const $=(tag,text,klass)=>{const e=doc.createElement(tag);if(text!=null)e.textContent=String(text);if(klass)e.className=klass;return e;};
- let owner='',nonce=0,role='',isPrimary=false,rows=[],members=[],mode='decisions',query='',busy=false,notice='',mounted=false;
+ // UI convenience ONLY. Actual permissions are verified by the Supabase RPC (auth.uid + primary admin + aal2).
+ const FOUNDER_UUID='292393dc-726a-4055-9d99-ba64ce499e00';
+ const validUuid=value=>/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value||'').trim());
+ let owner='',nonce=0,role='',isPrimary=false,rows=[],members=[],mode='decisions',query='',busy=false,notice='',mfaLevel='aal1';
  const dialog=$('dialog',null,'dgov-dialog');dialog.setAttribute('aria-labelledby','dgov-title');doc.body.append(dialog);
- function reset(){nonce++;owner=account();role='';isPrimary=false;rows=[];members=[];query='';notice='';busy=false;dialog.close?.();doc.querySelectorAll('.dgov-notifications-tab').forEach(x=>x.remove());}
+ function reset(){nonce++;owner=account();role='';isPrimary=false;rows=[];members=[];query='';notice='';busy=false;mfaLevel='aal1';dialog.close?.();doc.querySelectorAll('.dgov-notifications-tab').forEach(x=>x.remove());}
  function ok(id,seq){return id&&id===account()&&id===owner&&seq===nonce;}
- function nameRole(r){return ({admin:'Administrateur',moderator:'Modérateur',validator:'Validateur',user:'Sportif'})[r]||'Sportif';}
+ function nameRole(r){return ({admin:'Administrateur',moderator:'Modérateur',validator:'Superviseur des segments',user:'Sportif'})[r]||'Non vérifiable';}
  function actionName(a){return ({approve:'Approuvé',reject:'Correction demandée',suspend:'Suspendu',report_dismissed:'Signalement classé'})[a]||a;}
  function showError(err){return String(err?.message||err||'Erreur technique').slice(0,240);}
  async function auth(id){const c=db();if(!id||!c?.auth?.getUser)throw new Error('Connexion requise.');const a=await c.auth.getUser();if(a.error||String(a.data?.user?.id||'')!==id||account()!==id)throw new Error('Le compte connecté a changé.');return c;}
@@ -22450,9 +22648,15 @@ dialog.dn89-panel.dn-center.dn-session-preview[open]{width:min(700px,calc(100vw 
    if(!ok(id,seq))return;
    if(r.error||!['admin','moderator','validator'].includes(r.data?.role)){role='';isPrimary=false;showTab();return;}
    role=r.data.role;
-   const rights=role==='admin'?await c.rpc('dgov_is_owner'):null;
+   // Show founder-only controls by known founder account UUID, never grant permissions in JS.
+   // The installed SQL function dgov_set_role independently verifies primary_admin and aal2.
+   isPrimary=role==='admin'&&id===FOUNDER_UUID;
+   mfaLevel='aal1';
+   try{
+     const assurance=await c.auth.mfa?.getAuthenticatorAssuranceLevel?.();
+     if(!assurance?.error&&assurance?.data?.currentLevel==='aal2')mfaLevel='aal2';
+   }catch(_){/* Fail closed: changes remain disabled. */}
    if(!ok(id,seq))return;
-   isPrimary=rights?.error?false:rights?.data===true;
    showTab();
    await loadDecisions(false);
   }catch(_){if(ok(id,seq)){role='';isPrimary=false;showTab();}}
@@ -22483,7 +22687,7 @@ dialog.dn89-panel.dn-center.dn-session-preview[open]{width:min(700px,calc(100vw 
   head.append(intro);appendButton(head,'Fermer',close);wrap.append(head);
   const nav=$('nav',null,'dgov-tabs');nav.setAttribute('aria-label','Gestion des segments');
   [['decisions','Journal des décisions'],['pending','Segments à valider'],...(isPrimary?[['team','Équipe et permissions']]:[])].forEach(([id,label])=>{
-    const b=appendButton(nav,label,()=>{mode=id;render();if(id==='decisions')loadDecisions();if(id==='team'&&!members.length)notify('Recherche un sportif déjà inscrit, avec au moins deux caractères.');});
+    const b=appendButton(nav,label,()=>{mode=id;render();if(id==='decisions')loadDecisions();if(id==='team'&&!members.length)notify('Colle un UUID récupéré dans Supabase → Authentication → Users.');});
     b.setAttribute('aria-selected',String(mode===id));
   });wrap.append(nav);
   const message=$('p',notice,'dgov-status');message.setAttribute('role','status');wrap.append(message);
@@ -22495,27 +22699,50 @@ dialog.dn89-panel.dn-center.dn-session-preview[open]{width:min(700px,calc(100vw 
       root.DopamineCommunitySegments?.open?.();root.DopamineCommunitySegments?.openReview?.();
     },'dgov-primary');
   }else if(mode==='team'&&isPrimary){
-    content.append($('p','Attribue un rôle à un compte À LA DOPAMINE déjà existant. Les identifiants Garmin et Strava restent privés.','dgov-muted'));
-    const bar=$('div',null,'dgov-actions');const input=$('input',null,'dgov-input');input.type='search';input.placeholder='Pseudonyme (2 caractères minimum)';input.autocomplete='off';input.value=query;input.setAttribute('aria-label','Pseudonyme du sportif');bar.append(input);
-    appendButton(bar,'Rechercher',()=>{query=input.value.trim();loadMembers();},'dgov-primary');
-    content.append(bar);
+    content.append($('p','Recherche par UUID Supabase uniquement. Le pseudonyme sert à reconnaître le compte, jamais à identifier son rôle.','dgov-muted'));
+    const box=$('div',null,'dgov-card');
+    box.append($('strong','Vérifier un compte avant attribution'));
+    const bar=$('div',null,'dgov-actions');
+    const input=$('input',null,'dgov-input');input.type='text';input.inputMode='text';input.maxLength=36;
+    input.placeholder='UUID du compte (36 caractères)';input.autocomplete='off';input.value=query;
+    input.setAttribute('aria-label','UUID exact depuis Supabase Authentication Users');input.style.flex='1 1 290px';
+    input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();query=input.value.trim();members=[];loadMembers();}});
+    bar.append(input);
+    appendButton(bar,'Vérifier cet UUID',()=>{query=input.value.trim();members=[];loadMembers();},'dgov-primary');
+    box.append(bar);content.append(box);
+    if(mfaLevel!=='aal2'){
+      const m=$('p','Double authentification encore en attente : consultation possible, mais attribution et révocation désactivées tant qu’une session aal2 n’est pas active.','dgov-locked');
+      content.append(m);
+    }
     for(const member of members){
-      const card=$('div',null,'dgov-card');card.append($('strong',member.username||'Sportif'),$('span','Rôle actuel : '+nameRole(member.staff_role),'dgov-meta'));
-      appendButton(card,'Voir son profil public',async()=>{
-        const id=account(),target=String(member.user_id||'');
-        if(!id||!target||!isPrimary)return;
-        close();
-        if(typeof root.showPage!=='function'||root.showPage('profiles')===false)return;
-        try{
-          await root.loadDopamineProfiles?.();
-          if(id!==account())return;
-          await root.openDopamineAthleteProfile?.(target);
-        }catch(error){const el=doc.getElementById('dopamine-profile-message');if(el)el.textContent='Profil non disponible : '+showError(error);}
-      });
-      if(String(member.user_id)===owner){card.append($('span','Compte actuel','dgov-badge'));content.append(card);continue;}
-      const c=$('div',null,'dgov-roles');const select=$('select',null,'dgov-input');select.setAttribute('aria-label','Rôle de '+member.username);
-      [['user','Sportif (aucun droit de validation)'],['validator','Validateur'],['moderator','Modérateur'],['admin','Administrateur de secours']].forEach(([v,l])=>{const o=new Option(l,v);select.add(o);});select.value=member.staff_role||'user';c.append(select);
-      appendButton(c,'Enregistrer ce rôle',()=>setRole(member.user_id,member.username,select.value),'dgov-primary');card.append(c);content.append(card);
+      const card=$('div',null,'dgov-card');
+      card.append($('strong',member.username||'Compte à vérifier'),$('span','UUID : '+member.user_id,'dgov-meta'));
+      card.append($('span',member.profileFound?'Profil retrouvé dans À LA DOPAMINE. Vérifie également son e-mail dans Supabase.':'Profil non lisible depuis le site : vérifie impérativement le compte dans Supabase.','dgov-meta'));
+      if(member.profileFound){
+        appendButton(card,'Voir son profil public',async()=>{
+          const id=account(),target=String(member.user_id||'');if(!id||!target||!isPrimary)return;
+          close();if(typeof root.showPage!=='function'||root.showPage('profiles')===false)return;
+          try{await root.loadDopamineProfiles?.();if(id!==account())return;await root.openDopamineAthleteProfile?.(target);}
+          catch(error){const el=doc.getElementById('dopamine-profile-message');if(el)el.textContent='Profil indisponible : '+showError(error);}
+        });
+      }
+      if(String(member.user_id)===owner||String(member.user_id)===FOUNDER_UUID){
+        card.append($('span','Compte principal protégé : modification interdite','dgov-badge'));content.append(card);continue;
+      }
+      const c=$('div',null,'dgov-roles');
+      const select=$('select',null,'dgov-input');select.setAttribute('aria-label','Rôle à attribuer');
+      select.add(new Option('Choisir une action…',''));
+      [['validator','Superviseur des segments'],['moderator','Modérateur'],['admin','Administrateur de secours'],['user','Retirer toutes les responsabilités']]
+        .forEach(([v,l])=>select.add(new Option(l,v)));
+      c.append(select);card.append(c);
+      const label=$('label',null,'dgov-confirm');
+      const agree=$('input');agree.type='checkbox';agree.setAttribute('aria-label','Identité vérifiée dans Supabase');
+      label.append(agree,doc.createTextNode(' J’ai vérifié cet UUID et l’e-mail du titulaire dans Supabase → Authentication → Users.'));
+      card.append(label);
+      const save=appendButton(card,'Confirmer l’attribution ou la révocation',()=>setRole(member.user_id,member.username||member.user_id,select.value),'dgov-primary');
+      const update=()=>{save.disabled=!agree.checked||!select.value||mfaLevel!=='aal2'||busy;};
+      agree.addEventListener('change',update);select.addEventListener('change',update);update();
+      content.append(card);
     }
   }else{
     const top=$('div',null,'dgov-actions');appendButton(top,'Actualiser les décisions',()=>loadDecisions());
@@ -22542,18 +22769,36 @@ dialog.dn89-panel.dn-center.dn-session-preview[open]{width:min(700px,calc(100vw 
   }catch(e){if(ok(id,seq))notify(showError(e));}
  }
  async function loadMembers(){
-  if(!isPrimary||query.trim().length<2){notify('Entre au moins deux caractères du pseudonyme.');return;}
-  const id=account(),seq=nonce;
-  try{const c=await auth(id);const r=await c.rpc('dgov_members',{p_search:query.trim()});if(!ok(id,seq))return;
-   if(r.error)throw r.error;members=Array.isArray(r.data)?r.data:[];notice=members.length?'':'Aucun compte correspondant.';render();
-  }catch(e){if(ok(id,seq))notify(showError(e));}
+  const uuid=query.trim().toLowerCase();
+  if(!isPrimary){notify('Réservé à l’administrateur principal.');return;}
+  if(!validUuid(uuid)){notify('UUID invalide : copie exactement les 36 caractères depuis Supabase.');return;}
+  if(uuid===FOUNDER_UUID){members=[{user_id:uuid,username:'Administrateur principal',profileFound:false}];notice='Compte principal protégé.';render();return;}
+  const id=account(),seq=nonce;let found=null;
+  try{
+   const c=await auth(id);
+   // Public profiles may be hidden by RLS. Never interpret an invisible profile as a nonexistent auth account.
+   const r=await c.from('profiles').select('id,username').eq('id',uuid).maybeSingle();
+   if(!ok(id,seq))return;
+   if(!r.error&&r.data?.id===uuid)found=r.data;
+   members=[{user_id:uuid,username:found?.username||'Profil non consultable',profileFound:!!found}];
+   notice=found?'Vérifie l’e-mail du compte dans Supabase avant de confirmer.':'Profil non accessible : vérifie l’UUID et l’e-mail dans Supabase avant de confirmer.';
+   render();
+  }catch(e){if(ok(id,seq)){members=[];notify('Impossible de vérifier la recherche : '+showError(e));}}
  }
  async function setRole(target,username,next){
-  if(!isPrimary||busy||!target||!['user','validator','moderator','admin'].includes(next))return;
-  if(!root.confirm('Attribuer « '+nameRole(next)+' » à '+username+' ? Ce changement modifie ses droits sur les segments.'))return;
+  if(!isPrimary||busy||!validUuid(target)||!['user','validator','moderator','admin'].includes(next)||target===FOUNDER_UUID)return;
+  if(mfaLevel!=='aal2'){notify('Action en attente : double authentification aal2 obligatoire.');return;}
+  if(!root.confirm('Confirmer pour le compte '+username+' ('+target+') : '+nameRole(next)+' ? Cette opération modifie les droits dans Supabase.'))return;
   const id=account(),seq=nonce;busy=true;
-  try{const c=await auth(id);const r=await c.rpc('dgov_set_role',{p_target:target,p_role:next});if(!ok(id,seq))return;
-   if(r.error)throw r.error;notice='Rôle enregistré côté Supabase pour '+username+'.';await loadMembers();
+  try{
+    const c=await auth(id);
+    const assurance=await c.auth.mfa?.getAuthenticatorAssuranceLevel?.();
+    if(assurance?.error||assurance?.data?.currentLevel!=='aal2')throw new Error('Double authentification aal2 requise.');
+    // IMPORTANT: exact argument names from the installed RPC (no more p_target).
+    const r=await c.rpc('dgov_set_role',{p_user_id:target,p_role:next});
+    if(!ok(id,seq))return;
+    if(r.error)throw r.error;
+    members=[];query='';notice='Opération confirmée par Supabase pour '+username+'.';render();
   }catch(e){if(ok(id,seq))notify(showError(e));}finally{busy=false;}
  }
  async function markOne(noteId){
@@ -22568,7 +22813,7 @@ dialog.dn89-panel.dn-center.dn-session-preview[open]{width:min(700px,calc(100vw 
  doc.addEventListener('click',e=>{if(e.target?.closest?.('.dn-center-bell')){queueMicrotask(refreshRights);}},true);
  doc.addEventListener('dopamine:segment-review-updated',()=>{if(role)loadDecisions(false);});
  db()?.auth?.onAuthStateChange?.((evt)=>{if(evt==='SIGNED_OUT'||owner!==account())reset();});
- root.DopamineGovernanceV6=Object.freeze({open,refreshRights,version:6});
+ root.DopamineGovernanceV7=Object.freeze({open,refreshRights,version:'7.3'});
 })(window,document);
 </script>
 
