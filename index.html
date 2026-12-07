@@ -23185,6 +23185,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     if(state.rows.some(r=>String(r.id)===uid)){selectSegment(uid,true);return true;}
     return false;
   },openSpecific:openSpecificV99,browsePublic:browsePublicV99,refresh:load,loadMore,
+    loadRelief:(id)=>loadElevation(String(id||state.selectedId||''),false),
     setDirectionPreview:reverse=>{
       if(!state.selectedId||state.mode!=='browse'||state.moderating)return false;
       state.reversePreview=!!reverse;drawMapLayers();return true;
@@ -25977,13 +25978,15 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
  async function auth(){const owner=current(),client=db();if(!owner||!client)throw Error('Connecte-toi au site.');
    const {data,error}=await client.auth.getSession();if(error||!data?.session?.access_token||String(data.session.user?.id)!==owner)throw Error('Connexion Supabase expir\u00e9e.');
    return {owner,client,token:data.session.access_token};}
+ let verifierRouteMissing=false;
  async function serverVerify(id){
+   if(verifierRouteMissing)throw Error('La route /api/segments/verify est absente. La vérification GPS automatique est suspendue ; tes données privées sont conservées.');
    const state=await auth(),response=await fetch('/api/segments/verify',{method:'POST',
      headers:{Authorization:'Bearer '+state.token,'Content-Type':'application/json'},
      cache:'no-store',body:JSON.stringify({sessionId:id})});
    const r=await response.json().catch(()=>({}));if(current()!==state.owner)throw Error('Le compte a chang\u00e9.');
    if(!response.ok){
-     if(response.status===404&&r.code!=='activity_missing')throw Error('Route de v\u00e9rification absente : d\u00e9ploie api/segments/verify.mjs dans Vercel.');
+     if(response.status===404&&r.code!=='activity_missing'){verifierRouteMissing=true;throw Error('Route de v\u00e9rification absente : d\u00e9ploie api/segments/verify.mjs dans Vercel.');}
      if(response.status===503)throw Error('Serveur non pr\u00eat : installe SQL22 et les variables Vercel. '+String(r.error||'').slice(0,90));
      if(response.status===409)throw Error('Relev\u00e9s priv\u00e9s non encore enregistr\u00e9s dans Supabase.');
      throw Error(String(r.error||'Contr\u00f4le GPS serveur refus\u00e9.').slice(0,170));
@@ -25993,6 +25996,7 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
  }
  function enqueue(ids,automatic){
    ensure();current();
+   if(verifierRouteMissing){message='La route /api/segments/verify n\u2019est pas d\u00e9ploy\u00e9e. Analyse GPS suspendue, aucun chrono homologu\u00e9.';render();return;}
    for(const id of ids){const sid=String(id||'');if(!/^\d{1,16}$/.test(sid)||seen.has(sid))continue;seen.add(sid);queued.push({id:sid,owner:account});}
    if(!queued.length&&automatic)return;
    if(!automatic)message='Recherche et homologation GPS en cours...';render();
@@ -26011,7 +26015,7 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
          message=`${finished} sortie(s) contr\u00f4l\u00e9e(s) \u00b7 ${n} passage(s) v\u00e9rifi\u00e9(s) sur la derni\u00e8re. `+
            (result.limited?'Recherche limit\u00e9e aux 200 premiers segments.':'Aucun chrono publi\u00e9 sans accord.');
          doc.dispatchEvent(new CustomEvent('dopamine:segment-server-verified',{detail:{accountId:job.owner,sessionId:job.id,passes:n,private:true}}));
-       }catch(e){if(current()!==job.owner)break;errors++;message='S\u00e9ance '+job.id+' : '+String(e.message||'Erreur serveur').slice(0,180);}
+       }catch(e){if(current()!==job.owner)break;errors++;message='S\u00e9ance '+job.id+' : '+String(e.message||'Erreur serveur').slice(0,180);if(verifierRouteMissing){queued.length=0;seen.clear();}}
        seen.delete(job.id);render();
      }
    }finally{processing=false;render();}
@@ -26046,7 +26050,7 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
  root.DopamineSegmentServerV949=Object.freeze({version:'9.4.9',verifyActivity:id=>enqueue([id],false),scanRecent:(n=5)=>{
    const S=root.DopamineActivityStreams,items=(S?.listActivities?.()||[]).filter(x=>['course','velo'].includes(x.sport)).slice(0,Math.max(1,Math.min(15,Number(n)||5)));
    enqueue(items.map(x=>String(x.id)),false);
- },status:()=>({owner:account,processing,pending:queued.length,finished,errors,records:recent.length,message}),reset:()=>{account='';current();render();}});
+ },status:()=>({owner:account,processing,pending:queued.length,finished,errors,records:recent.length,message}),reset:()=>{account='';verifierRouteMissing=false;current();render();}});
 })(window,document);
 
 </script>
@@ -26154,7 +26158,7 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
  async function open(options={}){if(!owner)await probe(false);if(!owner){root.DopamineSignupUI?.show?.('Connecte-toi puis confirme ton adresse e-mail avant de commencer.','info',false);$('auth-modal')?.style.setProperty('display','flex');return false;}
    if(options.restart===true){model.step=0;model.paused=false;}else model.paused=false;
    const dlg=$('adw-welcome-dialog');if(!dlg||!dlg.showModal)return false;
-   if(!dlg.open){previousFocus=doc.activeElement;dlg.showModal();}opened=true;save();render();$('adw-body')?.focus();return true;
+   if(!dlg.open){previousFocus=doc.activeElement;dlg.show();}opened=true;save();render();$('adw-body')?.focus();return true;
  }
  function pause(){const dlg=$('adw-welcome-dialog');if(dlg?.open)dlg.close();opened=false;
    if(owner&&!model.completed){model.paused=true;save(true);}else refreshResume();
@@ -27171,8 +27175,13 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
        db.from(CHOICES).select('choice_key,choice_value').eq('user_id',id)
      ]);
      if(token!==state.loadSequence||!same(id))return;
-     if(a.error)throw a.error;if(b.error)throw b.error;
-     state.review=a.data||{};state.choices=Object.fromEntries((b.data||[]).map(r=>[r.choice_key,r.choice_value]));state.loaded=true;state.errors='';render();document.dispatchEvent(new CustomEvent('dopamine:v911-loaded'));
+     let review=a;let fallbackNote='';
+     if(review.error&&(/onboarding_seen_at/i.test(String(review.error.message||''))||['42703','PGRST204'].includes(review.error.code))){
+       review=await db.from(TABLE).select('privacy_reviewed_at,permissions_reviewed_at,notifications_reviewed_at').eq('user_id',id).maybeSingle();
+       fallbackNote='Suivi du tutoriel non synchronisé : exécute le SQL complémentaire V9.14 puis actualise.';
+     }
+     if(review.error)throw review.error;if(b.error)throw b.error;
+     state.review={onboarding_seen_at:null,...(review.data||{})};state.choices=Object.fromEntries((b.data||[]).map(r=>[r.choice_key,r.choice_value]));state.loaded=true;state.errors=fallbackNote;render();document.dispatchEvent(new CustomEvent('dopamine:v911-loaded'));
      // Les nouveautés facultatives peuvent avoir été filtrées avant la fin du chargement des choix.
      root.DopamineNotifications?.refresh?.(true);
    }catch(e){if(token===state.loadSequence&&same(id)){state.loaded=false;state.errors='Choix non synchronisés : '+String(e.message||'erreur Supabase')+'. Exécute le SQL V9.11 en préproduction puis recharge la page.';render();}}
@@ -27452,5 +27461,154 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
  const altContent=$('dcs-elevation-content');if(altContent){let timer=null;new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(()=>{if(selected)render();},65);}).observe(altContent,{childList:true,subtree:true});}
 })();
 </script>
+<!-- A LA DOPAMINE V9.14 : accueil non bloquant, transmission de profil, relief et fiche segment pleine largeur. -->
+<style id="dopamine-v914-style">
+/* Le tutoriel reste visible mais n'emprisonne plus la navigation dans une boite modale. */
+#adw-welcome-dialog[open]{position:fixed!important;inset:auto 16px 16px auto!important;margin:0!important;z-index:21000!important;width:min(470px,calc(100vw - 32px))!important;max-height:min(80dvh,740px)!important;max-width:calc(100vw - 32px)!important;padding:0!important;box-sizing:border-box!important;box-shadow:0 12px 56px #000b!important}
+#adw-welcome-dialog .adw-head{padding:13px 17px 10px!important}
+#adw-welcome-dialog .adw-head h2{font-size:18px!important}
+#adw-welcome-dialog .adw-body{padding:12px 17px!important}
+#adw-welcome-dialog .adw-bottom{position:sticky;bottom:0;background:#0d1724;padding:12px 17px!important;z-index:1}
+#adw-welcome-dialog .adw-footer-status{padding:4px 17px 11px}
+#adw-welcome-dialog #adw-close{position:relative;min-width:42px;min-height:42px}
+#adw-welcome-dialog::backdrop{display:none!important}
+#p914-review-card{margin:12px 0;padding:15px 16px;border:1px solid #5b7c8e;border-radius:12px;background:#102839;color:#e5f4ff}
+#p914-review-card h4{margin:0 0 7px;font-size:.95rem;color:#fff}
+#p914-review-card p{margin:7px 0;font-size:.79rem;line-height:1.55;color:#c2d6e5}
+#p914-review-card[data-status="pending"]{border-color:#d29a55;background:#2b281f}
+#p914-review-card[data-status="approved"]{border-color:#40a886;background:#15332b}
+#p914-review-card[data-status="rejected"],#p914-review-card[data-status="needs_changes"]{border-color:#e08e67;background:#362722}
+#p914-review-card .p914-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}
+#p914-review-card button{border:1px solid #e8ba84;background:#f6a15c;color:#172131;border-radius:8px;font-weight:800;font-size:.82rem;padding:10px 14px;cursor:pointer;min-height:42px}
+#p914-review-card button:disabled{opacity:.6;cursor:not-allowed}
+#p914-review-card small{font-size:.73rem;color:#b9d1df}
+#view-gps .dcs-shell,#view-gps .dcs-content,#view-gps .dcs-content>#d99-stage,#view-gps #d99-stage,#view-gps #d99-stage.d99-has-selection{box-sizing:border-box!important;width:100%!important;min-width:0!important;max-width:none!important}
+#view-gps #d99-stage,#view-gps #d99-stage.d99-has-selection{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:12px!important}
+#view-gps #d913-summary,#view-gps #d913-reverse-info,#view-gps #d99-stage>.dcs-map-panel,#view-gps #d99-stage>.dcs-score{box-sizing:border-box!important;flex:none!important;align-self:stretch!important;width:100%!important;min-width:0!important;max-width:none!important;margin-left:0!important;margin-right:0!important}
+#view-gps #d913-summary{order:0!important}
+#view-gps #d99-stage>.dcs-map-panel{order:1!important}
+#view-gps #d99-stage>.dcs-score{order:2!important;min-height:110px!important}
+#view-gps #d99-stage.d913-reverse>.dcs-score{display:block!important}
+#view-gps #d99-stage.d913-reverse>.dcs-score > :not(.d914-return-empty){display:none!important}
+#view-gps #d913-reverse-info{order:3!important;margin-top:0!important}
+#view-gps .d914-return-empty{padding:14px;background:#142839;border:1px solid #5b7890;border-radius:9px;color:#d8eefa;font-size:.8rem}
+#view-gps .d914-relief-status{margin:10px 0 0;padding:10px 12px;border:1px solid #3e657e;border-radius:8px;background:#0d2333;font-size:.77rem;line-height:1.6;color:#c5deee}
+#view-gps .d914-relief-status[data-error="true"]{border-color:#bb754f;color:#ffd2af;background:#31271f}
+#view-gps .d913-metrics{grid-template-columns:repeat(5,minmax(0,1fr))}
+#view-gps .d913-actions #d914-relief-retry{border-color:#ffa95a;background:#5c391e;color:#ffe4c1}
+#view-gps .dcs-score,.dcs-reviewer-panel,#view-gps #dcs-reviewer-panel{max-width:none}
+@media(max-width:900px){#view-gps .d913-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){#adw-welcome-dialog[open]{inset:auto 6px 6px 6px!important;width:calc(100vw - 12px)!important;max-height:75dvh!important;max-width:calc(100vw - 12px)!important}#adw-welcome-dialog .adw-bottom{padding:8px 12px!important}#view-gps .d913-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}#p914-review-card{padding:11px}}
+</style>
+<script id="dopamine-v914-profile-and-segments">
+(function(root,doc){'use strict';
+ if(root.DopamineFixV914)return;
+ const $=id=>doc.getElementById(id);
+ const owner=()=>{try{return typeof activeUserId!=='undefined'?String(activeUserId||''):'';}catch(_){return '';}};
+ const client=()=>{try{return typeof supabaseClient!=='undefined'?supabaseClient:root.supabaseClient||null;}catch(_){return null;}};
+ const element=(tag,txt,cls)=>{const n=doc.createElement(tag);if(txt!=null)n.textContent=txt;if(cls)n.className=cls;return n;};
+ let currentOwner='',request=null,fetchStamp=0,lastFetched=0,sendBusy=false,selectedId='',reliefStamp=0;
+ const reliefChecked=new Set();
+ const cleanError=e=>String(e?.message||e?.error_description||e||'Erreur inattendue').slice(0,200);
+ const setup=()=>root.DopamineSetupV911?.status?.()||{};
+ function makeReview(){const host=$('p911-setup');if(!host||$('p914-review-card'))return;
+   const card=element('section',null);card.id='p914-review-card';card.setAttribute('aria-label','Vérification de mon compte Dopamine');
+   card.append(element('h4','Vérification de mon profil Dopamine'));
+   const description=element('p','',null);description.id='p914-review-description';card.append(description);
+   const actions=element('div',null,'p914-actions');const button=element('button','Envoyer mon profil aux modérateurs');button.id='p914-send-review';button.type='button';button.addEventListener('click',send);actions.append(button);
+   const state=element('small','',null);state.id='p914-review-detail';state.setAttribute('role','status');state.setAttribute('aria-live','polite');actions.append(state);card.append(actions);
+   host.append(card);updateReview();
+ }
+ function updateReview(){const card=$('p914-review-card');if(!card)return;
+   const id=owner();if(currentOwner!==id){currentOwner=id;request=null;lastFetched=0;}
+   const ready=setup().loaded&&setup().essential===3&&root.DopamineProfileV96?.requiresCompletion?.()===false;
+   const status=request?.status||'';
+   card.dataset.status=status;
+   const desc=$('p914-review-description'),button=$('p914-send-review'),detail=$('p914-review-detail');
+   if(!id){desc.textContent='Connecte-toi pour transmettre ton profil à l’équipe de modération.';button.hidden=true;return;}
+   if(status==='approved'){desc.textContent='Profil approuvé par Dopamine. Les classements restent soumis aux autorisations et à la validation GPS.';button.hidden=true;return;}
+   if(status==='pending'){
+     desc.textContent='Ton profil figure dans la file « Vérifier les comptes » des modérateurs et administrateurs. Tu conserves tes données personnelles pendant l’examen.';
+     button.hidden=true;return;
+   }
+   if(!ready){desc.textContent='Renseigne ton prénom et ton nom, puis confirme Ma confidentialité et Mes autorisations. Répondre Non est valide : aucun partage n’est imposé.';
+     button.hidden=false;button.disabled=true;button.textContent='Compléter d’abord le profil';return;}
+   desc.textContent=status==='needs_changes'?'L’équipe demande une correction de ton profil. Après modification, tu peux le renvoyer en vérification.':status==='rejected'?'Ta demande précédente a été refusée. Corrige tes informations avant de refaire une demande.':'Ton profil est complet. Envoie-le pour examen : ni le tutoriel ni le formulaire ne l’approuvent automatiquement.';
+   button.hidden=false;button.disabled=sendBusy;button.textContent=status==='needs_changes'||status==='rejected'?'Renvoyer le profil à la modération':'Envoyer mon profil à la modération';
+   if(detail&&!detail.dataset.p914Error)detail.textContent=ready?'La validation sera faite par un modérateur, jamais automatiquement.':'';
+ }
+ async function fetchRequest(force=false){const id=owner(),db=client();if(!id||!db||!setup().loaded)return;
+   if(!force&&Date.now()-lastFetched<9000)return;lastFetched=Date.now();const stamp=++fetchStamp;
+   try{const r=await db.from('dopamine_identity_review_requests').select('status,revision,reason,submitted_at').eq('user_id',id).maybeSingle();
+     if(stamp!==fetchStamp||id!==owner())return;
+     if(r.error)throw r.error;request=r.data||null;const detail=$('p914-review-detail');if(detail){detail.dataset.p914Error='';detail.textContent=request?.reason&&request.status==='needs_changes'?'Motif : '+request.reason:'';}updateReview();
+   }catch(e){if(stamp===fetchStamp&&owner()===id){const detail=$('p914-review-detail');if(detail){detail.dataset.p914Error='1';detail.textContent='Statut indisponible : '+cleanError(e);}}}
+ }
+ async function send(){if(sendBusy)return;const id=owner(),db=client(),details=$('p914-review-detail');if(!id||!db)return;
+   const complete=setup().loaded&&setup().essential===3&&root.DopamineProfileV96?.requiresCompletion?.()===false;
+   if(!complete){if(details)details.textContent='Enregistre ton identité et confirme les deux choix requis avant l’envoi.';return;}
+   sendBusy=true;updateReview();if(details){details.dataset.p914Error='';details.textContent='Transmission sécurisée en cours…';}
+   try{const auth=await db.auth.getUser();if(auth.error||String(auth.data?.user?.id||'')!==id)throw Error('Connexion expirée : reconnecte-toi.');
+     const r=await db.rpc('dopamine_submit_profile_review_v914');if(r.error)throw r.error;
+     if(id!==owner())return;
+     if(!r.data||!['pending','approved'].includes(r.data.status))throw Error('Supabase n’a pas confirmé le dépôt de la demande.');
+     request={status:r.data.status};lastFetched=0;await fetchRequest(true);
+     if(details){details.dataset.p914Error='';details.textContent=r.data.status==='approved'?'Validation précédente conservée.':'Demande enregistrée. Elle est visible dans « Vérifier les comptes » des modérateurs.';}
+     root.DopamineNotifications?.refresh?.(true);
+   }catch(e){if(details){details.dataset.p914Error='1';details.textContent='Envoi non confirmé : '+cleanError(e)+'. Vérifie le SQL V9.14 et la connexion Supabase.';}}
+   finally{sendBusy=false;updateReview();}
+ }
+ function onGuideComplete(){const body=$('adw-body');if(!body)return;const s=root.DopamineWelcome?.status?.();
+   let b=$('p914-guide-send');if(s?.step!==6){b?.remove();return;}
+   if(b)return;b=element('button','Finaliser mon profil et demander la vérification','adw-button primary');b.type='button';b.id='p914-guide-send';
+   b.addEventListener('click',()=>{
+     root.DopamineWelcome?.pause?.();root.showPage?.('profile');root.selectProfileTab?.('privacy');
+     setTimeout(()=>{$('p914-review-card')?.scrollIntoView?.({behavior:'smooth',block:'center'});},150);
+   });body.append(b);
+ }
+ function updateReliefStatus(message,error=false){const n=$('d914-relief-status');if(n){n.textContent=message;n.dataset.error=String(error);}}
+ function formatMissing(loading=false){const cells=[...$('d913-metrics')?.querySelectorAll('.d913-metric strong')||[]];
+   for(const node of cells.slice(1))if(node.textContent==='—'||node.textContent==='— / —')node.textContent=loading?'Calcul IGN…':'Non disponible';
+ }
+ function getValidElevation(){const el=$('dcs-elevation-content');return !!el?.querySelector('.dcs-v8-metric strong');}
+ function setupRelief(){const card=$('d913-summary');if(!card||$('d914-relief-status'))return;
+   const status=element('p','Le D+, le D− et l’altitude seront chargés depuis le profil IGN s’il est disponible.','d914-relief-status');status.id='d914-relief-status';status.setAttribute('role','status');card.append(status);
+   const actions=card.querySelector('.d913-actions');if(actions){const b=element('button','Recalculer le relief','');b.type='button';b.id='d914-relief-retry';b.addEventListener('click',()=>loadRelief(true));actions.insertBefore(b,actions.firstChild);}
+   const score=$('d99-stage')?.querySelector('.dcs-score');if(score){const note=element('div','Sens inverse : aucun chrono officiel enregistré. Les records RAD, RDM, RDF, ADL et PR de l’aller ne sont pas repris pour le retour.','d914-return-empty');note.setAttribute('role','status');score.prepend(note);}
+ }
+ async function loadRelief(force=false){const id=selectedId;if(!id)return;
+   const stamp=++reliefStamp;const core=root.DopamineCommunitySegments;
+   if(getValidElevation()&&!force){updateReliefStatus('Relief IGN disponible : chiffres estimés à partir du tracé, indépendants du sens.');return;}
+   if(!core?.loadRelief){updateReliefStatus('Calcul IGN non raccordé dans cet index. Aucun dénivelé inventé.',true);return;}
+   if(!force&&reliefChecked.has(id)){const msg=$('dcs-elevation-message')?.textContent||'Relief non disponible.';updateReliefStatus(msg,/indisponible|absente|404|impossible/i.test(msg));formatMissing();return;}
+   reliefChecked.add(id);updateReliefStatus('Calcul des altitudes IGN en cours…');formatMissing(true);
+   const button=$('d914-relief-retry');if(button)button.disabled=true;
+   try{await core.loadRelief(id);if(stamp!==reliefStamp||selectedId!==id)return;
+     const available=getValidElevation(),msg=$('dcs-elevation-message')?.textContent||'';
+     updateReliefStatus(available?'Relief IGN chargé : D+, D− et altitudes estimés. '+msg:('Relief non calculé. '+(msg||'Vérifie la route /api/segments/elevation.')),!available);
+     if(!available)formatMissing();
+   }catch(e){if(stamp===reliefStamp){updateReliefStatus('Calcul IGN impossible : '+cleanError(e),true);formatMissing();}}
+   finally{if(button)button.disabled=false;}
+ }
+ function onSegmentSelected(event){const id=String(event.detail?.segment?.id||'');if(!id)return;
+   selectedId=id;++reliefStamp;setupRelief();
+   setTimeout(()=>{if(selectedId===id)loadRelief(false);},125);
+ }
+ function init(){makeReview();setupRelief();const profile=$('p50-panel-privacy');if(profile){new MutationObserver(()=>{if($('p911-setup')&&!$('p914-review-card'))makeReview();}).observe(profile,{childList:true,subtree:false});}
+   doc.addEventListener('dopamine:v911-loaded',()=>{makeReview();updateReview();fetchRequest(true);});
+   doc.addEventListener('dopamine:v96-probe-finished',()=>{updateReview();fetchRequest(true);});
+   doc.addEventListener('dopamine:v97-status-updated',updateReview);
+   doc.addEventListener('dopamine:dcs-selected',onSegmentSelected);
+   doc.addEventListener('dopamine:dcs-browse',()=>{selectedId='';++reliefStamp;});
+   doc.addEventListener('visibilitychange',()=>{if(!doc.hidden){updateReview();fetchRequest();}});
+   $('p911-setup')?.addEventListener('click',()=>setTimeout(updateReview,300));
+   const wizard=$('adw-body');if(wizard){let timer=0;new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(onGuideComplete,25);}).observe(wizard,{childList:true});}
+   onGuideComplete();setTimeout(()=>{makeReview();updateReview();fetchRequest(true);},900);
+ }
+ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',init,{once:true});else init();
+ root.DopamineFixV914=Object.freeze({version:'9.14',refreshProfile:()=>{updateReview();fetchRequest(true);},refreshRelief:()=>loadRelief(true)});
+})(window,document);
+</script>
+
 </body>
 </html>
