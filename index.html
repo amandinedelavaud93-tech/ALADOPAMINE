@@ -14084,6 +14084,7 @@ document.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;co
     }
     panel.append(body);
     if (typeof window.DopamineSegmentApprovalInbox !== 'undefined') {
+      window.DopamineSegmentApprovalInbox?.renderCached?.();
       queueMicrotask(() => window.DopamineSegmentApprovalInbox?.refresh());
     }
     const footer = el('div', '', 'dn-footer'), taskButton = button('', () => { state.tasks = !state.tasks; state.tasksShown = 15; render(); panel.querySelector('.dn-body').scrollTop = 0; }, 'dn-task-button');
@@ -14103,7 +14104,7 @@ document.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;co
   }
   function openCenter() {
     syncOwner(); if (!panel.open) opener = document.activeElement; state.active = 'all'; state.tasks = false; state.notice = ''; state.shown = 25;
-    render(); if (!panel.open) panel.showModal(); panel.querySelector('.dn-body').scrollTop = 0; refresh();
+    render(); if (!panel.open) panel.showModal(); window.DopamineSegmentApprovalInbox?.renderCached?.(); panel.querySelector('.dn-body').scrollTop = 0; refresh();
   }
   function closeDialogSafely(dialog, target) {
     dialog.close(); if (target?.isConnected && panel.open) target.focus({ preventScroll: true });
@@ -24211,24 +24212,34 @@ dialog.dn89-panel.dn-center.dn-session-preview[open]{width:min(700px,calc(100vw 
  function hide(){doc.querySelectorAll('.dsa-inbox,.dsa-bell-count').forEach(x=>x.remove());}
  function render(){
    const panel=dialog(),b=bell();
-   doc.querySelectorAll('.dsa-inbox,.dsa-bell-count').forEach(x=>x.remove());
-   if(!cache||cache.owner!==active()||!cache.approved)return;
+   if(!cache||cache.owner!==active()||!cache.approved){hide();return;}
    const count=cache.pending+cache.reports;
-   if(b&&count){const flag=doc.createElement('span');flag.className='dsa-bell-count';flag.textContent=count>99?'99+':String(count);flag.title=count+' segment(s) ou signalement(s) à traiter';b.append(flag);}
+   if(b){
+     let flag=b.querySelector('.dsa-bell-count');
+     if(count){if(!flag){flag=doc.createElement('span');flag.className='dsa-bell-count';b.append(flag);}flag.textContent=count>99?'99+':String(count);flag.title=count+' dossier(s) à modérer';}
+     else flag?.remove();
+   }
    if(!panel)return;
    const body=panel.querySelector('.dn-body');if(!body)return;
-   const box=doc.createElement('section');box.className='dsa-inbox';box.setAttribute('aria-label','Validations des segments');
-   const title=doc.createElement('h3');title.textContent='Segments · Validations humaines';box.append(title);
-   const info=doc.createElement('p');const roleLabel=cache.role==='admin'?'Administrateur':cache.role==='moderator'?'Modérateur':'Validateur';info.textContent=roleLabel+' · '+cache.pending+' segment(s) en attente'+(cache.role==='validator'?' (signalements traités par la modération)':' · '+cache.reports+' signalement(s) ouvert(s).');box.append(info);if(cache.error){const caution=doc.createElement('p');caution.textContent='Lecture des compteurs incomplète : vérifier les droits Supabase.';box.append(caution);}
-   const action=doc.createElement('button');action.type='button';action.textContent='Ouvrir les validations';
-   action.addEventListener('click',()=>{
-      if(active()!==cache?.owner)return;
-      if(panel.open)panel.close();
-      if(typeof root.showPage!=='function'||root.showPage('gps')===false)return;
-      root.DopamineCommunitySegments?.open?.();
-      root.DopamineCommunitySegments?.openReview?.();
-   });
-   box.append(action);body.prepend(box);
+   let box=body.querySelector('.dsa-inbox');
+   if(!box){
+     box=doc.createElement('section');box.className='dsa-inbox';box.setAttribute('aria-label','Validations des segments');
+     const title=doc.createElement('h3');title.textContent='Segments · Validations humaines';box.append(title);
+     const info=doc.createElement('p');info.className='dsa-summary';box.append(info);
+     const caution=doc.createElement('p');caution.className='dsa-warning';box.append(caution);
+     const action=doc.createElement('button');action.type='button';action.textContent='Ouvrir les validations';
+     action.addEventListener('click',()=>{
+       if(active()!==cache?.owner)return;
+       if(panel.open)panel.close();
+       if(typeof root.showPage!=='function'||root.showPage('gps')===false)return;
+       root.DopamineCommunitySegments?.open?.();
+       root.DopamineCommunitySegments?.openReview?.();
+     });box.append(action);body.prepend(box);
+   }
+   const label=cache.role==='admin'?'Administrateur':cache.role==='moderator'?'Modérateur':'Validateur';
+   const summary=label+' · '+cache.pending+' segment(s) en attente'+(cache.role==='validator'?' (signalements gérés par la modération)':' · '+cache.reports+' signalement(s) ouvert(s).');
+   const info=box.querySelector('.dsa-summary');if(info&&info.textContent!==summary)info.textContent=summary;
+   const warning=box.querySelector('.dsa-warning');if(warning){warning.hidden=!cache.error;if(cache.error)warning.textContent='Derniers compteurs connus : actualisation indisponible, réessaie.';}
  }
  async function refresh(){
    const id=active(),client=db();
@@ -24241,7 +24252,7 @@ dialog.dn89-panel.dn-center.dn-session-preview[open]{width:min(700px,calc(100vw 
        const au=await client.auth.getUser();if(active()!==id||token!==seq||au.error||String(au.data?.user?.id)!==id)return;
        const role=await client.from('dopamine_segment_reviewers').select('role').eq('user_id',id).maybeSingle();
        if(active()!==id||token!==seq)return;
-       if(role.error||!['admin','moderator','validator'].includes(role.data?.role)){cache=null;hide();return;}
+       if(role.error){if(cache?.owner===id&&cache.approved){cache.error=true;render();return;}cache=null;hide();return;}if(!['admin','moderator','validator'].includes(role.data?.role)){cache=null;hide();return;}
        const grantedRole=role.data.role;
        const mayHandleReports=grantedRole==='admin'||grantedRole==='moderator';
        const [p,r]=await Promise.all([
@@ -24253,14 +24264,14 @@ dialog.dn89-panel.dn-center.dn-session-preview[open]{width:min(700px,calc(100vw 
        if(active()!==id||token!==seq)return;
        cache={owner:id,role:grantedRole,approved:true,pending:safe(p.count),reports:mayHandleReports?safe(r.count):0,error:!!(p.error||r.error)};
        render();
-     }catch(_){if(active()===id&&token===seq){cache=null;hide();}}
+     }catch(_){if(active()===id&&token===seq){if(cache?.owner===id&&cache.approved){cache.error=true;render();}else{cache=null;hide();}}}
      finally{if(token===seq)request=null;}
    })();return request;
  }
  // Open is the relevant time to read the private moderation queue; avoid background polling.
  doc.addEventListener('click',e=>{if(e.target?.closest?.('.dn-center-bell')){queueMicrotask(refresh);}},true);
  doc.addEventListener('dopamine:segment-review-updated',()=>{cache=null;refresh();});
- root.DopamineSegmentApprovalInbox=Object.freeze({refresh});
+ root.DopamineSegmentApprovalInbox=Object.freeze({refresh,renderCached:render});
 })(window,document);
 </script>
 
@@ -25296,7 +25307,7 @@ dialog#dmfa77-dialog{position:fixed;inset:0;margin:auto!important;width:min(530p
  }
  function updateBellCount(rows){const bell=doc.querySelector('.dn-center-bell');if(!bell)return;let dot=bell.querySelector('.dsv9-bell-dot');if(!dot){dot=node('span','', 'dsv9-bell-dot');dot.setAttribute('aria-hidden','true');bell.append(dot);}dot.hidden=!rows.some(x=>x.is_notification&&!x.read_at);bell.title=dot.hidden?'Notifications Dopamine':'Notifications Dopamine · nouvelle évolution de classement';}
  function renderInbox(host,rows,compact=false){
-  clear(host);if(compact)host.append(node('h4','⚡ Classements et records'));const relevant=rows.filter(r=>r.is_notification||(r.is_share_offer&&r.offer_status==='offered'));if(!relevant.length){appendText(host,'Aucune alerte de classement pour le moment. Les chronos attendent la vérification GPS.','dsv9-small');return;}
+  clear(host);const relevant=rows.filter(r=>r.is_notification||(r.is_share_offer&&r.offer_status==='offered'));if(!relevant.length){if(compact){host.hidden=true;return;}appendText(host,'Aucune alerte de classement pour le moment.','dsv9-small');return;}host.hidden=false;if(compact)host.append(node('h4','⚡ Classements et records'));
   for(const r of relevant.slice(0,compact?4:24)){
    const item=node('div',null,'dsv9-feed-post');
    const heading=node('strong',`${KINDS[r.ranking_kind]?.icon||'🏅'} ${TEXT[r.event_kind]||'Évolution de classement'} · ${r.ranking_kind}`);
@@ -25397,7 +25408,7 @@ dialog#dmfa77-dialog{position:fixed;inset:0;margin:auto!important;width:min(530p
  // Fit the stock notification center without editing its logic; one extra section in .dn-body.
  function bindBell(){const panel=doc.querySelector('dialog.dn-inbox');if(!panel)return;
   const insert=()=>{if(!panel.open)return;const body=panel.querySelector('.dn-body');if(!body||body.querySelector('#dsv9-notification-mini'))return;
-   const host=node('section',null,'dsv9-card');host.id='dsv9-notification-mini';host.append(node('h4','⚡ Classements et records'));
+   const host=node('section',null,'dsv9-card');host.id='dsv9-notification-mini';host.hidden=true;
    body.prepend(host);refreshInbox();};
   const observer=new MutationObserver(insert);observer.observe(panel,{childList:true});panel.addEventListener('click',e=>{if(e.target.closest?.('[data-dsv9-refresh]'))refreshInbox();});insert();
  }
@@ -26369,18 +26380,78 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
    });
    body.append(action('Compléter ou corriger mon profil',()=>{dialog.close();root.DopamineProfileV96?.open?.();},'dv98-primary'));
  }
+ function detailsItem(host,label,value,kind){
+   const line=el('div',null,'dv98-detail-row'+(kind?' is-'+kind:''));
+   line.append(el('span',label),el('strong',value));host.append(line);
+ }
+ function populateReviewDetails(host,data){
+   host.replaceChildren();host.append(el('h3','Fiche du sportif · éléments enregistrés dans Supabase'));
+   const required=data?.requirements||{},person=data?.identity||{},setup=data?.setup||{},pub=data?.profile||{};
+   host.append(el('p','Seuls les renseignements réellement lus dans Supabase sont confirmés. Les champs privés non nécessaires à la vérification ne sont pas affichés.','dv98-detail-summary'));
+   const grid=el('div',null,'dv98-detail-grid');host.append(grid);
+   const yesNo=(val)=>val?'✓ Confirmé':'✕ À compléter';
+   detailsItem(grid,'Prénom (obligatoire)',person.first_name||'Non renseigné',person.first_name?'ready':'missing');
+   detailsItem(grid,'Nom (obligatoire)',person.last_name||'Non renseigné',person.last_name?'ready':'missing');
+   detailsItem(grid,'E-mail confirmé',yesNo(required.email_confirmed),required.email_confirmed?'ready':'missing');
+   detailsItem(grid,'Confidentialité examinée',yesNo(setup.privacy_reviewed),setup.privacy_reviewed?'ready':'missing');
+   detailsItem(grid,'Autorisations examinées',yesNo(setup.permissions_reviewed),setup.permissions_reviewed?'ready':'missing');
+   detailsItem(grid,'Pseudonyme (facultatif)',pub.pseudo||'Non synchronisé / non renseigné','');
+   detailsItem(grid,'Affichage du nom',person.display_name_mode||'Choix non enregistré','');
+   detailsItem(grid,'Visibilité du profil',pub.visibility||'Non disponible en base','');
+   const privacy=pub.privacy_options||{};
+   const privateChoice=x=>x==='true'?'Visible selon la portée du profil':x==='false'?'Masqué aux autres':'Non synchronisé';
+   for(const [key,label] of [['age','Affichage de l’âge'],['weight','Affichage du poids'],['heart','Affichage des données cardiaques'],['performance','Affichage des performances'],['city','Affichage de la ville']]){
+     detailsItem(grid,label,privateChoice(privacy[key]),'');
+   }
+   detailsItem(grid,'Niveau sportif',pub.sport_level||'Facultatif, non synchronisé','');
+   detailsItem(grid,'Photo de profil',pub.has_avatar?'Présente':'Non renseignée ou non synchronisée','');
+   detailsItem(grid,'Biographie',pub.has_bio?'Renseignée':'Facultative, non renseignée / non synchronisée','');
+   detailsItem(grid,'Ville',pub.has_city?'Renseignée · valeur masquée':'Facultative, non renseignée / non synchronisée','');
+   detailsItem(grid,'Notifications examinées',setup.notifications_reviewed?'Oui':'Facultatif, non confirmé','');
+   const okay=data?.can_submit===true;
+   const explanation=data?.is_self?'Un modérateur ne peut pas approuver son propre compte : un autre modérateur doit examiner la demande.':okay?'✓ Conditions minimales enregistrées : décision possible.':'Attention : éléments obligatoires non confirmés. Une approbation doit attendre la régularisation.';
+   host.append(el('p',explanation,'dv98-detail-summary'+(okay?'':' dv98-self')));
+   host.append(el('p','L’âge, le poids, les données cardiaques, l’adresse, le téléphone et les jetons d’application ne sont pas révélés à la modération du profil. Les règles de confidentialité existantes restent applicables.','dv98-sensitive'));
+   return okay;
+ }
  async function loadModerator(){const body=$('dv98-body');body.replaceChildren();setError('');const id=uid();const t=++epoch;owner=id;
    try{const c=await auth(id);const r=await c.rpc('dopamine_review_accounts_list_v98',{p_limit:60});if(!ok(id,t)||!dialog.open)return;
-     if(r.error)throw r.error;rows=r.data||[];body.append(el('p','Demandes de validation · seules les décisions autorisées côté serveur sont acceptées. TOTP (AAL2) obligatoire.'));
+     if(r.error)throw r.error;rows=r.data||[];body.append(el('p','Ouvre la fiche de chaque sportif avant de décider. Les contrôles et les décisions sont protégés par TOTP (AAL2) et vérifiés côté Supabase.'));
      if(!rows.length)body.append(el('p','Aucune demande en attente.'));
      for(const r of rows){const card=renderCard(body,(r.first_name+' '+r.last_name).trim(),'Statut : '+statusLabel(r.status)+' · Révision '+r.revision+' · '+new Date(r.submitted_at).toLocaleDateString('fr-FR'));
+       const details=el('section',null,'dv98-review-details');details.hidden=true;card.append(details);
        const explain=el('textarea');explain.rows=2;explain.maxLength=1200;explain.placeholder='Motif explicatif (obligatoire pour correction, refus ou suspension)';explain.setAttribute('aria-label','Motif de la décision');card.append(explain);
-       const buttons=el('div',null,'dv98-actions');
-       [['approved','Approuver'],['needs_changes','Demander correction'],['rejected','Refuser']].forEach(([v,label])=>buttons.append(action(label,async()=>{
-         if(v!=='approved'&&explain.value.trim().length<8){setError('Explique la décision (au moins 8 caractères).');return;}
-         if(!root.confirm('Confirmer la décision « '+label+' » pour cette demande ?'))return;
-         setError('Enregistrement…');try{const c=await auth(id);const result=await c.rpc('dopamine_review_account_decide_v98',{p_user_id:r.user_id,p_revision:r.revision,p_action:v,p_reason:explain.value.trim()||null});if(result.error)throw result.error;setError('Décision enregistrée.');await loadModerator();}catch(e){setError(e.message);} 
-       },v==='approved'?'dv98-primary':'')));
+       const buttons=el('div',null,'dv98-actions');let viewed=false,canApprove=false;
+       const controls=[];
+       const view=action('Voir la fiche et les éléments manquants',async()=>{
+         if(view.disabled)return;
+         view.disabled=true;setError('Vérification des informations…');
+         try{const c=await auth(id);const result=await c.rpc('dopamine_review_account_details_v9161',{p_user_id:r.user_id});
+           if(!ok(id,t)||!dialog.open)return;
+           if(result.error)throw result.error;
+           const record=typeof result.data==='string'?JSON.parse(result.data):result.data;
+           if(!record||String(record.user_id)!==String(r.user_id)||Number(record.revision)!==Number(r.revision))throw Error('Demande modifiée, recharge la liste.');
+           canApprove=populateReviewDetails(details,record);details.hidden=false;viewed=true;
+           controls.forEach(c=>{c.button.disabled=c.value==='approved'&&!canApprove;});
+           view.textContent='Actualiser la fiche';setError('Fiche consultée. Tu peux prendre ta décision selon les informations affichées.');
+         }catch(e){if(ok(id,t))setError('Fiche indisponible : '+(e.message||e)+'. Vérifie le SQL V9.16.1 et le facteur TOTP.');}
+         finally{view.disabled=false;}
+       },'dv98-details-trigger');card.insertBefore(view,details);
+       const nameTrigger=card.querySelector('strong');
+       if(nameTrigger){nameTrigger.classList.add('dv98-name-trigger');nameTrigger.setAttribute('role','button');nameTrigger.tabIndex=0;
+         nameTrigger.setAttribute('aria-label','Consulter le profil de '+nameTrigger.textContent);
+         nameTrigger.addEventListener('click',()=>view.click());
+         nameTrigger.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();view.click();}});
+       }
+       [['approved','Approuver'],['needs_changes','Demander correction'],['rejected','Refuser']].forEach(([v,label])=>{
+         const b=action(label,async()=>{
+           if(!viewed){setError('Consulte d’abord la fiche du sportif.');return;}
+           if(v==='approved'&&!canApprove){setError('Des éléments obligatoires manquent : approbation bloquée.');return;}
+           if(v!=='approved'&&explain.value.trim().length<8){setError('Explique la décision (au moins 8 caractères).');return;}
+           if(!root.confirm('Confirmer la décision « '+label+' » pour cette demande ?'))return;
+           setError('Enregistrement…');try{const c=await auth(id);const result=await c.rpc('dopamine_review_account_decide_v98',{p_user_id:r.user_id,p_revision:r.revision,p_action:v,p_reason:explain.value.trim()||null});if(result.error)throw result.error;setError('Décision enregistrée.');await loadModerator();}catch(e){setError(e.message);}
+         },v==='approved'?'dv98-primary':'');b.disabled=true;buttons.append(b);controls.push({button:b,value:v});
+       });
        card.append(buttons);
      }
    }catch(e){if(ok(id,t))setError('Impossible de charger les demandes : '+(e.message||e));}
@@ -27798,5 +27869,52 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
  if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })(window,document);
 </script>
+
+<style id="dopamine-v9161-notifications-review-css">
+/* V9.16.1 - One genuinely full-height notification dialog, independent scroll area. */
+dialog.dn89-panel.dn-center.dn-inbox[open]{
+ display:flex!important;flex-direction:column!important;
+ width:min(1280px,calc(100vw - 20px))!important;max-width:calc(100vw - 20px)!important;
+ height:calc(100vh - 20px)!important;height:calc(100dvh - 20px)!important;
+ min-height:0!important;max-height:calc(100vh - 20px)!important;
+ max-height:calc(100dvh - 20px)!important;overflow:hidden!important;
+ box-sizing:border-box!important;
+}
+dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-fixed-header{flex:0 0 auto!important;min-height:0}
+dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-body{
+ display:flex;flex-direction:column;flex:1 1 auto!important;
+ min-height:0!important;max-height:none!important;overflow-y:auto!important;overflow-x:hidden!important;
+ overscroll-behavior:contain;scrollbar-gutter:stable;
+}
+dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
+ flex:0 0 auto!important;position:relative!important;bottom:auto!important;
+ margin:0!important;min-height:53px;z-index:2;
+}
+.dv98-dialog{box-sizing:border-box!important;width:min(1080px,calc(100vw - 20px))!important;
+ height:min(880px,calc(100dvh - 24px));max-height:calc(100dvh - 24px)!important;
+ overflow-y:auto!important;margin:auto!important;position:fixed;inset:0;
+}
+.dv98-review-details{margin:12px 0;padding:14px;border:1px solid #587b8f;border-radius:12px;background:#0d2130}
+.dv98-review-details h3{margin:0 0 8px;color:#dcf7ff;font-size:1rem}
+.dv98-detail-summary{font-size:.77rem;line-height:1.55;color:#bcd8e9;margin:6px 0 10px}
+.dv98-detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.dv98-detail-row{display:flex;flex-direction:column;gap:3px;min-width:0;
+ border:1px solid #35536a;border-radius:9px;padding:10px 12px;background:#142b3c}
+.dv98-detail-row span{color:#a7c3d6;font-size:.73rem}
+.dv98-detail-row strong{font-size:.84rem;overflow-wrap:anywhere;white-space:normal}
+.dv98-detail-row.is-missing{border-color:#b36b3f;background:#35251f}
+.dv98-detail-row.is-ready{border-color:#296f66}
+.dv98-review-details .dv98-sensitive{color:#b6c8d8;font-size:.75rem;line-height:1.5;margin:12px 0 2px}
+.dv98-review-details .dv98-self{color:#ffb6ac}
+.dv98-card .dv98-details-trigger{background:#234962;border-color:#76adc7;font-weight:800;margin:9px 0 3px}.dv98-card .dv98-name-trigger{display:inline-block;color:#d9f0ff;cursor:pointer;text-decoration:underline;text-underline-offset:3px}.dv98-card .dv98-name-trigger:focus-visible{outline:2px solid #7dd3fc;outline-offset:3px}
+.dv98-card .dv98-actions button:disabled{opacity:.5;cursor:not-allowed}
+#dsv9-notification-mini[hidden]{display:none!important}
+.dsa-inbox{flex-shrink:0;min-height:110px;box-sizing:border-box}
+@media(max-width:600px){
+ dialog.dn89-panel.dn-center.dn-inbox[open]{width:calc(100vw - 12px)!important;max-width:calc(100vw - 12px)!important;height:calc(100dvh - 12px)!important;max-height:calc(100dvh - 12px)!important}
+ .dv98-dialog{width:calc(100vw - 12px)!important;height:calc(100dvh - 12px)!important;max-height:calc(100dvh - 12px)!important;padding:13px}
+ .dv98-detail-grid{grid-template-columns:1fr}
+}
+</style>
 </body>
 </html>
