@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr" data-theme="dark">
 <head>
+<!-- A LA DOPAMINE V9.4.4: Fichier Garmin reutilisable en memoire et complement verifie apres lecture Supabase. -->
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>À LA DOPAMINE - Application Sportive Gamifiée (V44.1 - Étape 3)</title>
@@ -18129,7 +18130,7 @@ window.DopamineFitReader=Object.freeze({readFitMessages,readFitUnsignedField,rea
     const avgHr=inRange(u8(session,16),25,250),avgCad=inRange(u8(session,18),0,300),cadFraction=scaled(u8(session,92),128),avgWatts=inRange(u16(session,20),0,3000);
     const maxSpeed=inRange(scaled(u32(session,125)??u16(session,15),1000),0,80)??maximum(points.map(p=>p.speed));
     const metrics={averageBpm:round(avgHr??average(points.map(p=>p.hr))),maxHr:inRange(u8(session,17),25,250)??maximum(points.map(p=>p.hr)),averageCadence:round(avgCad===null?average(points.map(p=>p.cad)):avgCad+(cadFraction??0)),averageWatts:round(avgWatts??average(points.map(p=>p.watts))),maxSpeedKmh:round(scaled(maxSpeed,1/3.6)),calories:inRange(u16(session,11),0,50000)};
-    warnings.push('Seuls le résumé, les mesures affichées et la trace optionnelle seront conservés. Les tours, séries de capteurs, champs personnalisés et scores propriétaires ne sont pas importés dans cette version.');
+    warnings.push('La séance conserve son résumé et, si tu le souhaites, son GPS. Après synchronisation, utilise « Compléter avec ce même FIT » pour enregistrer séparément les relevés horodatés. Les tours et champs propriétaires restent à développer.');
     return {format:'fit',name:(label(session,110)||String(fileName).replace(/\.fit$/i,'')||'Mon activité importée').slice(0,200),sport:mapSport(sportCode),groups,points,startMs,local:C.localParts(startMs),durationSeconds,durationMethod:timer!==null&&timer>0?'Durée active enregistrée dans le FIT, pauses exclues':'Durée écoulée fournie par le FIT',distanceMeters,distanceMethod:recordedDistance!==null?'Distance du résumé FIT':lastRecordDistance!==null?'Distance cumulée enregistrée dans le FIT':distanceMeters!==null?'Distance calculée sur les portions GPS disponibles':'Distance absente du fichier',elevationM:elevationM===null?null:Math.round(elevationM),elevationMethod:ascent!==null?'Dénivelé fourni par le résumé FIT':'Dénivelé estimé sur les altitudes disponibles',metrics,sensorMethod:'Résumé fourni par l’appareil en priorité ; sinon moyenne simple des relevés disponibles. La cadence est conservée dans son unité FIT (cycles/min), sans conversion automatique en pas/min.',tracePoints:singleTrace?groups[0].map(p=>[p.lat,p.lon]):[],warnings,fitSportCode:sportCode,fitRecordCount:points.length,deviceAttribution};
   }
   window.DopamineFitImport=Object.freeze({parse,mapSport,version:'1',decoder:'fit-file-parser 6.2.10 (MIT)'});
@@ -18516,7 +18517,20 @@ window.DopamineFitReader=Object.freeze({readFitMessages,readFitUnsignedField,rea
     (context?$('dai-file'):$('dai-close')).focus();
   };
   $('dai-file').addEventListener('change',read);
-  for(const id of ['dai-enrich-existing','dai-enrich-saved'])$(id).addEventListener('click',()=>{const activityId=$(id).dataset.sessionId;if(!activityId||busy||store.isSaving())return;close();window.DopamineActivityStreams?.openForActivity(activityId);});
+  for(const id of ['dai-enrich-existing','dai-enrich-saved'])$(id).addEventListener('click',()=>{
+    const activityId=$(id).dataset.sessionId;
+    if(!activityId||busy||store.isSaving())return;
+    if(window.appData?._cloudPendingAt){status('Attends que le site indique « Synchronisé » avant de compléter ce FIT. Le fichier reste disponible dans cette fenêtre.');return;}
+    // Reutiliser UNIQUEMENT le fichier choisi dans cet import et toujours en memoire.
+    // Jamais de stockage automatique du fichier, ni de creation d'une deuxieme seance.
+    const originalFile=$('dai-file').files?.[0]||null;
+    close();
+    if(originalFile&&window.DopaminePersonalStreamsUI?.openWithFile){
+      window.DopaminePersonalStreamsUI.openWithFile(activityId,originalFile);
+    }else{
+      window.DopamineActivityStreams?.openForActivity(activityId);
+    }
+  });
   for(const id of ['dai-close','dai-cancel','dai-done'])$(id).addEventListener('click',close);
   for(const id of ['dai-change','dai-another'])$(id).addEventListener('click',()=>{clear();try{context=store.capture();$('dai-file').focus();}catch(error){context=null;$('dai-file').disabled=true;status(error.message,true);}});
   modal.addEventListener('close',()=>{seq++;if(monitor)clearInterval(monitor);monitor=null;context=null;parsed=null;hash='';busy=false;emit('closed');if(opener?.isConnected)opener.focus();});
@@ -18531,7 +18545,7 @@ window.DopamineFitReader=Object.freeze({readFitMessages,readFitUnsignedField,rea
       context=null;show('dai-form',false);show('dai-success',true);status('');lock(false);
       $('dai-success-message').textContent=result.cloudQueued?'La synchronisation avec ton compte est en cours. Attends l’indicateur « Synchronisé » avant de fermer l’application.':'La sauvegarde locale est faite. La synchronisation avec ton compte est en attente ; conserve cette fenêtre de l’application et vérifie l’indicateur de synchronisation.';
       $('dai-success-message').textContent += result.routeKept ? ' Ta trace GPS est conservée. Après synchronisation, retrouve-la sur ordinateur dans Cartes & Segments → Depuis une de mes activités.' : ' Aucun tracé GPS n’a été conservé pour cet import ; garde ton fichier personnel pour créer un segment plus tard.';
-      $('dai-enrich-saved').dataset.sessionId=String(result.id);$('dai-enrich-saved').hidden=false;
+      $('dai-enrich-saved').dataset.sessionId=String(result.id);$('dai-enrich-saved').hidden=false;$('dai-enrich-saved').textContent='Compléter avec ce même FIT (après synchronisation)';
       emit('saved');$('dai-done').focus();
     }catch(error){if(mine!==seq||!modal.open)return;if(!stillCurrent()){invalidate();return;}lock(false);steps(2);status(error.message||'L’import n’a pas pu être enregistré.',true);duplicates();$('dai-status').focus();}
   });
@@ -20241,35 +20255,55 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
   const dialog=node('dialog',null,'dps-dialog');dialog.id='dopamine-personal-streams-dialog';dialog.setAttribute('aria-labelledby','dps-title');
   dialog.innerHTML='<header class="dps-head"><div><h2 id="dps-title">Compléter mon activité</h2><p id="dps-subtitle"></p></div><button type="button" id="dps-close" aria-label="Fermer">Fermer</button></header><div class="dps-body"><div class="dps-guide"><strong>Le même fichier, la même activité</strong><ol><li>Retrouve le FIT, GPX ou TCX utilisé lors du premier import.</li><li>Choisis les relevés détaillés, le GPS, ou les deux.</li><li>Vérifie l’aperçu puis confirme. Aucune nouvelle séance ni XP supplémentaire.</li></ol></div><label class="dps-file"><span class="dps-dot" aria-hidden="true"></span><strong>1. Choisir le fichier original</strong><input id="dps-file" type="file" accept=".fit,.gpx,.tcx"><span class="dps-small">Pas besoin de convertir le FIT en GPX. Si le téléchargement est un ZIP, utilise « Extraire tout » puis sélectionne le fichier qu’il contient.</span></label><div id="dps-preview" hidden><dl id="dps-measures"></dl><p id="dps-source" class="dps-small"></p><fieldset class="dps-options"><legend>2. Choisir ce que je conserve</legend><label><input id="dps-details" type="checkbox"><span><strong>Les relevés détaillés horodatés</strong><span class="dps-small">Temps, distance et capteurs réellement présents. Ils restent privés et permettent les calculs natifs.</span></span></label><p id="dps-details-hint" class="dps-small"></p><label><input id="dps-gps" type="checkbox"><span><strong>Le GPS de cette activité</strong><span class="dps-small">Pour retrouver le parcours et créer un segment sur ordinateur. Ce choix ajoute aussi les positions aux relevés détaillés si tu les conserves.</span></span></label><p id="dps-gps-hint" class="dps-small"></p><label><input id="dps-original" type="checkbox"><span>Ce fichier original vient directement de mon appareil ou de son service fabricant. Je suis autorisé à le conserver.</span></label></fieldset></div><p id="dps-status" class="dps-status" role="status" aria-live="polite" tabindex="-1"></p><section id="dps-current" class="dps-current" hidden><strong>Déjà conservé pour cette activité</strong><p id="dps-current-text" class="dps-small"></p><div class="dps-tools"><button type="button" id="dps-export">Exporter ces compléments JSON</button><button type="button" id="dps-delete" class="dps-danger">Supprimer ces compléments</button></div><p class="dps-small">La suppression retire uniquement ces compléments. Elle ne modifie ni le résumé de l’activité, ni un GPS conservé lors de son premier import, ni les segments déjà créés.</p></section></div><footer class="dps-foot"><button type="button" id="dps-cancel">Fermer</button><button type="button" id="dps-save" class="primary" disabled>3. Conserver dans mon compte</button></footer>';
   document.body.append(dialog);const $=id=>dialog.querySelector('#'+id);
-  let seq=0,ctx=null,parsed=null,hash='',busy=false,opener=null,monitor=null,detailValid=false,sheetCtx=null;
+  let seq=0,ctx=null,parsed=null,hash='',busy=false,opener=null,monitor=null,detailValid=false,sheetCtx=null,pendingFile=null;
   const current=()=>ctx&&ctx.owner===owner()&&ctx.data===window.appData;
   const status=(text,error=false)=>{$('dps-status').textContent=text;$('dps-status').dataset.error=String(error);};
   function controls(){const valid=!!parsed&&current()&&!busy;$('dps-file').disabled=busy||!current();for(const id of['dps-close','dps-cancel','dps-export','dps-delete'])$(id).disabled=busy;for(const id of['dps-original','dps-details','dps-gps'])$(id).disabled=!valid||(id==='dps-details'&&!detailValid)||(id==='dps-gps'&&!parsed?.tracePoints?.length);$('dps-save').disabled=!valid||!$('dps-original').checked||!($('dps-gps').checked||$('dps-details').checked);dialog.setAttribute('aria-busy',String(busy));}
   function clear(){parsed=null;hash='';detailValid=false;$('dps-file').value='';$('dps-preview').hidden=true;$('dps-current').hidden=true;for(const id of['dps-original','dps-details','dps-gps'])$(id).checked=false;controls();}
-  function invalidate(){seq++;ctx=null;busy=false;clear();status('Le compte ou ses données ont changé. Ferme cette fenêtre, puis rouvre l’activité.',true);}
+  function invalidate(){seq++;pendingFile=null;ctx=null;busy=false;clear();status('Le compte ou ses données ont changé. Ferme cette fenêtre, puis rouvre l’activité.',true);}
   function showCurrent(result){const x=result?.supplement;$('dps-current').hidden=!x;if(x)$('dps-current-text').textContent=[x.stream?`${x.stream.samples.length.toLocaleString('fr-FR')} relevés détaillés`:'Pas de relevés détaillés',x.route_polyline?`${x.route_point_count.toLocaleString('fr-FR')} points GPS`:'Pas de GPS ajouté après l’import'].join(' · ');}
-  async function inspect(){const mine=++seq;busy=true;controls();status('Vérification de la séance et de ses compléments privés…');try{const result=await S.inspect(ctx.id,{cancelled:()=>mine!==seq||!dialog.open||!current()});if(mine!==seq||!current())return;showCurrent(result);status('Choisis le même fichier original. Les cases sont désactivées au départ ; aucun ajout automatique.');}catch(e){if(mine===seq&&current())status(e.message,true);}finally{if(mine===seq){busy=false;controls();}}}
-  function close(){if(busy)return false;seq++;dialog.close();return true;}
+  async function inspect(){const mine=++seq;busy=true;controls();status('Vérification de la séance et de ses compléments privés…');try{const result=await S.inspect(ctx.id,{cancelled:()=>mine!==seq||!dialog.open||!current()});if(mine!==seq||!current())return;showCurrent(result);status('Choisis le même fichier original. Les cases sont désactivées au départ ; aucun ajout automatique.');}catch(e){if(mine===seq&&current())status(e.message,true);}finally{if(mine===seq){busy=false;controls();if(pendingFile&&dialog.open&&current()){const next=pendingFile;pendingFile=null;void loadSelectedFile(next);}}}}
+  function close(){if(busy)return false;seq++;pendingFile=null;dialog.close();return true;}
   function allowNavigation(){for(const d of document.querySelectorAll('dialog[open]')){if(d===dialog)continue;if(d.id==='dopamine-direct-import-dialog'&&window.DopamineDirectImport?.closeForNavigation?.({restoreFocus:false})===true)continue;if(d.id==='dopamine-help-dialog'){window.DopamineHelp?.close?.(false);continue;}return false;}return true;}
   function open(id){
     if(dialog.open){if(ctx?.id===String(id))return true;if(busy)return false;close();}
     if(!allowNavigation()){window.showDopamineSaveToast?.('Ferme la fenêtre en cours avant de compléter ton activité.','warning');return false;}
-    const session=S.listActivities().find(x=>x.id===String(id));if(!session){window.showDopamineSaveToast?.('Choisis une activité personnelle importée sur ton compte.','warning');return false;}
+    const session=S.listActivities().find(x=>x.id===String(id));if(!session){window.showDopamineSaveToast?.('Choisis une activité personnelle importée sur ton compte.','warning');return false;}pendingFile=null;
     if(monitor)clearInterval(monitor);monitor=null;opener=document.activeElement;ctx={id:session.id,owner:owner(),data:window.appData};busy=false;clear();$('dps-subtitle').textContent=session.title+' · '+session.date;$('dps-title').textContent='Compléter mon activité';dialog.showModal();monitor=setInterval(()=>{if(ctx&&!current())invalidate();},400);inspect();$('dps-file').focus();return true;
   }
-  $('dps-file').addEventListener('change',async()=>{const file=$('dps-file').files?.[0];if(!file||!current()||busy)return;const mine=++seq;busy=true;parsed=null;hash='';$('dps-preview').hidden=true;controls();status('Lecture et vérification de l’empreinte sur cet appareil…');try{
+  async function loadSelectedFile(file){if(!file||!current()||busy)return;const mine=++seq;busy=true;parsed=null;hash='';$('dps-preview').hidden=true;controls();status('Lecture et vérification de l’empreinte sur cet appareil…');try{
     if(/\.zip$/i.test(file.name))throw new Error('Extrais le ZIP dans tes téléchargements, puis sélectionne le fichier FIT, GPX ou TCX.');if(!/\.(fit|gpx|tcx)$/i.test(file.name)||file.size>Import.MAX_BYTES)throw new Error('Choisis un FIT, GPX ou TCX original de moins de 8 Mo.');
     const contents=/\.fit$/i.test(file.name)?await file.arrayBuffer():await file.text();if(mine!==seq||!current())return;const p=Import.parse(contents,file.name),fingerprint=await Import.fingerprint(contents);if(mine!==seq||!current())return;const result=await S.inspect(ctx.id,{cancelled:()=>mine!==seq||!dialog.open||!current()});if(mine!==seq||!current())return;if(fingerprint!==result.session.importFingerprint||p.format!==result.session.importFormat)throw new Error('Ce n’est pas le fichier exact du premier import. Retrouve l’original que tu avais choisi ; aucune activité n’a été modifiée.');
     parsed=p;hash=fingerprint;showCurrent(result);let detailed=null,detailError='';try{detailed=C.fromParsed(parsed,hash,{keepGps:false});detailValid=true;}catch(e){detailValid=false;detailError=e.message;}
     $('dps-measures').replaceChildren();for(const[label,value]of[['Format',p.format.toUpperCase()],['Relevés horodatés',detailed?detailed.samples.length.toLocaleString('fr-FR'):'Indisponibles'],['Points GPS continus',(p.tracePoints?.length||0).toLocaleString('fr-FR')]]){const row=node('div');row.append(node('dt',label),node('dd',value));$('dps-measures').append(row);}
     $('dps-source').textContent=p.deviceAttribution?.manufacturer==='Garmin'?'Données Garmin'+(p.deviceAttribution.deviceModel?' · '+p.deviceAttribution.deviceModel:''):'Fichier personnel '+p.format.toUpperCase();$('dps-details-hint').textContent=detailError||'Les durées de performance utiliseront le temps écoulé, pauses comprises. Les mesures absentes restent absentes.';$('dps-gps-hint').textContent=p.tracePoints?.length?'Le GPS ajouté reste attaché à cette activité. Il ne crée pas une nouvelle séance.':'Aucune portion GPS continue exploitable. Les relevés d’une activité intérieure peuvent quand même être conservés.';for(const id of['dps-original','dps-details','dps-gps'])$(id).checked=false;$('dps-preview').hidden=false;status('Fichier reconnu. Choisis les données à conserver puis confirme leur origine.');
-  }catch(e){if(mine===seq&&current())status(e.message||'La lecture a échoué.',true);}finally{if(mine===seq){busy=false;controls();}}});
+  }catch(e){if(mine===seq&&current())status(e.message||'La lecture a échoué.',true);}finally{if(mine===seq){busy=false;controls();}}}
+  $('dps-file').addEventListener('change',()=>loadSelectedFile($('dps-file').files?.[0]));
+  function openWithFile(id,file){
+    if(!file||!/^.+\.(fit|gpx|tcx)$/i.test(file.name))return open(id);
+    if(!open(id))return false;
+    // The initial session inspection must complete before reading this file.
+    // No bytes are stored in localStorage, IndexedDB or Supabase until confirmed.
+    pendingFile=file;
+    return true;
+  }
   for(const id of['dps-original','dps-details','dps-gps'])$(id).addEventListener('change',controls);
-  $('dps-save').addEventListener('click',async()=>{if(busy||!parsed||!current())return;const mine=++seq;busy=true;controls();status('Enregistrement des compléments privés dans ton compte…');try{const result=await S.save(ctx.id,parsed,hash,{original:$('dps-original').checked,gps:$('dps-gps').checked,details:$('dps-details').checked},{cancelled:()=>mine!==seq||!dialog.open||!current()});if(mine!==seq||!current())return;const savedId=ctx.id;parsed=null;hash='';$('dps-preview').hidden=true;$('dps-file').value='';status('Compléments enregistrés et confirmés par Supabase. L’activité et ses XP sont inchangés. Tu peux maintenant calculer ses performances ou utiliser sa trace.');const result2=await S.inspect(savedId,{cancelled:()=>mine!==seq||!dialog.open||!current()});if(mine===seq&&current()){showCurrent(result2);document.dispatchEvent(new CustomEvent('dopamine:personal-streams-changed',{detail:{accountId:ctx.owner,sessionId:savedId,kind:'saved'}}));S.refreshRoutes().catch(()=>{});}
+  $('dps-save').addEventListener('click',async()=>{if(busy||!parsed||!current())return;const mine=++seq;busy=true;controls();status('Enregistrement des compléments privés dans ton compte…');try{const requested={original:$('dps-original').checked,gps:$('dps-gps').checked,details:$('dps-details').checked};
+    const result=await S.save(ctx.id,parsed,hash,requested,{cancelled:()=>mine!==seq||!dialog.open||!current()});
+    if(mine!==seq||!current())return;
+    const savedId=ctx.id;
+    // Un retour RPC ne suffit pas : controler la lecture effective dans la table privee.
+    const result2=await S.inspect(savedId,{cancelled:()=>mine!==seq||!dialog.open||!current()});
+    if(mine!==seq||!current())return;
+    if(requested.details&&(!result2.supplement?.stream||result2.supplement.stream.samples.length<2))throw new Error('Supabase n’a pas confirme les releves horodates. Verifie la synchronisation avant une nouvelle tentative.');
+    if(requested.gps&&(!result2.supplement?.route_polyline||result2.supplement.route_point_count<2))throw new Error('Supabase n’a pas confirme le GPS. Verifie la synchronisation avant une nouvelle tentative.');
+    parsed=null;hash='';$('dps-preview').hidden=true;$('dps-file').value='';showCurrent(result2);
+    status('Compléments sauvegardés puis relus dans Supabase : '+(result2.supplement?.stream?result2.supplement.stream.samples.length.toLocaleString('fr-FR')+' relevés horodatés':'sans relevés détaillés')+' ; '+(result2.supplement?.route_point_count||0).toLocaleString('fr-FR')+' points GPS. La séance et les XP restent inchangés.');
+    document.dispatchEvent(new CustomEvent('dopamine:personal-streams-changed',{detail:{accountId:ctx.owner,sessionId:savedId,kind:'saved'}}));S.refreshRoutes().catch(()=>{});
   }catch(e){if(mine===seq&&current())status(e.message,true);}finally{if(mine===seq){busy=false;controls();}}});
   $('dps-export').addEventListener('click',async()=>{if(busy||!current())return;const mine=++seq;busy=true;controls();try{const value=await S.exportData(ctx.id,{cancelled:()=>mine!==seq||!dialog.open||!current()});if(mine!==seq||!current())return;const blob=new Blob([JSON.stringify(value,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=node('a');a.href=url;a.download='dopamine-complements-'+value.activity.date+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);status('Export créé. Il contient tes relevés personnels et le GPS conservé, le cas échéant.');}catch(e){if(mine===seq&&current())status(e.message,true);}finally{if(mine===seq){busy=false;controls();}}});
   $('dps-delete').addEventListener('click',async()=>{if(busy||!current()||!window.confirm('Supprimer les relevés et le GPS ajoutés dans cette fenêtre ? Le résumé, le GPS du premier import et les segments déjà créés restent conservés.'))return;const mine=++seq;busy=true;controls();try{await S.remove(ctx.id,{cancelled:()=>mine!==seq||!dialog.open||!current()});if(mine!==seq||!current())return;$('dps-current').hidden=true;status('Les compléments privés ont été supprimés. Ton activité et tes segments sont conservés.');document.dispatchEvent(new CustomEvent('dopamine:personal-streams-changed',{detail:{accountId:ctx.owner,sessionId:ctx.id,kind:'deleted'}}));}catch(e){if(mine===seq&&current())status(e.message,true);}finally{if(mine===seq){busy=false;controls();}}});
-  for(const id of['dps-close','dps-cancel'])$(id).addEventListener('click',close);dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});dialog.addEventListener('close',()=>{if(dialog.open)return;seq++;if(monitor)clearInterval(monitor);monitor=null;ctx=null;parsed=null;hash='';busy=false;if(opener?.isConnected)opener.focus();});
+  for(const id of['dps-close','dps-cancel'])$(id).addEventListener('click',close);dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});dialog.addEventListener('close',()=>{if(dialog.open)return;seq++;pendingFile=null;if(monitor)clearInterval(monitor);monitor=null;ctx=null;parsed=null;hash='';busy=false;if(opener?.isConnected)opener.focus();});
   const sheetClient=()=>typeof supabaseClient!=='undefined'?supabaseClient:null;
   const sheetRevision=()=>typeof cloudRevision814!=='undefined'?cloudRevision814:0;
   function hydrateSheetActions(context,sheet,modal,meta){
@@ -20331,7 +20365,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     if(!sheet.dataset.dpsDirtyGuard){sheet.dataset.dpsDirtyGuard='1';for(const type of['input','change'])sheet.addEventListener(type,e=>{if(sheetCtx&&e.isTrusted&&e.target.matches('input,select,textarea')){sheetCtx.dirty=true;sheetCtx.stopHydration?.();}});}
     hydrateSheetActions(context,sheet,modal,meta);
   }
-  window.DopaminePersonalStreamsUI=Object.freeze({open,mountSheet,isOpen:()=>dialog.open});
+  window.DopaminePersonalStreamsUI=Object.freeze({open,openWithFile,mountSheet,isOpen:()=>dialog.open});
 })();
 
 </script>
