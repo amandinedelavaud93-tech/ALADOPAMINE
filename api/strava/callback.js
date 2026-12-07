@@ -1,113 +1,120 @@
-function getBaseUrl(req) {
-  if (process.env.STRAVA_APP_URL) {
-    return process.env.STRAVA_APP_URL.replace(/\/+$/, '');
-  }
-  const proto = req.headers['x-forwarded-proto'] || 'https';
-  const host = req.headers['x-forwarded-host'] || req.headers.host;
-  return `${proto}://${host}`;
-}
+
+'use strict';
+
+import crypto from 'node:crypto';
+import B from '../../lib/strava-backend.cjs';
 
 export default async function handler(req, res) {
-  const clientId = process.env.STRAVA_CLIENT_ID || '299273';
-  const clientSecret = process.env.STRAVA_CLIENT_SECRET;
-  const baseUrl = getBaseUrl(req);
-
-  if (!clientSecret) {
-    return res.status(500).json({ error: 'STRAVA_CLIENT_SECRET manquant côté serveur' });
+  // Le retour Strava utilise un état sécurisé et un cookie HttpOnly.
+  if (req.method !== 'GET') {
+    return B.json(res, 405, { error: 'method_not_allowed' });
   }
 
-  if (req.method === 'POST') {
-    try {
-      const { refresh_token } = req.body || {};
-      if (!refresh_token) {
-        return res.status(400).json({ error: 'refresh_token manquant' });
-      }
+  let cfg;
 
-      const tokenRes = await fetch('https://www.strava.com/oauth/token', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          client_id: clientId,
-          client_secret: clientSecret,
-          grant_type: 'refresh_token',
-          refresh_token
-        })
-      });
-
-      const tokenData = await tokenRes.json();
-      if (!tokenRes.ok || !tokenData.access_token) {
-        return res.status(tokenRes.status || 400).json({
-          error: 'Erreur refresh Strava',
-          details: tokenData
-        });
-      }
-
-      return res.status(200).json({
-        ok: true,
-        access_token: tokenData.access_token,
-        refresh_token: tokenData.refresh_token || refresh_token,
-        expires_at: tokenData.expires_at
-      });
-    } catch (err) {
-      console.error('Strava POST refresh error:', err);
-      return res.status(500).json({ error: 'Erreur interne renouvellement Strava' });
-    }
+  try {
+    cfg = B.config();
+  } catch (e) {
+    return B.respondError(res, e);
   }
 
-  if (req.method === 'GET') {
-    const { code, error, state } = req.query;
-    const stateParam = state ? `&state=${encodeURIComponent(String(state))}` : '';
+  res.setHeader('Set-Cookie', B.cookieHeader('', 0));
 
-    if (error) {
-      return res.redirect(302, `${baseUrl}/?strava_error=${encodeURIComponent(String(error))}${stateParam}`);
+  try {
+    const sealed = B.oauthCookie(req);
+
+    if (!sealed) {
+      throw new B.AppError('oauth_state_invalid', 400);
     }
 
-    if (!code) {
-      return res.redirect(302, `${baseUrl}/?strava_error=missing_code${stateParam}`);
-    }
+    let state;
 
     try {
-      const tokenRes = await fetch('https://www.strava.com/oauth/token', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          client_id: clientId,
-          client_secret: clientSecret,
-          code: String(code),
-          grant_type: 'authorization_code'
-        })
-      });
-
-      const tokenData = await tokenRes.json();
-      if (!tokenRes.ok || !tokenData.access_token) {
-        console.error('Strava token exchange failed:', tokenData);
-        return res.redirect(302, `${baseUrl}/?strava_error=token_exchange_failed${stateParam}`);
-      }
-
-      const payload = encodeURIComponent(
-        JSON.stringify({
-          access_token: tokenData.access_token,
-          refresh_token: tokenData.refresh_token,
-          expires_at: tokenData.expires_at,
-          athlete: tokenData.athlete
-            ? {
-                id: tokenData.athlete.id,
-                firstname: tokenData.athlete.firstname,
-                lastname: tokenData.athlete.lastname
-              }
-            : null
-        })
-      );
-
-      return res.redirect(
-        302,
-        `${baseUrl}/?strava_connected=1&strava_auth=${payload}${stateParam}`
-      );
-    } catch (err) {
-      console.error('Strava callback error:', err);
-      return res.redirect(302, `${baseUrl}/?strava_error=server_error${stateParam}`);
+      state = B.decodedState(cfg, sealed);
+    } catch (_) {
+      throw new B.AppError('oauth_state_invalid', 400);
     }
-  }
 
-  return res.status(405).json({ error: 'Méthode non autorisée' });
+    const raw = req.query?.state;
+
+    if (
+      typeof raw !== 'string' ||
+      raw.length !== state.nonce.length ||
+      !crypto.timingSafeEqual(
+        Buffer.from(raw),
+        Buffer.from(state.nonce)
+      )
+    ) {
+      throw new B.AppError('oauth_state_invalid', 400);
+    }
+
+    if (req.query?.error === 'access_denied') {
+      throw new B.AppError('authorization_declined', 400);
+    }
+
+    const code = req.query?.code;
+
+    if (
+      typeof code !== 'string' ||
+      !code ||
+      code.length > 800
+    ) {
+      throw new B.AppError('oauth_state_invalid', 400);
+    }
+
+    const scopes = B.formatScopes(req.query?.scope);
+
+    if (!/(?:^|[,\s])activity:read_all(?:$|[,\s])/.test(scopes)) {
+      throw new B.AppError('scope_missing', 403);
+    }
+
+    const token = await B.exchange(cfg, {
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: cfg.origin + '/api/strava/callback'
+    });
+
+    if (!B.validAthlete(token)) {
+      throw new B.AppError('reconnect_required', 401);
+    }
+
+    const previous = await B.dbGet(cfg, state.uid);
+
+    const newRecord = {
+      user_id: state.uid,
+      connection_id: crypto.randomUUID(),
+      athlete_id: String(token.athlete.id),
+      scope: scopes,
+      access_encrypted: B.seal(cfg, token.access_token),
+      refresh_encrypted: B.seal(cfg, token.refresh_token),
+      expires_at: token.expires_at,
+      version: previous
+        ? Number(previous.version) + 1
+        : 1,
+      updated_at: new Date().toISOString()
+    };
+
+    await B.dbPut(cfg, newRecord);
+
+    return B.safeRedirect(res, cfg, 'connected');
+  } catch (e) {
+    const allowed = [
+      'authorization_declined',
+      'oauth_state_invalid',
+      'reconnect_required',
+      'scope_missing',
+      'storage_unavailable',
+      'connection_busy',
+      'request_timeout'
+    ];
+
+    return B.safeRedirect(
+      res,
+      cfg,
+      'failed',
+      allowed.includes(e?.code)
+        ? e.code
+        : 'service_unavailable'
+    );
+  }
 }
