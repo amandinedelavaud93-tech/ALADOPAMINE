@@ -4030,7 +4030,7 @@ header .nav-actions {gap:5px!important;min-width:0;}
       <li><a href="#" onclick="document.getElementById('legal-terms-modal').style.display='flex'">Mentions légales &amp; Confidentialité</a></li>
       <li><a href="#" onclick="alert('Contact')">Contact</a></li>
     </ul>
-    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Prévisualisation V9.10 · segments, profil et confidentialité — à tester</span></div>
+    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Prévisualisation V9.15 · parcours de profil simplifié — à tester</span></div>
   </div>
 
   <!-- MODALE MENTIONS LÉGALES & POLITIQUE DE CONFIDENTIALITÉ -->
@@ -14312,10 +14312,22 @@ document.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;co
     strava.append(el('strong', 'Strava · connexion sécurisée'), el('p', 'Importer les activités de ton compte Strava. Les données déjà enregistrées sont rapprochées par identifiant.', 'dn89-muted'));
     const stravaButton = button('Synchroniser Strava', async () => {
       if (state.syncBusy) return;
-      status.textContent = 'Synchronisation Strava en cours…';
-      await syncActivities();
-      if (dialog.open) status.textContent = 'Requête Strava terminée. Consulte ton historique pour voir les résultats ou les alertes.';
-    }); strava.append(stravaButton);
+      await syncActivities(status);
+    });
+    const reconnectButton = button('Connecter / reconnecter Strava', async () => {
+      status.textContent = 'Ouverture de la connexion Strava sécurisée…';
+      try { await window.DopamineSourceIsolation.beginConnection('Strava'); }
+      catch (error) { status.textContent = error?.message || 'Connexion indisponible : vérifie /api/strava/start.'; }
+    });
+    const checkButton = button('Vérifier la connexion', async () => {
+      status.textContent = 'Vérification de la connexion côté serveur…';
+      try {
+        const S = window.DopamineSourceIsolation;
+        const auth = await S.ensureAuth(S.capture(), { force: true });
+        status.textContent = auth?.serverManaged ? 'Strava connecté : tu peux synchroniser tes activités.' : 'Strava non connecté à ce compte. Clique sur Connecter / reconnecter Strava.';
+      } catch (error) { status.textContent = error?.message || 'Connexion Strava non disponible.'; }
+    });
+    strava.append(stravaButton, reconnectButton, checkButton);
     const garmin = el('section', '', 'dn-sync-source');
     garmin.append(el('strong', 'Garmin · FIT / GPX / TCX'), el('p', 'Un fichier Garmin original peut être importé. La connexion automatique Garmin doit disposer de son propre service sécurisé.', 'dn89-muted'));
     const connector = window.DopamineGarminConnector;
@@ -14336,15 +14348,27 @@ document.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;co
   }
   window.openDopamineSyncCenter = openSyncCenter;
 
-  async function syncActivities() {
+  async function syncActivities(statusElement) {
     if (!window.DopamineProfileV96?.requireForSync?.()) return;
     if (state.syncBusy) return;
     state.syncBusy = true; sync.disabled = true;
+    const report = message => {
+      if (statusElement?.isConnected) statusElement.textContent = message;
+      else console.info('[À LA DOPAMINE / Strava]', message);
+    };
     try {
-      const auth = await window.DopamineSourceIsolation.ensureAuth(window.DopamineSourceIsolation.capture());
-      if (auth?.serverManaged) await syncStravaActivities(auth);
-      else alert('Aucune connexion Strava active. Les autres plateformes ne sont pas encore configurées.');
-    } catch (error) { alert(error.message || 'La synchronisation Strava est indisponible.'); } finally { state.syncBusy = false; sync.disabled = false; refresh(); }
+      const S = window.DopamineSourceIsolation;
+      const auth = await S.ensureAuth(S.capture(), { force: true });
+      if (!auth?.serverManaged) {
+        report('Strava n’est pas encore connecté à ce compte. Utilise « Connecter / reconnecter Strava » puis relance la synchronisation.');
+        return;
+      }
+      report('Synchronisation Strava en cours…');
+      await syncStravaActivities(auth);
+      report('Demande de synchronisation terminée. Vérifie le message affiché et tes séances dans l’historique : le résultat doit être confirmé.');
+    } catch (error) {
+      report('Synchronisation impossible : ' + (error?.message || 'service indisponible') + ' Tes anciennes séances sont conservées.');
+    } finally { state.syncBusy = false; sync.disabled = false; refresh(); }
   }
   document.addEventListener('dopamine:segment-review-updated',()=>refresh(true));
   window.refreshDopamineNotificationCount = () => { count(); if (panel.open) render(); };
@@ -27610,5 +27634,169 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
 })(window,document);
 </script>
 
+
+<!-- À LA DOPAMINE V9.15 : parcours épuré, conservation des composants et consentements existants -->
+<style id="dopamine-v915-style">
+/* Suppressions VISUELLES des confirmations de lecture redondantes. Les champs et leurs sauvegardes réelles demeurent. */
+#p50-panel-privacy #p912-identity-explainer,
+#p50-panel-privacy #p912-permissions-shortcut,
+#p50-panel-privacy #p914-review-card,
+#p50-panel-privacy #p911-review-confidentialite > .p911-actions,
+#p50-panel-privacy #p911-review-consentements > .p911-actions,
+#p50-panel-privacy #p911-review-notifications > .p911-actions,
+#p50-panel-privacy #p78-group-profil > .p78-privacy-grid > .p911-inline .p911-actions {display:none!important}
+/* L'ancien groupe "Mes repères sportifs" reste monté pour les données et les écouteurs, mais plus de seconde ouverture. */
+#p50-panel-privacy #p911-group-sport #p78-training-fold{display:block!important;box-shadow:none!important;border:0!important;background:transparent!important;padding:0!important;margin:0!important}
+#p50-panel-privacy #p911-group-sport #p78-training-fold > summary{display:none!important}
+#p50-panel-privacy #p911-group-sport #p78-training-fold > .p78-training-body{display:block!important;padding:0!important;min-height:0!important}
+#p915-actions{padding:14px 15px;margin-top:12px;border:1px solid #47758a;background:#10293b;border-radius:12px;display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;color:#e5f4ff}
+#p915-actions .p915-copy{min-width:0;display:grid;gap:5px}
+#p915-actions .p915-copy strong{font-size:.92rem;color:#fff}
+#p915-actions .p915-copy p{margin:0;color:#c0d8e6;font-size:.79rem;line-height:1.55}
+#p915-actions .p915-copy small{color:#8fbbcc;font-size:.72rem}
+#p915-actions button{background:#33cc84;border:1px solid #40d792;border-radius:9px;color:#09291b;padding:12px 15px;min-height:44px;font-weight:850;font-size:.8rem;cursor:pointer;white-space:normal;max-width:230px}
+#p915-actions button:disabled{opacity:.55;cursor:progress}
+#p915-actions[data-state="error"]{border-color:#e98559;background:#2c2523}
+#p915-actions[data-state="done"]{border-color:#4bc69a;background:#122d2d}
+#p915-actions [role="status"]{grid-column:1/-1;font-size:.77rem;line-height:1.5;color:#fcce9f;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+#p915-actions[data-state="done"] [role="status"]{color:#93e5c4}
+/* Le bouton de confirmation de lecture indépendant est redondant avec "Terminer la configuration". */
+#p915-actions ~ #p911-review-confidentialite button#p911-confirm-confidentialite,
+#p915-actions ~ #p911-review-consentements button#p911-confirm-consentements{display:none!important}
+/* Le guide reste disponible mais ne bloque pas la page. */
+#p50-panel-privacy #p911-guide-open{font-size:.72rem!important;opacity:.85!important}
+@media (max-width:700px){#p915-actions{grid-template-columns:1fr}#p915-actions button{max-width:none;width:100%}}
+</style>
+<script id="dopamine-v915-parcours-simple">
+(function(root,doc){'use strict';
+ if(root.DopamineSimpleV915)return;
+ const $=id=>doc.getElementById(id);
+ const clean=x=>String(x||'').trim();
+ const state={busy:false,owner:'',message:'',type:'idle',lastChecked:0};
+ const userId=()=>{try{return typeof activeUserId!=='undefined'?String(activeUserId||''):'';}catch(_){return '';}};
+ const client=()=>{try{return typeof supabaseClient!=='undefined'?supabaseClient:root.supabaseClient||null;}catch(_){return null;}};
+ const own=()=>root.appData?.user||{};
+ const status=()=>root.DopamineSetupV911?.status?.()||{};
+ function profileNames(){const data=own(),editing=!!root.isProfileEditing;
+   const first=editing?clean($('user-profile-first-name')?.value):clean(data.firstName||$('user-profile-first-name')?.value);
+   const last=editing?clean($('user-profile-last-name')?.value):clean(data.lastName||$('user-profile-last-name')?.value);
+   return {first,last};
+ }
+ function notice(value,type='idle'){state.message=clean(value);state.type=type;draw();}
+ function authorized(){const id=userId();if(!id)throw Error('Connecte-toi pour enregistrer.');const db=client();if(!db)throw Error('Supabase indisponible : aucun enregistrement confirmé.');return {id,db};}
+ async function authOwner(){const {id,db}=authorized();const response=await db.auth.getUser();
+   if(response.error||response.data?.user?.id!==id||id!==userId())throw Error('La session a expiré ou le compte a changé : reconnecte-toi.');return {id,db};}
+ function vVerified(){return root.DopamineVerificationV97?.status?.()||'unknown';}
+ function draw(){const card=$('p915-actions');if(!card)return;
+   const current=userId();if(state.owner!==current){state.owner=current;state.message='';state.type='idle';}
+   const names=profileNames(),filled=!!(names.first&&names.last),identity=(root.DopamineProfileV96?.requiresCompletion?.()===false);
+   const s=status(),verified=vVerified(),stepCount=Number(s.essential||0),pending=$('p914-review-description')?.textContent||'';
+   const headline=$('p915-title'),info=$('p915-help'),msg=$('p915-result'),button=$('p915-primary');
+   if(!headline||!info||!button)return;
+   let title='',desc='',buttonText='',disabled=false;
+   if(!current){title='Connecte-toi pour configurer ton compte';desc='Tes données personnelles restent sur ton appareil tant que ta session n’est pas confirmée.';disabled=true;}
+   else if(root.isProfileEditing){title='Tes modifications sont en cours';desc='Enregistrer confirmera tes réglages et demandera la vérification si Supabase confirme tout. Aucune autorisation de partage ne sera activée à ta place.';buttonText='Enregistrer et terminer';}
+   else if(!filled){title='Identité à compléter';desc='Seuls ton prénom et ton nom sont requis. Le téléphone, la FTP et les repères sportifs sont facultatifs.';buttonText='Renseigner prénom et nom';}
+   else if(!s.loaded){title='Vérification des réglages en cours';desc='Les étapes ne seront pas déclarées complètes sans confirmation de Supabase.';buttonText='Actualiser la configuration';}
+   else if(verified==='verified'){title='Profil vérifié par Dopamine';desc='Tes paramètres restent modifiables ; ils ne changent pas ta vérification sans action autorisée.';buttonText='Actualiser';}
+   else if(/dans la file|en attente de l.examen|figure dans la file/i.test(pending)&&identity&&stepCount===3){title='Profil envoyé aux modérateurs';desc='Tu peux consulter ton compte ; les classements attendent la validation Dopamine.';buttonText='Actualiser le statut';}
+   else {title=identity?'Prêt à finaliser ton profil':'Identité renseignée, à confirmer dans Supabase';
+     desc='Une seule confirmation pour avoir examiné confidentialité et autorisations. Répondre Non est valide : aucun consentement ne sera activé automatiquement. Après confirmation, le profil est transmis à la modération.';
+     buttonText='Terminer et demander la vérification';}
+   headline.textContent=title;info.textContent=desc;button.textContent=buttonText||'Actualiser';button.disabled=state.busy||disabled;
+   card.dataset.state=state.type;
+   if(msg){msg.textContent=state.message;msg.hidden=!state.message;}
+   const sport=$('p78-training-fold');const outer=$('p911-group-sport');if(outer?.open&&sport&&!sport.open)sport.open=true;
+ }
+ async function confirmIdentity(id,db){const names=profileNames();if(!names.first||!names.last)throw Error('Prénom et nom requis.');
+   const mode=clean(own().displayNameMode||$('user-profile-display-mode')?.value||'first_name');
+   const allowed=['pseudo','first_name','full_name'];
+   const r=await db.from('dopamine_profile_identity').upsert({user_id:id,first_name:names.first,last_name:names.last,display_name_mode:allowed.includes(mode)?mode:'first_name',completion_version:1,reviewed_at:new Date().toISOString()},{onConflict:'user_id'}).select('user_id,first_name,last_name,completion_version').single();
+   if(r.error){const code=clean(r.error.code),hint=clean(r.error.message);throw Error('Identité non enregistrée ('+(code||'Supabase')+') : '+hint);}
+   if(id!==userId()||r.data?.user_id!==id||clean(r.data?.first_name)!==names.first||clean(r.data?.last_name)!==names.last||Number(r.data?.completion_version)<1)throw Error('Supabase n’a pas confirmé le prénom et le nom de ce compte.');
+   if(root.appData?.user){root.appData.user.firstName=names.first;root.appData.user.lastName=names.last;}
+   doc.dispatchEvent(new CustomEvent('dopamine:v96-identity-saved',{detail:{userId:id}}));
+   await root.DopamineProfileV96?.probe?.();
+   if(root.DopamineProfileV96?.requiresCompletion?.()!==false)throw Error('Identité enregistrée mais relecture Supabase non confirmée. Réessaie après actualisation.');
+ }
+ async function markReview(db,id,step,column){const r=await db.rpc('dopamine_mark_setup_reviewed_v911',{p_step:step});
+   if(id!==userId())throw Error('Compte changé durant la confirmation.');
+   if(r.error)throw Error('Confirmation '+step+' impossible : '+clean(r.error.message));
+   if(!r.data?.[column])throw Error('Supabase n’a pas confirmé la rubrique '+step+'.');
+ }
+ async function submitReview(db,id){const q=await db.from('dopamine_identity_review_requests').select('status').eq('user_id',id).maybeSingle();
+   if(q.error)throw Error('Impossible de relire la demande de vérification : '+clean(q.error.message));
+   if(['pending','approved'].includes(q.data?.status))return q.data.status;
+   const r=await db.rpc('dopamine_submit_profile_review_v914');
+   if(r.error)throw Error('Demande aux modérateurs non confirmée : '+clean(r.error.message));
+   if(id!==userId())throw Error('Compte changé lors de l’envoi à la modération.');
+   if(!['pending','approved'].includes(r.data?.status))throw Error('Réponse de modération non confirmée par Supabase.');
+   return r.data.status;
+ }
+ async function primary(){if(state.busy)return;
+   const names=profileNames();if(!names.first||!names.last){root.DopamineSetupV911?.openStep?.('identity');root.DopamineProfileV96?.open?.();return;}
+   state.busy=true;notice('Vérification et sauvegarde en cours…');
+   try{
+     const {id,db}=await authOwner();
+     if(root.profileSaveInFlight)throw Error('Une sauvegarde est déjà en cours.');
+     if(root.isProfileEditing){
+       if(typeof root.saveUserProfile!=='function')throw Error('Fonction d’enregistrement du profil indisponible.');
+       const saved=await root.saveUserProfile();
+       await root.DopamineProfileV96?.probe?.();
+       if(!saved?.ok||!saved?.profileSynced){
+         const privateSaved=root.DopamineProfileV96?.requiresCompletion?.()===false;
+         throw Error((privateSaved?'Prénom et nom confirmés dans Supabase, mais la fiche publique reste à synchroniser. ':'')+
+         clean(saved?.error||'Sauvegarde complète non confirmée.')+
+         ' Le conflit HTTP 409 peut être lié à une contrainte unique (par exemple un pseudo déjà utilisé). Consulte Réseau > Réponse avant toute modification SQL.');
+       }
+       await root.DopamineSetupV911?.reload?.();
+       // La même action explicite continue vers la confirmation, sans second clic.
+       // Les données réellement partagées ont leurs propres consentements déjà enregistrés. 
+     }
+     await root.DopamineProfileV96?.probe?.();
+     if(root.DopamineProfileV96?.requiresCompletion?.()!==false)await confirmIdentity(id,db);
+     let s=status();if(!s.loaded){await root.DopamineSetupV911?.reload?.();s=status();}
+     if(!s.loaded)throw Error('Les préférences ne sont pas chargées depuis Supabase. Aucune confirmation effectuée.');
+     // Les RPC marquent l'examen des préférences, jamais une acceptation de partage.
+     // Les contrôles existants Segments, Coach et visibilité gardent leur propre stockage.
+     const review=await db.from('dopamine_profile_setup_v911').select('privacy_reviewed_at,permissions_reviewed_at').eq('user_id',id).maybeSingle();
+     if(review.error)throw Error('État des décisions indisponible : '+clean(review.error.message));
+     if(!review.data?.privacy_reviewed_at)await markReview(db,id,'privacy','privacy_reviewed_at');
+     if(!review.data?.permissions_reviewed_at)await markReview(db,id,'permissions','permissions_reviewed_at');
+     await root.DopamineSetupV911?.reload?.();s=status();
+     if(!s.loaded||s.essential!==3)throw Error('Les 3 étapes ne sont pas encore confirmées par Supabase. Ton profil n’a pas été envoyé à la modération.');
+     const result=await submitReview(db,id);
+     await root.DopamineVerificationV97?.refresh?.();
+     root.DopamineFixV914?.refreshProfile?.();
+     root.DopamineNotifications?.refresh?.(true);
+     const publicPending=!!root.appData?._profilePendingAt;
+     notice(result==='approved'?'Profil déjà approuvé par Dopamine.':publicPending?'Identité et étapes confirmées, demande envoyée aux modérateurs. Attention : la fiche publique reste à synchroniser (conflit ou synchronisation en attente).':'Configuration enregistrée et profil transmis aux modérateurs. Le badge reste en attente de leur décision.',publicPending?'error':'done');
+   }catch(e){notice(clean(e?.message||e||'Erreur de synchronisation.'),'error');}
+   finally{state.busy=false;draw();}
+ }
+ function build(){const setup=$('p911-setup');if(!setup||$('p915-actions'))return;
+   const card=doc.createElement('section');card.id='p915-actions';card.setAttribute('aria-label','Sauvegarde et finalisation du profil');
+   card.innerHTML='<div class="p915-copy"><strong id="p915-title">Finaliser mon profil</strong><p id="p915-help">Un seul endroit pour terminer les étapes importantes.</p><small>Les choix de partage restent volontaires et indépendants.</small></div><button type="button" id="p915-primary">Terminer la configuration</button><p role="status" id="p915-result" hidden></p>';
+   const support=setup.querySelector('.p911-support');if(support)setup.insertBefore(card,support);else setup.append(card);
+   $('p915-primary').addEventListener('click',primary);
+   const outer=$('p911-group-sport'),nested=$('p78-training-fold');
+   if(outer&&nested){nested.open=true;outer.addEventListener('toggle',()=>{if(outer.open)nested.open=true;});
+     nested.addEventListener('toggle',()=>{if(outer.open&&!nested.open)nested.open=true;});}
+   draw();
+ }
+ function init(){build();
+   doc.addEventListener('dopamine:v911-loaded',draw);
+   doc.addEventListener('dopamine:v96-probe-finished',draw);
+   doc.addEventListener('dopamine:v96-identity-saved',draw);
+   doc.addEventListener('dopamine:v97-status-updated',draw);
+   doc.addEventListener('visibilitychange',()=>{if(!doc.hidden)draw();});
+   getMutationObserver();
+   setInterval(()=>{if(!doc.hidden)draw();},2500);
+ }
+ function getMutationObserver(){const anchor=$('p911-setup');if(anchor)new MutationObserver(()=>{if(!$('p915-actions'))build();}).observe(anchor,{childList:true});}
+ root.DopamineSimpleV915=Object.freeze({version:'9.15',refresh:draw});
+ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})(window,document);
+</script>
 </body>
 </html>
