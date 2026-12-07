@@ -3444,8 +3444,8 @@ header .nav-actions {gap:5px!important;min-width:0;}
   </header>
   
   <details class="p541-segment-guide" id="p541-segment-guide"><summary><i class="fa-solid fa-circle-question" aria-hidden="true"></i> Première fois ? Tutoriel et FAQ des segments Dopamine</summary>
-    <div class="p541-segment-guide-body"><div><details class="dsv93-brief"><summary>À savoir · segments indépendants et vérification GPS</summary><p><strong>Tracés indépendants :</strong> les segments communautaires sont dessinés directement sur la carte. Aucune activité Garmin ou Strava n'est publiée automatiquement. Les chronos n'apparaîtront qu'après vérification de passages GPS autorisés.</p></details><h3>Créer son premier segment</h3><ol><li>Clique sur « Créer un segment » : tu n'as pas besoin de fichier Strava.</li><li>Déplace la carte, zoome sur ta route, puis clique pour placer départ, étapes et arrivée.</li><li>Ajoute régulièrement des points, particulièrement aux virages : écart maximal 250 m en course / 500 m à vélo. Espacement conseillé : 50 à 100 m en course, 100 à 200 m à vélo. Une ligne droite ne suit pas automatiquement la route.</li><li>Vérifie la distance : course extérieure de 300 m à 42,2 km ; vélo extérieur de 300 m à 150 km.</li><li>Vérifie ton nom de profil ou choisis l’anonymat, contrôle les zones privées, puis soumets le segment à la validation humaine. Les chronos ne sont jamais calculés depuis le dessin.</li></ol></div>
-      <div><h3>Questions rapides</h3><details><summary>Pourquoi la carte est vide ?</summary><p>Vérifie ta connexion et l'accès aux tuiles OpenStreetMap. Utilise « Réessayer la carte ». Un message technique t'indiquera si Leaflet ne peut pas se charger.</p></details><details><summary>À quoi sert « Me localiser » ?</summary><p>Le navigateur demande ton autorisation pour centrer la carte. Ta position n'est pas ajoutée au segment ni conservée.</p></details><details><summary>Puis-je utiliser Garmin ou Strava ?</summary><p>Le dessin indépendant fonctionne déjà. La création depuis une activité ne sera ouverte qu'avec des données dont nous avons l'autorisation d'exploitation.</p></details><details><summary>Pourquoi aucun chrono ou classement ?</summary><p>Le dessin ne produit jamais de chrono. Les passages GPS vérifiés seront intégrés dans une étape ultérieure.</p></details><details><summary>Puis-je cacher mon domicile ?</summary><p>Évite de créer des segments près de zones privées. La suppression de 250 m aux extrémités est une aide manuelle, pas une garantie d'anonymisation.</p></details></div></div></details>
+    <div class="p541-segment-guide-body"><div><details class="dsv93-brief"><summary>À savoir · segments indépendants et vérification GPS</summary><p><strong>Tracés indépendants :</strong> les segments communautaires sont dessinés directement sur la carte. Aucune activité Garmin ou Strava n'est publiée automatiquement. Les chronos n'apparaîtront qu'après vérification de passages GPS autorisés.</p></details><h3>Créer son premier segment</h3><ol><li>Clique sur « Créer un segment » : tu n'as pas besoin de fichier Strava.</li><li>Déplace la carte, zoome sur ta route, puis clique pour placer départ, étapes et arrivée.</li><li>Ajoute régulièrement des points, particulièrement aux virages : écart maximal 250 m en course / 500 m à vélo. Espacement conseillé : 50 à 100 m en course, 100 à 200 m à vélo. Une ligne droite ne suit pas automatiquement la route.</li><li>Vérifie la distance : course extérieure de 300 m à 42,2 km ; vélo extérieur de 500 m à 150 km.</li><li>Vérifie ton nom de profil ou choisis l’anonymat, contrôle les zones privées, puis soumets le segment à la validation humaine. Les chronos ne sont jamais calculés depuis le dessin.</li></ol></div>
+      <div><h3>Questions rapides</h3><details><summary>Pourquoi la carte est vide ?</summary><p>Vérifie ta connexion et l'accès aux tuiles OpenStreetMap. Utilise « Réessayer la carte ». Un message technique t'indiquera si Leaflet ne peut pas se charger.</p></details><details><summary>À quoi sert « Me localiser » ?</summary><p>Le navigateur demande ton autorisation pour centrer la carte. Ta position n'est pas ajoutée au segment ni conservée.</p></details><details><summary>Puis-je utiliser Garmin ou Strava ?</summary><p>Le dessin indépendant fonctionne déjà. La création depuis une activité ne sera ouverte qu'avec des données dont nous avons l'autorisation d'exploitation.</p></details><details><summary>Pourquoi aucun chrono ou classement ?</summary><p>Le dessin ne produit jamais de chrono. Les passages GPS peuvent être homologués par le serveur À LA DOPAMINE après installation de SQL22 et de l’API Vercel ; ils restent privés avant ton choix de publication.</p></details><details><summary>Puis-je cacher mon domicile ?</summary><p>Évite de créer des segments près de zones privées. La suppression de 250 m aux extrémités est une aide manuelle, pas une garantie d'anonymisation.</p></details></div></div></details>
   <div class="dcs-content">
     <aside class="dcs-panel" aria-labelledby="dcs-panel-title">
       <div id="dcs-browse-panel">
@@ -6061,87 +6061,53 @@ function isSameCalendarDay(d1, d2) {
       };
     }
     function deduplicateAndPrioritizeSessions(sessions = [], opts = {}) {
-  const dropUnmatchedManuals = false; // Ne jamais supprimer une saisie non rapprochée.
-  const isTrackedExternal = (s) => {
-    const src = String(s?.source || '').toLowerCase();
-    return Boolean(
-      s?.stravaId ||
-      s?.strava_id ||
-      s?.externalId ||
-      String(s?.id || '').startsWith('strava_') ||
-      (src && src !== 'manual')
-    );
-  };
-
-  const richness = (s) => {
-    let score = isTrackedExternal(s) ? 100 : 0;
-    if (s?.routePolyline || s?.polyline || s?.gpx_uri) score += 20;
-    if (Number(s?.averageBpm || s?.average_hr || s?.bpm) > 0) score += 10;
-    if (Number(s?.elevationM || s?.elevation_m || s?.elevation) > 0) score += 10;
-    if (Number(s?.calories) > 0) score += 5;
-    return score;
-  };
-
-  const sorted = [...(Array.isArray(sessions) ? sessions : [])].sort(
-    (a, b) => richness(b) - richness(a)
-  );
-
-  const kept = [];
-  const removedManuals = [];
-
-  for (const item of sorted) {
-    if (!item) continue;
-
-    if (item.id != null && kept.some((k) => String(k.id) === String(item.id))) {
-      continue;
-    }
-
-    const existingMatch = item.stravaActivityId != null ? kept.find(k=>k.stravaActivityId != null && String(k.stravaActivityId)===String(item.stravaActivityId)) : null;
-
-    if (existingMatch) {
-      const idx = kept.findIndex((k) => String(k.id) === String(existingMatch.id));
-      if (idx !== -1) {
-        const wasManual = !isTrackedExternal(item);
-        kept[idx] = isTrackedExternal(kept[idx]) && wasManual
-          ? mergeExternalIntoManualSession(item, kept[idx])
-          : {
-              ...item,
-              ...kept[idx],
-              comment: kept[idx].comment || item.comment || '',
-              feeling: kept[idx].feeling || item.feeling || '',
-              rpe: kept[idx].rpe ?? item.rpe ?? null
-            };
-        if (wasManual) {
-          removedManuals.push({
-            id: item.id,
-            title: item.title || 'Séance manuelle',
-            date: item.date || '',
-            reason: 'merged_with_tracked'
-          });
+      // V9.4.8 : GARMIN > STRAVA > saisie manuelle pour DEUX lignes portant
+      // exactement le meme ID local. Aucune fusion inter-ID silencieuse :
+      // les releves personnels Supabase et les liens GPS dependent de cet ID.
+      // Un rapprochement par date/distance est une proposition, PAS une preuve.
+      const rows = Array.isArray(sessions) ? sessions : [];
+      const keyed = new Map(), kept = [];
+      const usable = v => v !== null && v !== undefined && String(v).trim() !== '';
+      const kind = row => {
+        const source = [row?.source, row?.importPlatform, row?.provenance?.kind,
+          row?.deviceAttribution?.manufacturer, row?.provenance?.deviceAttribution?.manufacturer]
+          .map(v => String(v ?? '').toLowerCase()).join(' ');
+        if (/garmin/.test(source)) return 'garmin';
+        if (/strava/.test(source) || /^strava[_:-]/i.test(String(row?.id||'')) ||
+            row?.stravaActivityId != null || row?.strava_id != null) return 'strava';
+        if (row?.source === 'direct_import') return 'fichier';
+        return 'manuel';
+      };
+      const ranking = {garmin:400,strava:300,fichier:200,manuel:100};
+      const score = row => ranking[kind(row)] +
+        (usable(row?.importFingerprint)?20:0) + (usable(row?.routePolyline)?5:0) +
+        (Number(row?.averageBpm||0)>0?2:0);
+      for (const candidate of rows) {
+        if (!candidate || typeof candidate !== 'object') continue;
+        const id = usable(candidate.id) ? String(candidate.id) : null;
+        // Les séances sans ID restent intactes, le diagnostic les signale.
+        if (!id || !keyed.has(id)) {
+          if (id) keyed.set(id,kept.length);
+          kept.push(candidate);
+          continue;
         }
+        const slot = keyed.get(id), previous = kept[slot];
+        // Les doublons d'ID provenances differentes sont resolus uniquement
+        // en memoire, sans supprimer des lignes de la base ni changer d'ID.
+        const preferred = score(candidate)>score(previous)?candidate:previous;
+        const other = preferred===candidate?previous:candidate;
+        const merged = {...preferred};
+        // Ne pas copier les identifiants / traces Strava dans un FIT Garmin :
+        // l'isolation des sources GPS et la provenance doivent rester intactes.
+        for (const key of ['rpe','feeling','comment','notes','weather','weatherCondition',
+          'terrain','photos','activityType','coachActivityType']) {
+          if (usable(other[key]) && (kind(other)==='manuel' || !usable(merged[key]))) merged[key]=other[key];
+        }
+        kept[slot] = merged;
       }
-      continue;
+      // Aucun callback de suppression : les autres activites sont conservees.
+      return kept;
     }
-
-    if (dropUnmatchedManuals && !isTrackedExternal(item)) {
-      removedManuals.push({
-        id: item.id,
-        title: item.title || 'Séance manuelle',
-        date: item.date || '',
-        reason: 'unmatched_manual_dropped'
-      });
-      continue;
-    }
-
-    kept.push(item);
-  }
-
-  if (typeof opts.onManualsRemoved === 'function' && removedManuals.length > 0) {
-    opts.onManualsRemoved(removedManuals);
-  }
-
-  return kept;
-}
     function saveCurrentSession(sport) {
       if(window.v484Busy?.(sport)){alert('Patiente pendant la preparation des photos.');return;}
       const supportedSports = ['natation', 'velo', 'course', 'marche', 'hiit', 'autres'];
@@ -17570,9 +17536,23 @@ dialog.dn89-panel.dn-center.dn-inbox{
 <section id="dai-garmin-folder" aria-labelledby="dgq-title">
  <h3 id="dgq-title">⚡ Import Garmin simplifié — dossier « Garmin »</h3>
  <p><strong>Première utilisation :</strong> crée un dossier nommé <strong>Garmin</strong> dans tes Documents ou Téléchargements. Depuis Garmin Connect, utilise « Exporter le fichier » et enregistre les FIT originaux dans ce dossier. Sélectionne ce dossier ci-dessous une seule fois.</p>
- <div class="dgq-actions"><button id="dgq-pick" type="button">📁 Choisir mon dossier Garmin</button><button id="dgq-scan" type="button">↻ Rechercher les nouveaux FIT</button></div>
+ <div class="dgq-actions"><button id="dgq-pick" type="button">📁 Choisir mon dossier Garmin</button><button id="dgq-scan" type="button">↻ Rechercher les nouveaux FIT</button><button id="dgq-forget" type="button">Oublier ce dossier</button></div>
  <p id="dgq-status" role="status" aria-live="polite">Aucun dossier choisi sur cet appareil.</p>
  <div id="dgq-list" aria-label="Fichiers Garmin disponibles"></div>
+ <section id="dgq-batch" aria-labelledby="dgq-batch-title">
+ <h4 id="dgq-batch-title">⚡ Préparer plusieurs activités Garmin en une fois</h4>
+ <p>Analyse les fichiers du dossier sélectionné, puis choisis les nouvelles activités à importer. Les doublons exacts sont ignorés et les sorties ressemblantes restent à vérifier. Les ZIP Garmin doivent d'abord être extraits.</p>
+ <div class="dgq-actions"><button id="dgq-batch-analyze" type="button">Analyser mes FIT</button><button id="dgq-batch-next" type="button" disabled>Analyser les suivants</button></div>
+ <div id="dgq-batch-status" role="status" aria-live="polite">Aucune analyse lancée.</div>
+ <div id="dgq-batch-list" aria-label="Aperçu de l'import groupé"></div>
+ <fieldset class="dgq-batch-choices"><legend>Avant de confirmer un lot</legend>
+  <label><input id="dgq-batch-original" type="checkbox"> Je confirme que les fichiers sélectionnés viennent de mon appareil ou du service Garmin et ne sont pas des exports Strava.</label>
+  <label><input id="dgq-batch-gps" type="checkbox"> Garder le GPS privé des nouvelles activités et des activités complétées (facultatif).</label>
+  <label><input id="dgq-batch-details" type="checkbox"> Conserver les relevés détaillés horodatés lorsque disponibles (facultatif).</label>
+ </fieldset>
+ <div class="dgq-actions"><button id="dgq-batch-import" type="button" disabled>Importer les nouvelles sélectionnées</button><button id="dgq-batch-complete" type="button" disabled>Compléter les séances existantes sélectionnées</button><button id="dgq-batch-retry" type="button" disabled>Vérifier les compléments en attente</button></div>
+ <p class="dgq-help">Import avec confirmation explicite, sans fusion automatique des activités semblables. Les nouvelles séances sont d'abord enregistrées localement puis synchronisées ; les relevés privés sont confirmés séparément dans Supabase. Si la synchronisation reste en attente, aucun enregistrement cloud n'est présumé réussi.</p>
+ </section>
  <p class="dgq-help">Le navigateur peut redemander l'autorisation. Seuls les noms et dates des fichiers sont affichés ; chaque import nécessite ta confirmation. À LA DOPAMINE ne télécharge pas les fichiers depuis Garmin Connect et ne lit pas le dossier en arrière-plan. Les ZIP doivent être extraits avant l'import.</p>
 </section>
 
@@ -18583,7 +18563,8 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
   ];
   const articles = [
     {id:'garmin-export-one-2026',category:'imports',question:'Garmin Connect : comment télécharger une seule activité au format FIT ?',keywords:'garmin connect activites toutes les activites exporter format original montre fichier fit telecharger une seule sortie',paragraphs:['Sur ordinateur, ouvre Garmin Connect, puis dans le menu de gauche : Activités → Toutes les activités. Clique sur la sortie souhaitée. Dans sa fiche, ouvre l’engrenage des paramètres en haut à droite et choisis Exporter au format original. Pour la plupart des montres récentes, le fichier obtenu est un FIT.','Si Garmin fournit une archive ZIP, extrais-la dans un dossier de ton ordinateur avant de sélectionner le FIT. Dans À LA DOPAMINE, ouvre Synchroniser mes activités → Importer un fichier Garmin, puis choisis ce fichier. Vérifie la date, le sport et les mesures avant de confirmer.','Ne télécharge pas seulement le CSV des activités pour récupérer les courbes ou le parcours : ce fichier récapitulatif ne contient pas les relevés détaillés FIT.'],links:[{label:'Ouvrir Garmin Connect',url:'https://connect.garmin.com/'},{label:'Instructions officielles Garmin',url:'https://support.garmin.com/fr-FR/?faq=W1TvTPW8JZ6LfJSfK512Q8'}]},
-    {id:'garmin-export-history-2026',category:'imports',question:'Garmin Connect : comment télécharger toutes mes activités en une seule fois ?',keywords:'garmin archive complete export toutes donnees historique fit zip lot telecharger plusieurs sorties gestion compte',paragraphs:['Pour récupérer tout ton historique Garmin, utilise la demande d’export du compte et non le bouton CSV de Toutes les activités. Ouvre le centre Garmin de gestion des données, connecte-toi, sélectionne Exporter vos données puis Demander l’export des données. Garmin envoie un lien de téléchargement par e-mail, généralement dans les 48 heures, parfois jusqu’à 30 jours.','Après réception, télécharge ton archive et décompresse-la. Recherche le dossier DI_CONNECT puis DI-Connect-Fitness-Uploaded-Files ou DI-Connect-Uploaded-Files ; selon l’archive, des ZIP internes contiennent les fichiers FIT.','Attention : À LA DOPAMINE peut actuellement choisir un dossier Garmin contenant des FIT et les ouvrir un par un. L’import complet de tous les FIT d’une archive en un clic et la synchronisation automatique permanente ne sont pas encore disponibles dans cette version. Garde l’archive originale en lieu sûr.'],links:[{label:'Demander mon archive Garmin',url:'https://www.garmin.com/fr-FR/account/datamanagement/'},{label:'Documentation officielle Garmin',url:'https://support.garmin.com/fr-FR/?faq=W1TvTPW8JZ6LfJSfK512Q8'}]},
+    {id:'garmin-import-grouped-2026',category:'imports',question:'Comment importer plusieurs activités Garmin en un seul lot ?',keywords:'garmin dossier memoriser import lot masse fit groupes fichiers historique multi multisorties',paragraphs:['Depuis Importer une activité, sélectionne ton dossier Garmin avec ton autorisation. Le dossier peut être mémorisé par Chrome ou Edge, puis tu peux cliquer sur Rechercher les nouveaux FIT. Tu peux aussi sélectionner le dossier racine d’une archive Garmin déjà extraite : les sous-dossiers contenant des FIT sont parcourus.','Clique sur Analyser mes FIT pour préparer les fichiers par groupes de 25. Les fichiers déjà importés sont identifiés par leur empreinte exacte ; les sorties similaires restent à examiner séparément. Coche les nouvelles sorties que tu veux importer, confirme leur origine et choisis si tu veux conserver le GPS privé et les relevés détaillés.','Une fois les nouveaux résumés enregistrés localement, la synchronisation Supabase doit réussir avant de vérifier les compléments. Utilise Vérifier les compléments en attente, sans supprimer les fichiers originaux. Une archive ZIP non extraite ne peut pas être analysée, et la recherche n’a pas lieu lorsque le navigateur est fermé.'],actions:[{label:'Ouvrir l’import Garmin',action:'import'}]},
+    {id:'garmin-export-history-2026',category:'imports',question:'Garmin Connect : comment télécharger toutes mes activités en une seule fois ?',keywords:'garmin archive complete export toutes donnees historique fit zip lot telecharger plusieurs sorties gestion compte',paragraphs:['Pour récupérer tout ton historique Garmin, utilise la demande d’export du compte et non le bouton CSV de Toutes les activités. Ouvre le centre Garmin de gestion des données, connecte-toi, sélectionne Exporter vos données puis Demander l’export des données. Garmin envoie un lien de téléchargement par e-mail, généralement dans les 48 heures, parfois jusqu’à 30 jours.','Après réception, télécharge ton archive et décompresse-la. Recherche le dossier DI_CONNECT puis DI-Connect-Fitness-Uploaded-Files ou DI-Connect-Uploaded-Files ; selon l’archive, des ZIP internes contiennent les fichiers FIT.','Attention : À LA DOPAMINE peut mémoriser un dossier Garmin sur ton navigateur et analyser plusieurs FIT, GPX ou TCX par petits lots. Une fois l’aperçu vérifié, sélectionne les nouveautés et confirme l’import groupé. Les activités semblables ne sont pas fusionnées automatiquement et les compléments privés doivent être confirmés après synchronisation. Les ZIP internes doivent être extraits et la surveillance continue quand le navigateur est fermé n’est pas disponible. Garde l’archive originale en lieu sûr.'],links:[{label:'Demander mon archive Garmin',url:'https://www.garmin.com/fr-FR/account/datamanagement/'},{label:'Documentation officielle Garmin',url:'https://support.garmin.com/fr-FR/?faq=W1TvTPW8JZ6LfJSfK512Q8'}]},
     {id:'garmin-import-folder-2026',category:'imports',question:'À LA DOPAMINE : comment réutiliser mon dossier Garmin et éviter les doublons ?',keywords:'garmin dossier memoriser choisir dossier importer plusieurs fit doublons synchronisation completer activite originale historique',paragraphs:['Sur ordinateur, ouvre Synchroniser mes activités → Importer un fichier Garmin puis Choisir mon dossier Garmin. Sélectionne le dossier où se trouvent tes FIT : l’application les liste pour que tu puisses choisir une sortie. Selon les autorisations du navigateur, tu peux devoir sélectionner à nouveau le dossier plus tard.','Si l’activité est déjà dans ton historique, utilise le parcours de complément de la séance existante plutôt que de recréer la sortie. Avant toute nouvelle importation, vérifie le résumé proposé : une importation supplémentaire ne doit pas compter deux fois la distance, les trophées ou les XP.','La conservation des relevés GPS et des capteurs dépend de leur présence dans le fichier, de tes choix de confidentialité et de la confirmation de sauvegarde. Le suivi automatique d’un dossier Chrome fermé, ainsi que l’import massif en un seul clic, sont des évolutions prévues, pas des fonctions actives.'],links:[{label:'Aide officielle sur les exports FIT',url:'https://support.garmin.com/fr-FR/?faq=W1TvTPW8JZ6LfJSfK512Q8'}]},
     {"id":"strava-server","category":"imports","question":"Pourquoi Strava me demande-t-il de me reconnecter ?","keywords":"strava serveur connexion reconnecter configurer jetons erreur oauth","paragraphs":["Cette version utilise une nouvelle connexion qui conserve les autorisations techniques sur le serveur de l’application. Les anciennes clés présentes dans le navigateur ne sont plus utilisées. Tes séances déjà enregistrées restent dans ton historique.","Après installation du serveur par le responsable du site, ouvre Profil → Confidentialité → Mes applications → Connecter Strava. L’autorisation s’effectue sur le site officiel Strava. Le retour dans À LA DOPAMINE ne contient plus de jeton d’accès dans l’adresse.","Déconnecter demande confirmation, révoque la connexion Strava et retire ses identifiants du serveur. Ce bouton ne supprime pas l’historique déjà enregistré ; la gestion de cet historique reste distincte.","Si le message Connexion Strava à configurer apparaît, le serveur ou ses réglages ne sont pas encore prêts. Les imports personnels FIT / GPX / TCX restent disponibles. Ne colle jamais de clé secrète dans le fichier index.html ou dans un message.","La création de segments et les calculs natifs utilisent les fichiers personnels indépendants. Ils ne convertissent pas automatiquement les données obtenues par l’API Strava en données natives."],"actions":[{"label":"Ouvrir mes applications","action":"privacy"},{"label":"Importer mon fichier personnel","action":"import"}]},
     {id:'calendar-actions-2026',category:'training',question:'Où sont passés les imports et mes plans du calendrier ?',keywords:'calendrier ajouter planifier générer plan mes plans importer FIT GPX TCX comparer Garmin Strava cumul',paragraphs:['Le calendrier conserve trois actions : Ajouter une séance (activité effectuée), Planifier une séance (entraînement à venir) et Générer un plan (plusieurs entraînements).','Importer FIT / GPX / TCX se trouve dans Cartes & Segments et dans Profil → Mes applications. La comparaison Garmin / Strava reste dans Profil → Mes applications. Les contrôles de cumuls indépendants et les connexions restent accessibles depuis le profil.','Mes plans reste accessible depuis le générateur. Ces déplacements ne suppriment aucune activité, aucun record et aucun trophée.'],actions:[{label:'Voir les segments',action:'segment-list'},{label:'Importer un fichier personnel',action:'import'}]},
@@ -19209,7 +19190,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     const origin=input[0],cos=Math.cos(origin[0]*DEG),project=p=>({x:(p[1]-origin[1])*DEG*EARTH*cos,y:(p[0]-origin[0])*DEG*EARTH});
     const points=[],cum=[0];let total=0,maxEdge=0;
     for(const p of input){if(Math.abs(p[1]-origin[1])>2||Math.abs(p[0]-origin[0])>2)return {error:'Ce segment est trop étendu pour ce calcul local.'};const xy=project(p);if(points.length){const length=Math.hypot(xy.x-points.at(-1).x,xy.y-points.at(-1).y);if(length<.1)continue;total+=length;maxEdge=Math.max(maxEdge,length);cum.push(total);}points.push(xy);}
-    if(total<80||total>100000||points.length<3)return {error:'Le calcul de passage demande un segment de 80 m à 100 km avec au moins 3 points distincts.'};
+    if(total<80||total>150000||points.length<3)return {error:'Le calcul de passage demande un segment de 80 m à 150 km avec au moins 3 points distincts.'};
     if(maxEdge>150)return {error:'Le segment contient des points espacés de plus de 150 m. Un tracé plus détaillé est nécessaire pour vérifier toute sa forme.'};
     const tolerance=Math.min(25,Math.max(8,total*.08)),cell=50,grid=new Map(),edges=[],anchors=[{...points[0],s:0}];let entries=0;
     for(let i=1;i<points.length;i++){
@@ -20915,6 +20896,24 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
 #dai-garmin-folder .dgq-help{color:#b9d1da;font-size:.76rem}
 #dai-garmin-folder [hidden]{display:none!important}
 #dgp-quick-folder{background:#164b48;border:1px solid #3b8c80;color:#d9fff2}
+#dgq-batch{margin-top:15px;padding:12px;border:1px solid #456b80;border-radius:12px;background:#0e2230}
+#dgq-batch h4{font-size:.96rem;color:#c3f5e1;margin:0 0 7px}
+#dgq-batch p{line-height:1.55}
+#dgq-batch-status{margin:8px 0;font-size:.81rem;white-space:pre-wrap}
+#dgq-batch-list{display:grid;gap:7px;max-height:380px;overflow:auto;padding-right:2px}
+#dgq-batch-list .dgq-batch-row{display:flex;align-items:flex-start;gap:10px;padding:9px 10px;border:1px solid #38536a;border-radius:9px;background:#132a3c;font-size:.82rem;line-height:1.5}
+#dgq-batch-list .dgq-batch-row[data-state="new"]{border-color:#328b70}
+#dgq-batch-list .dgq-batch-row[data-state="existing"]{border-color:#35748f}
+#dgq-batch-list .dgq-batch-row[data-state="similar"]{border-color:#b88638}
+#dgq-batch-list .dgq-batch-row small{display:block;color:#b9cddd;font-size:.76rem}
+#dgq-batch-list .dgq-batch-row label{display:flex;align-items:start;gap:7px;min-width:0;flex:1}
+#dgq-batch-list .dgq-batch-row label input{margin-top:5px;flex-shrink:0}
+#dgq-batch-list .dgq-batch-row button{font-size:.76rem;padding:6px;max-width:175px}
+#dgq-batch .dgq-batch-choices{border:1px solid #345365;border-radius:9px;padding:10px;display:grid;gap:8px;margin:12px 0}
+#dgq-batch .dgq-batch-choices legend{font-weight:700;font-size:.82rem}
+#dgq-batch .dgq-batch-choices label{font-size:.79rem;line-height:1.5;display:flex;gap:7px;align-items:flex-start}
+#dgq-batch .dgq-batch-choices input{margin-top:3px;flex-shrink:0}
+#dgq-batch button:focus-visible,#dgq-batch input:focus-visible{outline:2px solid #fb923c;outline-offset:2px}
 @media(max-width:600px){#dai-garmin-folder{padding:11px}#dgq-list{grid-template-columns:1fr}}
 </style>
 
@@ -20922,10 +20921,10 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
 (function(){
  'use strict';
  const $=id=>document.getElementById(id);
- const section=$('dai-garmin-folder'),pick=$('dgq-pick'),scan=$('dgq-scan'),list=$('dgq-list'),status=$('dgq-status');
+ const section=$('dai-garmin-folder'),pick=$('dgq-pick'),scan=$('dgq-scan'),forget=$('dgq-forget'),list=$('dgq-list'),status=$('dgq-status');
  if(!section||!pick||!scan||!list||!status)return;
  const KEY='garmin-folder-v1',DB='dopamine-garmin-folder-handles';
- let activeHandle=null,reading=false,alive=0;
+ let activeHandle=null,reading=false,alive=0,scanFiles=[],scanOwner="";
  function account(){return String(typeof activeUserId!=='undefined'?activeUserId:'');}
  function connected(){return Boolean(account()&&$('dopamine-direct-import-dialog')?.open&&window.dopamineDirectImportStore);}
  function setStatus(s){status.textContent=s;}
@@ -20938,10 +20937,10 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
  });}
  async function stored(action,value){const db=await openDb();try{return await new Promise((resolve,reject)=>{
    const tx=db.transaction('handles',action==='get'?'readonly':'readwrite'),os=tx.objectStore('handles');
-   const req=action==='get'?os.get(account()+'/'+KEY):os.put(value,account()+'/'+KEY);
+   const req=action==='get'?os.get(account()+'/'+KEY):action==='delete'?os.delete(account()+'/'+KEY):os.put(value,account()+'/'+KEY);
    req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);tx.onerror=()=>reject(tx.error);
  });}finally{db.close();}}
- function reset(){activeHandle=null;list.replaceChildren();setStatus('Choisis le dossier Garmin. Les fichiers restent sur ton ordinateur.');}
+ function reset(){activeHandle=null;scanFiles=[];scanOwner='';list.replaceChildren();document.dispatchEvent(new CustomEvent('dopamine:garmin-folder-reset'));setStatus('Choisis le dossier Garmin. Les fichiers restent sur ton ordinateur.');}
  async function restore(){if(!account())return reset();try{
     const h=await stored('get');if(h?.kind==='directory'){activeHandle=h;setStatus('Dossier Garmin mémorisé sur cet appareil. Clique « Rechercher les nouveaux FIT » pour autoriser sa lecture.');}
     else reset();
@@ -20952,18 +20951,29 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
  async function inspect(h){
    if(!connected()){setStatus('Connecte-toi au bon compte avant de lire ton dossier.');return;}
    if(!h){setStatus('Choisis d’abord le dossier Garmin.');return;}
-   if(reading)return;buttons(true);const token=++alive,owner=account();list.replaceChildren();
+   if(reading)return;buttons(true);const token=++alive,owner=account();scanFiles=[];scanOwner='';list.replaceChildren();document.dispatchEvent(new CustomEvent('dopamine:garmin-folder-reset'));
    try{
      if(!await requestRead(h))throw Error('Autorisation de lecture non accordée. Sélectionne à nouveau le dossier Garmin.');
      const files=[];let total=0;
-     for await(const entry of h.values()){
-       if(!connected()||owner!==account()||token!==alive)return;
-       if(entry.kind!=='file'||!/\.(fit|gpx|tcx)$/i.test(entry.name))continue;
-       total++;if(total>600)throw Error('Dossier trop volumineux (> 600 fichiers). Range les anciens exports dans un sous-dossier.');
-       const file=await entry.getFile();
-       files.push({file,name:entry.name,modified:file.lastModified});
+     async function walk(directory,prefix='',depth=0){
+       if(depth>6) return;
+       for await(const entry of directory.values()){
+         if(!connected()||owner!==account()||token!==alive)return;
+         if(entry.kind==='directory'){
+           if(depth<6)await walk(entry,prefix+entry.name+'/',depth+1);
+           continue;
+         }
+         if(entry.kind!=='file'||!/\.(fit|gpx|tcx)$/i.test(entry.name))continue;
+         total++;if(total>5000)throw Error('Plus de 5 000 fichiers sportifs détectés : scanne un sous-dossier pour éviter de saturer le navigateur.');
+         const file=await entry.getFile();
+         files.push({file,name:prefix+entry.name,modified:file.lastModified});
+       }
      }
-     files.sort((a,b)=>b.modified-a.modified);let shown=files.slice(0,80);
+     await walk(h);
+     if(!connected()||owner!==account()||token!==alive)return;
+     files.sort((a,b)=>b.modified-a.modified);
+     scanFiles=files;scanOwner=owner;
+     let shown=files.slice(0,80);
      if(!shown.length){setStatus('Aucun FIT, GPX ou TCX dans ce dossier. Exporte ta sortie depuis Garmin Connect, puis actualise.');return;}
      setStatus(`${files.length} fichier(s) détecté(s) dans « ${h.name} ». Clique sur le FIT souhaité ; l'importateur vérifiera l'activité et les doublons avant toute sauvegarde. ${files.length>80?'Les 80 plus récents sont affichés.':''}`);
      for(const entry of shown){
@@ -20994,13 +21004,274 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
      await inspect(h);
    }catch(e){if(e.name!=='AbortError')setStatus('Sélection du dossier refusée ou indisponible : '+(e.message||''));}
  });
- scan.addEventListener('click',()=>inspect(activeHandle));
+ scan.addEventListener('click',()=>{if(!window.DopamineGarminBatch?.isBusy?.())inspect(activeHandle);});
+ forget?.addEventListener('click',async()=>{
+   if(reading||!account()||window.DopamineGarminBatch?.isBusy?.())return;
+   if(!window.confirm('Oublier ce dossier Garmin sur cet appareil ? Les fichiers resteront sur ton ordinateur.'))return;
+   ++alive;try{await stored('delete');}catch(_){/* A stored handle may already have expired. */}
+   reset();
+ });
  document.addEventListener('dopamine:import-state',e=>{
    if(e.detail?.stage==='opened'){restore();}
-   if(e.detail?.stage==='closed'){++alive;list.replaceChildren();}
+   if(e.detail?.stage==='closed'){++alive;scanFiles=[];scanOwner='';list.replaceChildren();document.dispatchEvent(new CustomEvent('dopamine:garmin-folder-reset'));}
  });
- window.DopamineGarminQuickFolder=Object.freeze({open(){window.openDopamineDirectImport?.();section.scrollIntoView?.({block:'nearest'});}});
+ window.DopamineGarminQuickFolder=Object.freeze({open(){window.openDopamineDirectImport?.();section.scrollIntoView?.({block:'nearest'});},files(){return connected()&&scanOwner===account()?scanFiles.slice():[];}});
 })();
+</script>
+<script id="dopamine-garmin-batch-v947">
+/* V9.4.7 - Garmin batch preparation. No network upload of original FIT files.
+   Reuses the existing verified import and private supplement services.
+   Other sources (including Strava) are deliberately outside this module. */
+(function(root,doc){
+ 'use strict';
+ if(root.DopamineGarminBatch)return;
+ const $=id=>doc.getElementById(id);
+ const panel=$('dgq-batch'),modal=$('dopamine-direct-import-dialog');
+ if(!panel||!modal)return;
+ const el={
+   analyze:$('dgq-batch-analyze'),next:$('dgq-batch-next'),status:$('dgq-batch-status'),list:$('dgq-batch-list'),
+   original:$('dgq-batch-original'),gps:$('dgq-batch-gps'),details:$('dgq-batch-details'),
+   importNew:$('dgq-batch-import'),complete:$('dgq-batch-complete'),retry:$('dgq-batch-retry')
+ };
+ if(Object.values(el).some(v=>!v))return;
+ const PAGE=25;
+ let owner='',busy=false,rows=[],page=0,filesCount=0,epoch=0;
+ let pending=[];  // Ephemeral references to the selected personal FIT files, never stored in IndexedDB.
+ function active(){try{return String(typeof activeUserId!=='undefined'?activeUserId||'':'');}catch(_){return '';}}
+ function ready(uid=owner){return !!uid&&uid===active()&&modal.open&&!!root.appData&&!!root.dopamineDirectImportStore;}
+ function core(){return root.DopamineDirectImportCore;}
+ function sourceFiles(){return root.DopamineGarminQuickFolder?.files?.()||[];}
+ function status(message,error=false){el.status.textContent=String(message||'');el.status.style.color=error?'#ffbbb4':'';}
+ function choices(){return {original:el.original.checked,gps:el.gps.checked,details:el.details.checked};}
+ function node(tag,text){const n=doc.createElement(tag);if(text!=null)n.textContent=String(text);return n;}
+ function countOf(states){return rows.filter(r=>states.includes(r.state)&&r.selected===true).length;}
+ function update(){
+   const permitted=ready()&&!busy&&choices().original;
+   const newCount=countOf(['new']);
+   const oldCount=countOf(['existing']);
+   el.importNew.disabled=!permitted||newCount===0;
+   el.importNew.textContent=newCount?`Importer ${newCount} nouvelle(s) activité(s)`:'Importer les nouveautés sélectionnées';
+   el.complete.disabled=!permitted||oldCount===0||!(el.details.checked||el.gps.checked);
+   el.complete.textContent=oldCount?`Compléter ${oldCount} activité(s) existante(s)`:'Compléter les séances existantes sélectionnées';
+   el.retry.disabled=!permitted||pending.length===0||!(el.details.checked||el.gps.checked);
+   el.retry.textContent=pending.length?`Vérifier ${pending.length} complément(s) en attente`:'Vérifier les compléments en attente';
+   el.analyze.disabled=busy||!modal.open;
+   el.next.disabled=busy||!modal.open||(page+1)*PAGE>=filesCount;
+   for(const input of el.list.querySelectorAll('input[type="checkbox"]'))input.disabled=busy;
+   for(const c of [el.original,el.gps,el.details])c.disabled=busy;
+   for(const id of ['dgq-pick','dgq-scan','dgq-forget']){const b=$(id);if(b)b.disabled=busy;}
+   modal.dataset.dopamineGarminBatchBusy=busy?'true':'false';
+ }
+ function pretty(row){
+   if(!row.parsed)return '';
+   const p=row.parsed;
+   return [p.local?.date||'Date inconnue',p.sport||'Sport inconnu',
+     Number.isFinite(p.distanceMeters)?(p.distanceMeters/1000).toFixed(2)+' km':'Distance absente',
+     Number.isFinite(p.durationSeconds)?root.DopamineDirectImportCore.durationText(p.durationSeconds):'Durée absente'
+   ].join(' · ');
+ }
+ function render(){
+   el.list.replaceChildren();
+   for(const r of rows){
+     const item=node('div');item.className='dgq-batch-row';item.dataset.state=r.state;
+     const label=node('label');
+     if(r.state==='new'||r.state==='existing'){
+       const cb=node('input');cb.type='checkbox';cb.checked=r.selected===true;cb.disabled=busy;
+       cb.addEventListener('change',()=>{r.selected=cb.checked;update();});label.append(cb);
+     }
+     const desc=node('span');
+     const titles={new:'NOUVELLE',existing:'DÉJÀ IMPORTÉE',similar:'À VÉRIFIER',repeated:'FICHIER EN DOUBLE',invalid:'NON IMPORTABLE',imported:'AJOUTÉE LOCALEMENT',enriched:'COMPLÉMENT VÉRIFIÉ'};
+     const heading=node('strong',`${titles[r.state]||r.state} · ${r.name||r.file.name}`);
+     const meta=node('small',r.note||pretty(r));
+     desc.append(heading,meta);label.append(desc);item.append(label);
+     if(r.state==='existing'||r.state==='similar'){
+       const b=node('button','Vérifier seule');b.type='button';b.disabled=busy;
+       b.addEventListener('click',()=>single(r));item.append(b);
+     }
+     el.list.append(item);
+   }
+   update();
+ }
+ function reset(){
+   epoch++;owner='';busy=false;rows=[];page=0;filesCount=0;pending=[];
+   el.list.replaceChildren();status('Analyse en attente. Choisis ton dossier Garmin et clique « Rechercher les nouveaux FIT ».');
+   update();
+ }
+ function makeInput(parsed,keepGps){
+   const C=core();
+   if(!parsed.local?.date||!parsed.local?.clock)throw Error('Date ou heure non renseignée dans le FIT. Importe ce fichier séparément.');
+   const input={
+     title:String(parsed.name||'Activité Garmin').slice(0,200),sport:parsed.sport||'',
+     date:parsed.local.date,clock:parsed.local.clock,
+     duration:C.durationText(parsed.durationSeconds),
+     distance:parsed.distanceMeters===null?'':String(Number((parsed.distanceMeters/1000).toFixed(3))),
+     elevation:parsed.elevationM??'',rpe:'',original:true,keepGps:keepGps===true
+   };
+   C.values(parsed,input); // Same strict checks as a single manual import; never invent time, sport or distance.
+   return input;
+ }
+ async function analyzeAt(start){
+   if(busy)return;
+   const files=sourceFiles();
+   if(!files.length){status('Aucun fichier disponible. Clique « Rechercher les nouveaux FIT » après avoir autorisé ton dossier Garmin.',true);return;}
+   const user=active();if(!user||!ready(user)){status('Ouvre l’import Garmin après connexion à ton compte.',true);return;}
+   busy=true;if(owner&&owner!==user)pending=[];owner=user;const token=++epoch;rows=[];page=Math.floor(start/PAGE);filesCount=files.length;render();
+   const C=core(),selected=files.slice(start,start+PAGE),seen=new Set();
+   let invalid=0,newFiles=0,existing=0,similar=0;
+   try{
+     for(let i=0;i<selected.length;i++){
+       if(token!==epoch||!ready(user))return;
+       const entry=selected[i],file=entry.file,r={file,name:entry.name,state:'invalid',selected:false,parsed:null,hash:'',note:''};
+       status(`Lecture du lot ${page+1} : ${i+1}/${selected.length} fichier(s)… Aucune séance modifiée.`);
+       try{
+         if(!/\.(fit|gpx|tcx)$/i.test(file.name)||file.size<=0||file.size>C.MAX_BYTES)throw Error('Format non accepté ou fichier supérieur à 8 Mo.');
+         const contents=/\.fit$/i.test(file.name)?await file.arrayBuffer():await file.text();
+         if(token!==epoch||!ready(user))return;
+         r.parsed=C.parse(contents,file.name);
+         r.hash=await C.fingerprint(contents);
+         if(token!==epoch||!ready(user))return;
+         const v=C.values(r.parsed,makeInput(r.parsed,false));
+         if(seen.has(r.hash)){r.state='repeated';r.note='Ce même fichier apparaît plusieurs fois dans ce lot.';}
+         else{
+           seen.add(r.hash);
+           const found=C.duplicates(root.appData.sessionsHistory,r.hash,v);
+           if(found.exact){r.state='existing';r.sessionId=String(found.exact.id);r.note=pretty(r)+' · Correspondance par empreinte exacte.';existing++;}
+           else if(found.candidates.length){r.state='similar';r.note=pretty(r)+' · '+found.candidates.length+' activité(s) proche(s), aucune fusion automatique.';similar++;}
+           else{r.state='new';r.selected=true;r.note=pretty(r)+' · Candidate à un nouvel import.';newFiles++;}
+         }
+       }catch(e){r.state='invalid';r.note=String(e?.message||'Fichier incompatible.').slice(0,240);invalid++;}
+       rows.push(r);
+       if((i%5)===4){render();await new Promise(resolve=>setTimeout(resolve,0));}
+     }
+     if(token!==epoch||!ready(user))return;
+     render();
+     status(`Lot ${page+1} (${start+1} à ${Math.min(start+PAGE,files.length)} / ${files.length}) : ${newFiles} nouvelle(s), ${existing} déjà importée(s), ${similar} à vérifier, ${invalid} non exploitable(s). Sélectionne les actions et confirme l’origine des fichiers.`);
+   }catch(e){if(token===epoch)status('Analyse interrompue : '+(e.message||'erreur inconnue'),true);}
+   finally{if(token===epoch){busy=false;update();}}
+ }
+ function single(row){
+   if(busy||!ready()||!row?.file)return;
+   if(row.state==='existing'&&row.sessionId&&root.DopaminePersonalStreamsUI?.openWithFile){
+     const id=row.sessionId,file=row.file;
+     if(root.DopamineDirectImport?.closeForNavigation?.({restoreFocus:false})===true)root.DopaminePersonalStreamsUI.openWithFile(id,file);
+     return;
+   }
+   const input=$('dai-file');if(!input)return;
+   try{
+     const dt=new DataTransfer();dt.items.add(row.file);input.files=dt.files;
+     input.dispatchEvent(new Event('change',{bubbles:true}));
+   }catch(_){status('Sélection automatique indisponible sur ce navigateur. Choisis ce FIT avec le sélecteur classique.',true);}
+ }
+ function ensureOwner(uid){if(!ready(uid)||owner!==uid)throw Error('Le compte ou la fenêtre d’import a changé. Aucun autre import ne sera tenté.');}
+ function summaryAfter(action,count,errors){
+   const base=action==='import'?`${count} nouvelle(s) séance(s) ajoutée(s) localement.`:`${count} complément(s) confirmé(s) dans Supabase.`;
+   const suffix=errors.length?' '+errors.length+' opération(s) à reprendre. '+errors[0]:' '; 
+   status(base+suffix+(pending.length?` ${pending.length} complément(s) privé(s) restent à vérifier après synchronisation.`:''),errors.length>0);
+ }
+ async function enrichPending(list,uid,token){
+   const S=root.DopamineActivityStreams;
+   let saved=0;const failures=[];
+   for(let i=0;i<list.length;i++){
+     ensureOwner(uid);if(token!==epoch)throw Error('Le dossier a changé.');
+     const job=list[i];if(!job||!job.file||!job.parsed)continue;
+     const opts=job.wanted;
+     if(!(opts.details||opts.gps)){
+       pending=pending.filter(p=>p!==job);continue;
+     }
+     status(`Vérification Supabase des compléments privés : ${i+1}/${list.length}…`);
+     try{
+       // The activity summary MUST exist server-side before saving a private stream.
+       const result=await S.save(job.sessionId,job.parsed,job.hash,{original:true,details:opts.details,gps:opts.gps},{cancelled:()=>token!==epoch||!ready(uid)});
+       ensureOwner(uid);
+       const check=await S.inspect(job.sessionId,{cancelled:()=>token!==epoch||!ready(uid)});
+       ensureOwner(uid);
+       if((opts.details&&!check.supplement?.stream)||(opts.gps&&!check.supplement?.route_polyline))throw Error('Le complément enregistré n’a pas été retrouvé : vérifie la synchronisation.');
+       saved++;pending=pending.filter(p=>p!==job);
+       document.dispatchEvent(new CustomEvent('dopamine:personal-streams-changed',{detail:{accountId:uid,sessionId:String(job.sessionId),kind:'saved'}}));
+       const r=rows.find(x=>x===job.row);if(r){r.state='enriched';r.note='Supabase a confirmé '+(opts.details?`${check.supplement.stream.samples.length} relevés `:'')+(opts.gps?`${check.supplement.route_point_count} points GPS`:'')+'.';r.selected=false;}
+     }catch(e){
+       if(!ready(uid)||token!==epoch)throw Error('Session d’import interrompue : vérification nécessaire.');
+       failures.push(`${job.file.name} : ${String(e.message||'sauvegarde non confirmée').slice(0,160)}`);
+     }
+     render();
+   }
+   return {saved,failures};
+ }
+ async function importNew(){
+   if(busy||!ready()||!el.original.checked)return;
+   const selected=rows.filter(r=>r.state==='new'&&r.selected);
+   if(!selected.length)return;
+   const c=choices();
+   const text=`Importer ${selected.length} nouvelle(s) activité(s) ?\n\nLes séances déjà présentes et les activités proches seront exclues.\nGPS privé : ${c.gps?'oui':'non'}\nRelevés détaillés : ${c.details?'oui':'non'}\nRPE, météo et terrain resteront à compléter par le sportif.\n\nLes activités seront sauvegardées localement avant la synchronisation Supabase.`;
+   if(!root.confirm(text))return;
+   busy=true;const uid=active(),token=++epoch;const errors=[];let added=0;
+   try{
+     for(let i=0;i<selected.length;i++){
+       ensureOwner(uid);if(token!==epoch)break;
+       const r=selected[i];status(`Import local ${i+1}/${selected.length} : ${r.file.name}…`);
+       try{
+         const input=makeInput(r.parsed,c.gps);
+         const result=await root.dopamineDirectImportStore.commit({context:root.dopamineDirectImportStore.capture(),parsed:r.parsed,fingerprint:r.hash,input,allowSimilar:false,cancelled:()=>token!==epoch||!ready(uid)});
+         ensureOwner(uid);added++;
+         r.state='imported';r.selected=false;r.note=pretty(r)+' · Enregistrée sur cet appareil. La synchronisation cloud reste à confirmer.';
+         r.sessionId=String(result.id);
+         if(c.details||c.gps)pending.push({row:r,file:r.file,parsed:r.parsed,hash:r.hash,sessionId:r.sessionId,wanted:{details:c.details,gps:c.gps}});
+         if(!result.cloudQueued){errors.push('Synchronisation non confirmée : import du lot arrêté pour protéger tes données.');break;}
+       }catch(e){errors.push(r.file.name+' : '+String(e.message||'erreur inconnue').slice(0,200));break;}
+       render();await new Promise(resolve=>setTimeout(resolve,0));
+     }
+     if(token===epoch&&ready(uid)){
+       render();summaryAfter('import',added,errors);
+       // No promise of a cloud save. The athlete explicitly retries enrichment after sync.
+     }
+   }catch(e){if(token===epoch)status(`Import interrompu : ${e.message}`,true);}
+   finally{if(token===epoch){busy=false;render();}}
+ }
+ async function completeExisting(){
+   if(busy||!ready()||!el.original.checked)return;
+   const selected=rows.filter(r=>r.state==='existing'&&r.selected);
+   const c=choices();if(!selected.length||!(c.details||c.gps))return;
+   if(!root.confirm(`Ajouter les relevés privés de ${selected.length} activité(s) existante(s), sans nouveau kilomètre ni XP ?`))return;
+   const uid=active();busy=true;const token=++epoch;
+   for(const r of selected){
+     pending.push({row:r,file:r.file,parsed:r.parsed,hash:r.hash,sessionId:r.sessionId,wanted:{details:c.details,gps:c.gps}});
+     r.selected=false;
+   }
+   try{
+     const r=await enrichPending(pending.slice(),uid,token);
+     if(token===epoch&&ready(uid)){summaryAfter('complete',r.saved,r.failures);render();}
+   }catch(e){if(token===epoch)status('Complément interrompu : '+e.message,true);}
+   finally{if(token===epoch){busy=false;render();}}
+ }
+ async function retryComplements(){
+   if(busy||!ready()||!pending.length||!el.original.checked)return;
+   const uid=active(),token=++epoch;busy=true;
+   try{
+     const result=await enrichPending(pending.slice(),uid,token);
+     if(token===epoch&&ready(uid))summaryAfter('complete',result.saved,result.failures);
+   }catch(e){if(token===epoch)status('Enrichissement suspendu : '+e.message,true);}
+   finally{if(token===epoch){busy=false;render();}}
+ }
+ el.analyze.addEventListener('click',()=>analyzeAt(0));
+ el.next.addEventListener('click',()=>analyzeAt((page+1)*PAGE));
+ el.importNew.addEventListener('click',importNew);
+ el.complete.addEventListener('click',completeExisting);
+ el.retry.addEventListener('click',retryComplements);
+ for(const c of [el.original,el.gps,el.details])c.addEventListener('change',update);
+ doc.addEventListener('dopamine:garmin-folder-reset',()=>{if(!busy)reset();});
+ doc.addEventListener('dopamine:import-state',e=>{
+   if(e.detail?.stage==='closed')reset();
+   if(e.detail?.stage==='opened'){owner=active();update();}
+ });
+ // A batch must not be aborted accidentally by the single-file dialog's close buttons.
+ modal.addEventListener('cancel',e=>{if(busy)e.preventDefault();},true);
+ modal.addEventListener('click',e=>{
+   if(busy&&e.target.closest?.('#dai-close,#dai-cancel,#dai-done')){e.preventDefault();e.stopImmediatePropagation();}
+ },true);
+ root.DopamineGarminBatch=Object.freeze({version:'9.4.7',reset,isBusy:()=>busy,available:()=>!!sourceFiles().length,summary:()=>({owner:active()===owner,rows:rows.length,pending:pending.length,states:rows.map(r=>r.state)})});
+ reset();
+})(window,document);
+
 </script>
 <style id="dopamine-garmin-v91-readability">
 /* V9.1: large Garmin windows, preserving all other application styles. */
@@ -21530,7 +21801,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
   const report=n('button','Signaler un danger');report.type='button';report.onclick=async()=>{const reason=prompt('Explique le danger ou le problème (10 à 500 caractères).');if(!reason)return;if(reason.trim().length<10){status('Signalement trop court.',true);return;}const {db,id}=await auth();const r=await db.from('dopamine_public_segment_reports').insert({reporter_id:id,segment_id:item.id,reason:reason.trim().slice(0,500)});status(r.error?'Signalement non enregistré : '+r.error.message:'Signalement enregistré pour examen.',!!r.error);};host.append(report);
   const title=n('h4','Vérifier mon passage GPS'),p=n('p','Seuls les relevés horodatés d’un fichier d’origine personnelle conservé dans Supabase peuvent être soumis à la vérification serveur.'),select=n('select'),run=n('button','Vérifier cette activité');select.append(new Option('Sélectionner une séance GPS personnelle…',''));
   for(const s of (root.appData?.sessionsHistory||[]).filter(s=>s.source==='direct_import'&&s.provenance?.kind==='original_device_file'&&String(s.sport||s.discipline)===item.sport).slice(0,200)){if(!/^\d+$/.test(String(s.id)))continue;select.add(new Option(String(s.date||'')+' · '+String(s.title||'Séance').slice(0,75),String(s.supabaseId||s.id)));}
-  run.type='button';run.onclick=async()=>{if(!select.value)return;run.disabled=true;try{const {id,db}=await auth();const session=await db.auth.getSession();if(session.error||session.data?.session?.user?.id!==id)throw Error('Connexion expirée.');const res=await fetch('/api/segments/verify',{method:'POST',headers:{Authorization:'Bearer '+session.data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({segmentId:item.id,sessionId:select.value})});const r=await res.json().catch(()=>({}));if(!res.ok)throw Error(r.error||'Vérification indisponible.');status('Passage GPS estimé : '+Number(r.elapsedSeconds).toFixed(1)+' secondes (non officiel).');detail(item);}catch(e){status(e.message,true);}finally{run.disabled=false;}};
+  run.type='button';run.onclick=async()=>{if(!select.value)return;run.disabled=true;try{const {id,db}=await auth();const session=await db.auth.getSession();if(session.error||session.data?.session?.user?.id!==id)throw Error('Connexion expirée.');const res=await fetch('/api/segments/verify',{method:'POST',headers:{Authorization:'Bearer '+session.data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({segmentId:item.id,sessionId:select.value})});const r=await res.json().catch(()=>({}));if(!res.ok)throw Error(r.error||'Vérification indisponible.');status((r.matched||[]).length ? ('Passage(s) GPS verifié(s) sur le serveur, prives par defaut : '+(r.matched||[]).length) : 'Aucun passage confirme sur ce segment communautaire.');detail(item);}catch(e){status(e.message,true);}finally{run.disabled=false;}};
   host.append(title,p,select,run);
  }
  async function refresh(){ensure();const host=$('dpub-list');host.replaceChildren(n('p','Chargement des segments publics…'));
@@ -21679,7 +21950,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
   const legLimits={course:250,velo:500};
   const recommendedSpacing={course:100,velo:200}; // metres: repere maximal conseille, non intervalle obligatoire
   const REVIEWS='dopamine_segment_reviewers';
-  const bounds={course:[300,42200],velo:[300,150000]};
+  const bounds={course:[300,42200],velo:[500,150000]};
   const sportNames={course:'Course à pied',velo:'Vélo'};
   let mapOpeningPromise=null;
   const state={
@@ -25118,6 +25389,385 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
   doc.addEventListener('dopamine:personal-streams-changed',ev=>{if(String(ev.detail?.sessionId||'')===currentSessionId){const id=currentSessionId;const row=app()?.sessionsHistory?.find(s=>String(s.id)===id);if(row&&live(id,owner()))mount(row);}});
   win.DopamineFitDetailsV946=Object.freeze({mount,version:'9.4.6',stravaIsolation:true});
 })(window,document);
+</script>
+
+<style id="dopamine-v948-segment-preview-css">
+/* V9.4.8 : controle prive sans alourdir la carte ni les blocs existants. */
+.dsg48-card{border:1px solid #33586b;border-radius:12px;padding:13px 15px;margin:12px 0;background:#112536;color:#e4f2f6;max-width:100%;font-size:13px}
+.dsg48-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.dsg48-head strong{font-size:14px;color:#dcf7ee}
+.dsg48-button{border:1px solid #31826c;border-radius:8px;padding:8px 11px;background:#1a493e;color:#edfff6;font-weight:650;cursor:pointer}
+.dsg48-button:disabled{opacity:.6;cursor:default}
+.dsg48-note{font-size:12px;color:#b1c7d4;line-height:1.55;margin:6px 0}
+.dsg48-status{font-size:12px;color:#bee8f6;padding:6px 0;margin:6px 0}
+.dsg48-results{display:flex;flex-direction:column;gap:6px;max-height:290px;overflow:auto}
+.dsg48-result{display:flex;flex-direction:column;gap:3px;border:1px solid #355164;background:#0d1d2b;padding:9px 10px;border-radius:8px}
+.dsg48-result strong{color:#d5ecfa}
+.dsg48-result span{font-size:12px;color:#bcd3de}
+@media (max-width:760px){.dsg48-card{padding:10px}.dsg48-head{align-items:flex-start}.dsg48-button{width:100%}}
+
+</style>
+<script id="dopamine-v948-source-priority">
+/* V9.4.8 - Choix des sources et diagnostic des doublons SANS ECRITURE.
+   Une sortie Garmin avec GPS prive conserve toujours son identifiant de session
+   et ses comple ments dans Supabase. Seul un doublon de MEME identifiant local
+   peut etre normalise, jamais deux activites distinctes par une approximation. */
+(function(root,doc){
+ 'use strict';
+ if(root.DopamineSourcePriorityV948)return;
+ const short=v=>String(v??'').trim();
+ const value=(...choices)=>choices.find(v=>v!==undefined&&v!==null&&String(v).trim()!=='');
+ const fromGarmin=s=>{
+   if(!s||typeof s!=='object')return false;
+   const src=[s.source,s.importPlatform,s.provenance?.kind,s.deviceAttribution?.manufacturer,s.provenance?.deviceAttribution?.manufacturer].map(short).join(' ').toLowerCase();
+   return /garmin/.test(src)||s.source==='direct_import'&&s.importFormat==='fit'&&s.provenance?.originalDeviceFile===true&&s.deviceAttribution?.manufacturer==='Garmin';
+ };
+ const fromStrava=s=>{
+   if(!s||typeof s!=='object')return false;
+   if(fromGarmin(s))return false;
+   return /strava/.test([s.source,s.importPlatform,s.provider].map(short).join(' ').toLowerCase())||/^strava[_:-]/i.test(short(s.id))||s.stravaActivityId!=null||s.stravaId!=null||s.strava_id!=null;
+ };
+ function classify(s){
+   if(fromGarmin(s))return 'garmin';
+   if(fromStrava(s))return 'strava';
+   if(s?.source==='direct_import')return 'fichier_personnel';
+   return 'manuel';
+ }
+ const ORDER=Object.freeze({garmin:4,strava:3,fichier_personnel:2,manuel:1});
+ const rank=s=>ORDER[classify(s)];
+ const readable=Object.freeze({garmin:'Garmin',strava:'Strava',fichier_personnel:'Fichier personnel',manuel:'Manuel'});
+ const sourceName=s=>readable[classify(s)];
+ const hash=s=>short(s?.importFingerprint||s?.provenance?.fileSha256).toLowerCase();
+ const garminId=s=>short(s?.garminActivityId??s?.garmin_activity_id??s?.provenance?.garminActivityId);
+ const stravaId=s=>short(s?.stravaActivityId??s?.stravaId??s?.strava_id??s?.strava_activity_id);
+ const sport=s=>{
+   const v=short(s?.discipline||s?.sport||s?.sport_type||s?.stravaSportType).toLowerCase();
+   if(/run|course|trail/.test(v))return 'course';if(/velo|ride|cycl/.test(v))return 'velo';
+   if(/walk|hike|marche|rando/.test(v))return 'marche';if(/swim|natation/.test(v))return 'natation';return v;
+ };
+ const day=s=>short(s?.date||s?.startDateLocal||s?.start_date_local||s?.startDate).slice(0,10);
+ const time=s=>{
+   const utc=value(s?.start_date,s?.startDate,s?.startDateUTC,s?.start_date_utc);
+   if(utc){const ms=Date.parse(String(utc));if(Number.isFinite(ms))return ms;}
+   const date=day(s),clock=value(s?.clock,s?.startTime,s?.start_time,s?.manualClock);
+   if(/^\d{4}-\d{2}-\d{2}$/.test(date)&&/^\d{2}:\d{2}(?::\d{2})?$/.test(String(clock||''))){const ms=Date.parse(date+'T'+clock);if(Number.isFinite(ms))return ms;}
+   return null;
+ };
+ const distance=s=>{
+   for(const v of [s?.distanceKm,s?.distance_km]){if(typeof v==='number'&&Number.isFinite(v)&&v>0)return v;}
+   const field=s?.distance??s?.rawVal;const n=typeof field==='number'?field:Number(String(field??'').replace(',','.').match(/[\d.]+/)?.[0]);
+   return Number.isFinite(n)&&n>0?n:null;
+ };
+ const duration=s=>{
+   for(const v of [s?.durationSeconds,s?.elapsedSeconds,s?.elapsed_time])if(typeof v==='number'&&Number.isFinite(v)&&v>0)return v;
+   if(Number.isFinite(Number(s?.durationMinutes))&&Number(s.durationMinutes)>0)return Number(s.durationMinutes)*60;
+   const raw=String(s?.duration||'');if(/^\d{1,2}:\d{2}:\d{2}$/.test(raw)){const [h,m,ss]=raw.split(':').map(Number);return h*3600+m*60+ss;}
+   const h=Number(raw.match(/(\d+)\s*h/i)?.[1]||0),m=Number(raw.match(/(\d+)\s*min/i)?.[1]||0),sec=Number(raw.match(/(\d+)\s*s\b/i)?.[1]||0);
+   return h||m||sec?h*3600+m*60+sec:null;
+ };
+ function relation(a,b){
+   if(!a||!b||a===b)return null;
+   if(a.user_id&&b.user_id&&String(a.user_id)!==String(b.user_id))return null;
+   if(short(a.id)&&short(a.id)===short(b.id))return {level:'same_id',reason:'Même identifiant local'};
+   if(hash(a)&&hash(a)===hash(b))return {level:'same_file',reason:'Même empreinte de fichier personnel'};
+   if(garminId(a)&&garminId(a)===garminId(b))return {level:'same_garmin',reason:'Même identifiant Garmin'};
+   if(stravaId(a)&&stravaId(a)===stravaId(b))return {level:'same_strava',reason:'Même identifiant Strava'};
+   if(!day(a)||day(a)!==day(b)||!sport(a)||sport(a)!==sport(b))return null;
+   const da=distance(a),db=distance(b),ta=duration(a),tb=duration(b);if(da===null||db===null||ta===null||tb===null)return null;
+   if(Math.abs(da-db)>Math.max(.10,Math.min(da,db)*.025)||Math.abs(ta-tb)>Math.max(90,Math.min(ta,tb)*.04))return null;
+   const sa=time(a),sb=time(b);
+   if(sa!==null&&sb!==null){if(Math.abs(sa-sb)>3*60*1000)return null;return {level:'probable',reason:'Même sport, même départ (±3 min), distance et durée proches'};}
+   return {level:'possible',reason:'Même date, sport, distance et durée ; horaire non confirmé'};
+ }
+ function preview(list,limit=30){
+   const rows=Array.isArray(list)?list.filter(x=>x&&typeof x==='object'):[],days=new Map(),output=[];
+   for(const row of rows){const key=day(row)+'|'+sport(row);if(!day(row)||!sport(row))continue;if(!days.has(key))days.set(key,[]);days.get(key).push(row);}
+   for(const group of days.values()){
+     for(let i=0;i<group.length;i++)for(let j=i+1;j<group.length;j++){
+       const a=group[i],b=group[j],rel=relation(a,b);if(!rel)continue;
+       // Ne jamais supprimer des lignes ou leurs complements sur la base de cette analyse.
+       const winner=rank(a)>=rank(b)?a:b,other=winner===a?b:a;
+       output.push(Object.freeze({aId:short(a.id),bId:short(b.id),date:day(a),sport:sport(a),titleA:short(a.title||a.name),titleB:short(b.title||b.name),sourceA:sourceName(a),sourceB:sourceName(b),recommended:sourceName(winner),recommendedId:short(winner.id),otherId:short(other.id),level:rel.level,reason:rel.reason}));
+       if(output.length>=limit)return Object.freeze(output);
+     }
+   }
+   return Object.freeze(output);
+ }
+ const getRows=()=>{try{return Array.isArray(root.appData?.sessionsHistory)?root.appData.sessionsHistory:[];}catch(_){return [];}};
+ const summary=()=>{const r=getRows(),counts={garmin:0,strava:0,fichier_personnel:0,manuel:0};r.forEach(s=>counts[classify(s)]++);return Object.freeze({total:r.length,counts,possibleDuplicates:preview(r,25)});};
+ function mountAudit(){const dlg=doc?.getElementById('dopamine-data-quality-dialog'),target=dlg?.querySelector('#ddq-results');if(!target||dlg.querySelector('#dsp48-check'))return;
+   const button=doc.createElement('button');button.id='dsp48-check';button.type='button';button.textContent='Contrôler Garmin → Strava → Manuel';
+   const out=doc.createElement('div');out.id='dsp48-report';out.setAttribute('role','status');out.style.cssText='max-height:300px;overflow:auto;margin-top:8px;font-size:12px;line-height:1.55;';button.addEventListener('click',()=>{
+      out.replaceChildren();const report=summary(),a=doc.createElement('p');a.textContent='Sources : Garmin '+report.counts.garmin+' · Strava '+report.counts.strava+' · fichiers personnels '+report.counts.fichier_personnel+' · manuel '+report.counts.manuel+'. Aucune activité modifiée.';out.append(a);
+      if(!report.possibleDuplicates.length){const p=doc.createElement('p');p.textContent='Aucun rapprochement évident dans l’historique chargé. Cela ne garantit pas l’absence de doublons.';out.append(p);return;}
+      for(const row of report.possibleDuplicates){const p=doc.createElement('p');p.textContent=row.date+' · '+row.sourceA+' / '+row.sourceB+' · priorité '+row.recommended+' · '+row.reason+' · A vérifier avant suppression.';out.append(p);}
+   });target.insertAdjacentElement('afterend',button);button.insertAdjacentElement('afterend',out);
+ }
+ if(doc){if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mountAudit,{once:true});else mountAudit();}
+ root.DopamineSourcePriorityV948=Object.freeze({version:'9.4.8',classify,rank,relation,preview,summary,sourceName});
+})(window,document);
+
+</script>
+<script id="dopamine-v948-segment-preview">
+/* V9.4.8 - Preverification PRIVEE des passages sur segments communautaires.
+   Cet estimateur local ne publie PAS de rang, de chrono officiel ni de donnee API Strava.
+   Les resultats ne sont pas ecrits sur Supabase : homologation serveur encore manquante. */
+(function(root,doc){
+ 'use strict';
+ if(root.DopamineSegmentPreviewV948)return;
+ const own=()=>{try{return typeof activeUserId!=='undefined'?String(activeUserId||''):'';}catch(_){return '';}};
+ const db=()=>{try{return typeof supabaseClient!=='undefined'?supabaseClient:null;}catch(_){return null;}};
+ const streamService=()=>root.DopamineActivityStreams;
+ const engine=()=>root.DopamineNativePerformanceCore;
+ const date=s=>String(s||'').slice(0,10);
+ const node=(tag,text,className)=>{const a=doc.createElement(tag);if(text!=null)a.textContent=String(text);if(className)a.className=className;return a;};
+ const course=s=>['course','velo'].includes(String(s||''));
+ const validPoint=p=>Array.isArray(p)&&p.length===2&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&Math.abs(p[0])<=85&&Math.abs(p[1])<=180;
+ const meters=(a,b)=>{const d=Math.PI/180,dy=(b[0]-a[0])*d,dx=(b[1]-a[1])*d,h=Math.sin(dy/2)**2+Math.cos(a[0]*d)*Math.cos(b[0]*d)*Math.sin(dx/2)**2;return 12742000*Math.asin(Math.sqrt(Math.max(0,Math.min(1,h))));};
+ function densify(points){
+   if(!Array.isArray(points)||points.length<2||points.length>500||points.some(p=>!validPoint(p)))throw Error('Tracé communautaire incomplet ou invalide.');
+   const out=[[...points[0]]];let total=0;
+   for(let i=1;i<points.length;i++){
+     const a=points[i-1],b=points[i],length=meters(a,b);
+     if(length<.1)continue;if(length>550)throw Error('Écart excessif entre points du segment : contrôle du tracé nécessaire.');
+     total+=length;if(total>150100)throw Error('Segment hors limite de distance.');
+     const count=Math.ceil(length/32);
+     if(out.length+count>10000)throw Error('Tracé trop complexe pour la préanalyse locale.');
+     for(let j=1;j<=count;j++)out.push([a[0]+(b[0]-a[0])*j/count,a[1]+(b[1]-a[1])*j/count]);
+   }
+   if(out.length<3||total<80)return null;
+   return out;
+ }
+ function nearby(stream,points){
+   let minLat=90,maxLat=-90,minLon=180,maxLon=-180;
+   for(const p of stream.samples){if(p[2]===null||p[3]===null)continue;minLat=Math.min(minLat,p[2]);maxLat=Math.max(maxLat,p[2]);minLon=Math.min(minLon,p[3]);maxLon=Math.max(maxLon,p[3]);}
+   if(maxLat<-85)return false;
+   let a=90,b=-90,c=180,d=-180;
+   for(const p of points){a=Math.min(a,p[0]);b=Math.max(b,p[0]);c=Math.min(c,p[1]);d=Math.max(d,p[1]);}
+   const margin=0.0015;return !(b<minLat-margin||a>maxLat+margin||d<minLon-margin||c>maxLon+margin);
+ }
+ let owner='',epoch=0,busy=false,recent=[],latestStatus='Aucune recherche lancée.',checked=0,available=0,failed=0,lastCompletedAt=null;
+ const capture=()=>({owner:own(),client:db(),data:root.appData});
+ const current=c=>!!c.owner&&c.owner===own()&&c.client===db()&&c.data===root.appData;
+ function reset(){epoch++;busy=false;recent=[];latestStatus='Connecte-toi pour rechercher tes passages.';checked=available=failed=0;lastCompletedAt=null;owner=own();render();}
+ function visible(){const page=doc.getElementById('view-gps');return !!page&&!page.classList.contains('hidden')&&!page.hidden;}
+ function ensureUI(){const host=doc.getElementById('dcs-browse-panel')||doc.getElementById('dcs-root');if(!host||doc.getElementById('dsg48-card'))return;
+   const section=node('section',null,'dsg48-card');section.id='dsg48-card';section.setAttribute('aria-label','Contrôle GPS privé Garmin');
+   const head=node('div',null,'dsg48-head');head.append(node('strong','⚡ Mes passages Garmin sur les segments'));
+   const check=node('button','Vérifier mes 20 dernières sorties GPS','dsg48-button');check.id='dsg48-run';check.type='button';check.addEventListener('click',()=>run({limit:20}));head.append(check);section.append(head);
+   section.append(node('p','Préanalyse privée des fichiers FIT personnels sur les segments approuvés. Sans écritures de records ni classement public : l’homologation côté serveur reste nécessaire.','dsg48-note'));
+   const status=node('p','En attente d’une sortie Garmin confirmée.','dsg48-status');status.id='dsg48-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');section.append(status);
+   const list=node('div',null,'dsg48-results');list.id='dsg48-results';section.append(list);
+   host.insertBefore(section,host.firstChild);render();
+ }
+ function duration(value){const s=Math.round(Number(value));if(!Number.isFinite(s)||s<=0)return '—';const m=Math.floor(s/60),r=String(s%60).padStart(2,'0');return m+':'+r;}
+ function render(){
+   const status=doc.getElementById('dsg48-status'),list=doc.getElementById('dsg48-results'),button=doc.getElementById('dsg48-run');if(!status||!list)return;
+   status.textContent=latestStatus+(lastCompletedAt?' · Analyse du '+lastCompletedAt.toLocaleString('fr-FR'):'');
+   if(button)button.disabled=busy||!own();list.replaceChildren();
+   if(!recent.length){const p=node('p',busy?'Vérification GPS en cours…':'Aucun passage estimé affiché pour le moment. Ce n’est pas une preuve d’absence de passage.','dsg48-note');list.append(p);return;}
+   for(const v of recent.slice(0,30)){
+     const row=node('div',null,'dsg48-result');row.append(node('strong',v.title),node('span',v.activityDate+' · '+v.activityTitle+' · '+duration(v.seconds)+' (estimation privée, non homologuée)'));list.append(row);
+   }
+ }
+ async function approvedSegments(ctx){
+   const user=await ctx.client.auth.getUser();if(user.error||String(user.data?.user?.id)!==ctx.owner||!current(ctx))throw Error('Connexion Supabase non confirmée.');
+   const data=await ctx.client.from('dcs_public_segments_v8').select('id,title,sport,points,distance_m,review_status,is_active').eq('review_status','approved').eq('is_active',true).limit(300);
+   if(data.error)throw Error('Impossible de lire les segments approuvés : '+String(data.error.message||data.error.code).slice(0,150));
+   if(!current(ctx))throw Error('Compte modifié pendant le chargement.');
+   const listed=(data.data||[]).filter(s=>s&&s.is_active===true&&s.review_status==='approved'&&course(s.sport)&&Array.isArray(s.points));
+   return listed.map(s=>{try{return {...s,shape:densify(s.points)};}catch(e){return {...s,shape:null,invalidReason:String(e.message||'Tracé non exploitable')};}});
+ }
+ async function run({id=null,limit=20}={}){
+   ensureUI();if(busy)return null;const ctx=capture();if(!current(ctx)){latestStatus='Connecte-toi pour lancer la recherche privée.';render();return null;}
+   if(owner!==ctx.owner){reset();owner=ctx.owner;}
+   const S=streamService(),C=engine();if(!S?.load||!S?.listActivities||!C?.matchSegment){latestStatus='Moteur Garmin ou GPS indisponible dans cet index.';render();return null;}
+   const token=++epoch;busy=true;checked=failed=0;latestStatus='Lecture des segments validés…';render();
+   const matches=[],errors=[];let segments=[];
+   try{
+     segments=await approvedSegments(ctx);if(token!==epoch||!current(ctx))return null;
+     available=segments.filter(s=>s.shape).length;
+     if(!available){latestStatus=segments.length?'Les segments approuvés nécessitent des corrections de tracé avant le calcul.':'Aucun segment communautaire approuvé disponible actuellement.';recent=[];return Object.freeze({segments:available,checked:0,matches:0});}
+     let candidates=S.listActivities().filter(s=>s&&course(s.sport)&&(!id||String(s.id)===String(id))).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).slice(0,id?1:Math.max(1,Math.min(100,limit)));
+     for(const a of candidates){
+       if(token!==epoch||!current(ctx))return null;
+       latestStatus='Analyse privée '+(checked+1)+'/'+candidates.length+' · '+available+' segment(s) approuvé(s)…';render();
+       try{
+         const loaded=await S.load(a.id,{cancelled:()=>token!==epoch||!current(ctx)});
+         if(token!==epoch||!current(ctx))return null;
+         if(String(loaded.session?.id)!==String(a.id)||loaded.session?.source!=='direct_import'||loaded.stream?.fileSha256!==a.importFingerprint||!loaded.stream.gpsKept)throw Error('Origine ou GPS privé non confirmé.');
+         const local=(ctx.data.sessionsHistory||[]).find(s=>String(s.id)===String(a.id));
+         const flags=[local?.source,local?.sport_type,local?.stravaSportType,local?.terrain,local?.location,local?.importPlatform].map(v=>String(v||'').toLowerCase()).join(' ');
+         if(local?.trainer===true||local?.isIndoor===true||/virtualride|virtualrun|zwift|rouvy|home.?trainer|tapis|indoor|interieur/.test(flags))throw Error('Activité intérieure exclue des segments publics.');
+         for(const s of segments){
+           if(s.sport!==a.sport||!s.shape||!nearby(loaded.stream,s.shape))continue;
+           const m=C.matchSegment(loaded.stream,s.shape,s.sport);
+           if(m.status==='matched')for(const p of m.passages.slice(0,5))matches.push(Object.freeze({segmentId:String(s.id),title:String(s.title||'Segment').slice(0,100),activityId:String(a.id),activityTitle:String(a.title||'Sortie Garmin').slice(0,100),activityDate:date(a.date),seconds:p.seconds,status:'preview_only',timeMethod:'elapsed',gpsVerifiedByServer:false}));
+           else if(m.status==='insufficient'&&m.note&&errors.length<8)errors.push(String(s.title)+': '+m.note);
+         }
+         checked++;
+       }catch(e){checked++;failed++;if(errors.length<8)errors.push(String(a.title||a.id)+': '+String(e.message||'Relevés indisponibles').slice(0,130));}
+       if(checked%2===0)await new Promise(resolve=>setTimeout(resolve,0));
+     }
+     if(token!==epoch||!current(ctx))return null;
+     recent=id?[...recent.filter(m=>m.activityId!==String(id)),...matches].slice(-60):matches.slice(-100);
+     latestStatus=checked+' activité(s) examinée(s) · '+available+' segment(s) approuvé(s) · '+matches.length+' passage(s) possible(s) · '+failed+' activité(s) sans relevés exploitables. Aucun classement public écrit.';
+     lastCompletedAt=new Date();
+     doc.dispatchEvent(new CustomEvent('dopamine:segment-preview-ready',{detail:{accountId:ctx.owner,activityId:id||null,segments:available,checked,matches:matches.length,official:false}}));
+     return Object.freeze({segments:available,checked,matches:matches.length,failed,errors:Object.freeze([...errors])});
+   }catch(e){if(token===epoch&&current(ctx)){latestStatus='Recherche non confirmée : '+String(e.message||'Erreur GPS').slice(0,220);failed++;}return null;}
+   finally{if(token===epoch){busy=false;render();}}
+ }
+ function onSaved(e){
+   const id=String(e.detail?.sessionId||''),uid=String(e.detail?.accountId||'');if(e.detail?.kind!=='saved'||!id||uid!==own())return;
+   // La verification est declenchee seulement apres confirmation du complement personnel.
+   run({id,limit:1}).catch(err=>console.warn('[Segments Garmin] Verification privee non disponible',err?.message));
+ }
+ let didPageScan='';function onPageVisible(){ensureUI();if(!visible()||!own())return;if(didPageScan!==own()){didPageScan=own();run({limit:20}).catch(()=>{});}}
+ doc.addEventListener('dopamine:personal-streams-changed',onSaved);
+ doc.addEventListener('dopamine:native-segments-open',onPageVisible);
+ doc.addEventListener('dopamine:dcs-selected',()=>{ensureUI();});
+ const init=()=>{ensureUI();const page=doc.getElementById('view-gps');if(page)new MutationObserver(onPageVisible).observe(page,{attributes:true,attributeFilter:['class','hidden']});if(visible())onPageVisible();};
+ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',init,{once:true});else init();
+ root.DopamineSegmentPreviewV948=Object.freeze({version:'9.4.8',run,reset,summary:()=>Object.freeze({owner:own(),approved:available,checked,failed,passages:recent.length,records:recent.slice(0,30).map(r=>({...r})),status:latestStatus}),densify});
+})(window,document);
+
+</script>
+<style id="dopamine-v949-segment-server-style">
+#dsv49-card{margin:12px 0;padding:16px;border:1px solid rgba(75,215,179,.35);border-radius:16px;background:linear-gradient(130deg,rgba(8,26,34,.97),rgba(17,37,48,.94));color:#d8f6f0}
+#dsv49-card .dsv49-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+#dsv49-card .dsv49-head strong{font-size:1.04rem}
+#dsv49-card .dsv49-btn{border:1px solid #45c8b1;background:rgba(48,198,177,.13);color:#e0fff8;padding:9px 13px;border-radius:10px;font:inherit;cursor:pointer;font-size:.85rem}
+#dsv49-card .dsv49-btn:hover{background:rgba(48,198,177,.25)}
+#dsv49-card .dsv49-btn:disabled{opacity:.5;cursor:wait}
+#dsv49-card .dsv49-note{font-size:.84rem;line-height:1.42;opacity:.76;margin:6px 0}
+#dsv49-card .dsv49-status{margin:10px 0;color:#9be9d7;font-size:.9rem}
+#dsv49-card .dsv49-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:10px}
+#dsv49-card .dsv49-result{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:12px;border:1px solid rgba(141,230,210,.17);border-radius:10px;background:rgba(0,0,0,.13)}
+#dsv49-card .dsv49-result strong{font-size:.9rem}
+@media(max-width:640px){#dsv49-card{padding:12px}#dsv49-card .dsv49-head .dsv49-btn{width:100%}}
+</style>
+<script id="dopamine-v949-segment-server">
+/* A LA DOPAMINE V9.4.9 - Server verification, independent original FIT GPS only.
+ * Automatically verifies privately after a confirmed personal stream save.
+ * No Strava API GPS and no public ranking without a separate athlete action.
+ */
+(function(root,doc){
+ 'use strict';if(root.DopamineSegmentServerV949)return;
+ const own=()=>{try{return String(activeUserId||'');}catch(_){return '';}};
+ const db=()=>{try{return typeof supabaseClient!=='undefined'?supabaseClient:null;}catch(_){return null;}};
+ const mk=(tag,text,klass)=>{const el=doc.createElement(tag);if(text!=null)el.textContent=String(text);if(klass)el.className=klass;return el;};
+ const time=value=>{const n=Math.round(Number(value));if(!Number.isFinite(n)||n<=0)return '--';const h=Math.floor(n/3600),m=Math.floor(n%3600/60),s=String(n%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${s}`:`${m}:${s}`;};
+ let account='',processing=false,queued=[],seen=new Set(),recent=[],message='La v\u00e9rification serveur n\u2019a pas encore \u00e9t\u00e9 lanc\u00e9e.',finished=0,errors=0;
+ let lastAutoPage='',manualCursor=0;
+ function current(){const u=own();if(u!==account){account=u;queued=[];seen.clear();recent=[];finished=0;errors=0;message=u?'Compte chang\u00e9 : v\u00e9rifie tes sorties.':'Connecte-toi pour v\u00e9rifier tes sorties.';lastAutoPage='';manualCursor=0;}return u;}
+ function visible(){const el=doc.getElementById('view-gps');return !!el&&!el.hidden&&!el.classList.contains('hidden');}
+ function ensure(){
+   const host=doc.getElementById('dcs-browse-panel')||doc.getElementById('dcs-root');
+   if(!host||doc.getElementById('dsv49-card'))return;
+   const card=mk('section',null,'dsv49-card');card.id='dsv49-card';card.setAttribute('aria-label','Homologation privee des passages GPS');
+   const top=mk('div',null,'dsv49-head');top.append(mk('strong','\u26a1 Passage GPS v\u00e9rifi\u00e9 par le serveur'));
+   const start=mk('button','V\u00e9rifier les sorties suivantes (lot de 20)','dsv49-btn');start.type='button';start.id='dsv49-run';
+   start.onclick=()=>{const S=root.DopamineActivityStreams;const rows=(S?.listActivities?.()||[]).filter(s=>['course','velo'].includes(s.sport));if(!rows.length){message='Aucune sortie GPS personnelle \u00e0 v\u00e9rifier.';render();return;}if(manualCursor>=rows.length)manualCursor=0;const candidates=rows.slice(manualCursor,manualCursor+20);manualCursor+=candidates.length;enqueue(candidates.map(x=>String(x.id)),false);};
+   top.append(start);card.append(top);
+   card.append(mk('p','Apr\u00e8s chaque enregistrement GPS personnel confirm\u00e9 (FIT, GPX ou TCX ind\u00e9pendant de l\u2019API Strava), le serveur recherche les passages sur les segments approuv\u00e9s. Les chronos restent priv\u00e9s jusqu\u2019\u00e0 ton accord explicite.','dsv49-note'));
+   const status=mk('p',message,'dsv49-status');status.id='dsv49-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');card.append(status);
+   const results=mk('div',null,'dsv49-list');results.id='dsv49-list';card.append(results);
+   host.insertBefore(card,host.firstChild);render();
+ }
+ function render(){
+   const status=doc.getElementById('dsv49-status'),list=doc.getElementById('dsv49-list'),start=doc.getElementById('dsv49-run');
+   if(!status||!list)return;status.textContent=message;
+   if(start)start.disabled=processing||!own();list.replaceChildren();
+   if(!recent.length){list.append(mk('p',processing?'Analyse du parcours en cours...':'Aucun passage homologu\u00e9 affich\u00e9 pour le moment.','dsv49-note'));return;}
+   for(const v of recent.slice(0,45)){
+     const row=mk('div',null,'dsv49-result'),info=mk('div');
+     info.append(mk('strong',v.segmentTitle||'Segment'));
+     const detail=v.status==='duplicate'?'Doublon d\u00e9j\u00e0 compt\u00e9':v.consentPublic?'Homologu\u00e9 \u00b7 publi\u00e9':'Homologu\u00e9 \u00b7 priv\u00e9';
+     info.append(mk('p',`${time(v.elapsedSeconds)} \u00b7 ${detail} \u00b7 Passage ${v.passageIndex}`,'dsv49-note'));
+     row.append(info);
+     if(v.effortId&&v.status!=='duplicate'){
+       const b=mk('button',v.consentPublic?'Retirer du classement':'Publier mon chrono','dsv49-btn');b.type='button';
+       b.onclick=()=>setPublic(v,!v.consentPublic,b);row.append(b);
+     }
+     list.append(row);
+   }
+ }
+ async function auth(){const owner=current(),client=db();if(!owner||!client)throw Error('Connecte-toi au site.');
+   const {data,error}=await client.auth.getSession();if(error||!data?.session?.access_token||String(data.session.user?.id)!==owner)throw Error('Connexion Supabase expir\u00e9e.');
+   return {owner,client,token:data.session.access_token};}
+ async function serverVerify(id){
+   const state=await auth(),response=await fetch('/api/segments/verify',{method:'POST',
+     headers:{Authorization:'Bearer '+state.token,'Content-Type':'application/json'},
+     cache:'no-store',body:JSON.stringify({sessionId:id})});
+   const r=await response.json().catch(()=>({}));if(current()!==state.owner)throw Error('Le compte a chang\u00e9.');
+   if(!response.ok){
+     if(response.status===404&&r.code!=='activity_missing')throw Error('Route de v\u00e9rification absente : d\u00e9ploie api/segments/verify.mjs dans Vercel.');
+     if(response.status===503)throw Error('Serveur non pr\u00eat : installe SQL22 et les variables Vercel. '+String(r.error||'').slice(0,90));
+     if(response.status===409)throw Error('Relev\u00e9s priv\u00e9s non encore enregistr\u00e9s dans Supabase.');
+     throw Error(String(r.error||'Contr\u00f4le GPS serveur refus\u00e9.').slice(0,170));
+   }
+   if(r.ok!==true||String(r.activityId)!==id)throw Error('Confirmation serveur incoh\u00e9rente.');
+   return r;
+ }
+ function enqueue(ids,automatic){
+   ensure();current();
+   for(const id of ids){const sid=String(id||'');if(!/^\d{1,16}$/.test(sid)||seen.has(sid))continue;seen.add(sid);queued.push({id:sid,owner:account});}
+   if(!queued.length&&automatic)return;
+   if(!automatic)message='Recherche et homologation GPS en cours...';render();
+   drain().catch(e=>{message='V\u00e9rification interrompue : '+String(e.message||'erreur').slice(0,140);render();});
+ }
+ async function drain(){
+   if(processing)return;processing=true;render();
+   try{
+     while(queued.length){
+       const job=queued.shift();if(job.owner!==current())continue;
+       message='V\u00e9rification GPS de la s\u00e9ance '+job.id+'...';render();
+       try{
+         const result=await serverVerify(job.id);if(current()!==job.owner)break;
+         finished++;recent=[...(result.matched||[]).map(x=>({...x,activityId:job.id})),...recent.filter(x=>x.activityId!==job.id)].slice(0,80);
+         const n=(result.matched||[]).filter(x=>x.status!=='duplicate').length;
+         message=`${finished} sortie(s) contr\u00f4l\u00e9e(s) \u00b7 ${n} passage(s) v\u00e9rifi\u00e9(s) sur la derni\u00e8re. `+
+           (result.limited?'Recherche limit\u00e9e aux 200 premiers segments.':'Aucun chrono publi\u00e9 sans accord.');
+         doc.dispatchEvent(new CustomEvent('dopamine:segment-server-verified',{detail:{accountId:job.owner,sessionId:job.id,passes:n,private:true}}));
+       }catch(e){if(current()!==job.owner)break;errors++;message='S\u00e9ance '+job.id+' : '+String(e.message||'Erreur serveur').slice(0,180);}
+       seen.delete(job.id);render();
+     }
+   }finally{processing=false;render();}
+ }
+ async function setPublic(record,next,button){
+   if(next&&!root.confirm('Publier ce chrono dans les classements RAD/RDM/RDF/ADL ? Ton profil doit \u00eatre public et ta participation aux classements activ\u00e9e.'))return;
+   const was=button.textContent;button.disabled=true;button.textContent='Enregistrement...';
+   try{const state=await auth();const r=await state.client.rpc('dcs_set_effort_public_v22',{p_effort:record.effortId,p_public:next});
+     if(r.error)throw Error(r.error.message);if(!r.data)throw Error('Confirmation refus\u00e9e.');if(state.owner!==current())return;
+     record.consentPublic=next;message=next?'Chrono publi\u00e9 dans les classements.':'Chrono retir\u00e9 du classement, conserv\u00e9 en priv\u00e9.';
+     render();root.DopamineSegmentExtras?.refresh?.();
+   }catch(e){message='Publication refus\u00e9e : '+String(e.message||'').slice(0,160);button.textContent=was;render();}
+   finally{button.disabled=false;}
+ }
+ function onSaved(e){const detail=e?.detail||{};
+   if(detail.kind!=='saved'||String(detail.accountId||'')!==current())return;
+   const id=String(detail.sessionId||'');if(id)enqueue([id],true);
+ }
+ function onPage(){ensure();if(!visible()||!current())return;
+   if(lastAutoPage!==account){lastAutoPage=account;
+     // Once per account/page: check 3 recent original uploads. All remain private.
+     const S=root.DopamineActivityStreams,activities=S?.listActivities?.()||[];
+     const choices=activities.filter(s=>['course','velo'].includes(s.sport)).slice(0,3);
+     if(choices.length)enqueue(choices.map(a=>String(a.id)),true);
+   }
+ }
+ doc.addEventListener('dopamine:personal-streams-changed',onSaved);
+ doc.addEventListener('dopamine:native-segments-open',onPage);
+ doc.addEventListener('dopamine:dcs-selected',ensure);
+ const init=()=>{ensure();const view=doc.getElementById('view-gps');if(view)new MutationObserver(onPage).observe(view,{attributes:true,attributeFilter:['class','hidden']});if(visible())onPage();};
+ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',init,{once:true});else init();
+ root.DopamineSegmentServerV949=Object.freeze({version:'9.4.9',verifyActivity:id=>enqueue([id],false),scanRecent:(n=5)=>{
+   const S=root.DopamineActivityStreams,items=(S?.listActivities?.()||[]).filter(x=>['course','velo'].includes(x.sport)).slice(0,Math.max(1,Math.min(15,Number(n)||5)));
+   enqueue(items.map(x=>String(x.id)),false);
+ },status:()=>({owner:account,processing,pending:queued.length,finished,errors,records:recent.length,message}),reset:()=>{account='';current();render();}});
+})(window,document);
+
 </script>
 </body>
 </html>
