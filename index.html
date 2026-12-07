@@ -5104,18 +5104,25 @@ function saveUserProfile() {
     }
 
     assertCurrent();
-    const response = await client.from('profiles').upsert(profilePayloadP50(user, userId, remotePhoto), { onConflict: 'id' });
-    if (response.error) throw response.error;
-    // Separate private table: never add real names to the publicly queryable profiles row.
+    // V9.12: the required private identity is persisted independently. A public
+    // profiles conflict must not silently prevent the names from being confirmed.
+    // This does NOT mark the full public profile as synced after a 409 error.
     const identityReceipt = await client.from('dopamine_profile_identity').upsert({
       user_id: userId, first_name: user.firstName, last_name: user.lastName,
       display_name_mode: user.displayNameMode, completion_version: 1,
       reviewed_at: new Date().toISOString()
     }, {onConflict:'user_id'});
     assertCurrent();
-    if (identityReceipt.error) throw profileSaveErrorP50('Le profil sportif est sauvegardé, mais l’identité privée n’a pas été confirmée sur Supabase. Vérifie que le SQL V9.6 est installé : ' + identityReceipt.error.message, '', 'identity_sync');
-    result.profileSynced = true;
+    if (identityReceipt.error) throw profileSaveErrorP50('Enregistrement privé du prénom et du nom impossible sur Supabase : ' + identityReceipt.error.message, '', 'identity_sync');
     document.dispatchEvent(new CustomEvent('dopamine:v96-identity-saved', {detail:{userId}}));
+    // The existing public profile is still saved separately and must succeed.
+    const response = await client.from('profiles').upsert(profilePayloadP50(user, userId, remotePhoto), { onConflict: 'id' });
+    assertCurrent();
+    if (response.error) {
+      const details = [response.error.message, response.error.details, response.error.hint].filter(Boolean).join(' — ').slice(0,380);
+      throw profileSaveErrorP50('L’identité privée est enregistrée, mais la fiche publique du profil n’a pas été synchronisée (code '+String(response.error.code||'HTTP 409')+'). '+details+'. Consulte Réseau > Réponse pour identifier la contrainte en conflit.', '', 'public_profile_conflict');
+    }
+    result.profileSynced = true;
     assertCurrent();
 
     // Merge only the upload receipt into the current saved user; never reapply a
@@ -13902,9 +13909,23 @@ document.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;co
         suspend:'Segment suspendu',report_dismissed:'Signalement examiné',segment_pending:'Nouveau segment à valider',report_open:'Nouveau signalement sur un segment'};
       const heading=names[row.action]||'Décision de modération du segment';
       const c=card('sport',heading,String(row.note||'Consulte la décision et le parcours.').slice(0,500),'Suivi des segments',friendlyDate(row.created_at));
-      if(row.segment_id)c.actions.append(button('Voir le segment',()=>closeTo(()=>{
-        Promise.resolve(window.DopamineCommunitySegments?.openSegment?.(row.segment_id)).catch(()=>{});
-      }),'dn-action-primary'));
+      if(row.segment_id){
+        const link=button('Voir le segment',()=>closeTo(()=>{
+          Promise.resolve(window.DopamineCommunitySegments?.openSegment?.(row.segment_id)).catch(()=>{});
+        }),'dn-action-primary');
+        c.actions.append(link);
+        // Le nom n'est lu que si la RLS l'autorise pour ce compte.
+        if(supabaseClient?.from) Promise.resolve(supabaseClient.from('dopamine_community_segments')
+          .select('title,distance_m,sport').eq('id',row.segment_id).maybeSingle())
+          .then(result=>{
+            if(!current(id,epoch)||result.error||!result.data)return;
+            const item=result.data, name=String(item.title||'').trim().slice(0,100);
+            if(!name)return;
+            c.outer.querySelector('h4').textContent=heading+' · '+name;
+            const metres=Number(item.distance_m), distance=Number.isFinite(metres)&&metres>0?(metres>=1000?(metres/1000).toLocaleString('fr-FR',{maximumFractionDigits:2})+' km':Math.round(metres)+' m'):'';
+            link.textContent='Ouvrir « '+name+' »'+(distance?' · '+distance:'');
+          }).catch(()=>{});
+      }
       let pending=false;
       const mark=button('Marquer comme lu',async()=>{
         if(pending)return;pending=true;mark.disabled=true;c.status.hidden=true;
@@ -16263,6 +16284,7 @@ const oldRace=window.race812Open;window.race812Open=function(c){oldRace(c);const
       'notif-visual-enabled':n.visual !== false, 'notif-trophies':n.trophies !== false,
       'notif-friends':n.friends !== false, 'notif-reminders':n.reminders !== false};
     Object.entries(checks).forEach(([id, checked]) => { if ($(id)) $(id).checked = !!checked; });
+    document.dispatchEvent(new CustomEvent('dopamine:profile-visibility-filled'));
     document.querySelectorAll('input[name="favorite-sport"]').forEach(el => { el.checked = (u.favoriteSports || []).includes(el.value); });
     window.selectedProfileCity = u.city && u.cityCode && u.cityLatitude != null && u.cityLongitude != null && Number.isFinite(Number(u.cityLatitude)) && Number.isFinite(Number(u.cityLongitude))
       ? { nom: u.city, code: u.cityCode, codeDepartement: u.cityDepartmentCode, latitude: Number(u.cityLatitude), longitude: Number(u.cityLongitude) } : null;
@@ -22132,7 +22154,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     saving:false,deleting:false,opened:false,mapFailed:false,showRetired:false,showPending:false,moderating:false,reviewRows:[],reportRows:[],reviewerRole:'',moderationInstalled:null,checkingModeration:false,editingId:null,editingFromAccount:'',insertMode:false,
     owner:'',loadSeq:0,effortSeq:0,reportingId:null,publishingSeq:0,
     creatingFromAccount:'',reportSending:false,moderationTarget:null,moderationReport:null,editSaving:false,
-    neighborRows:[],identityName:'',profileCache:new Map(),profileRequests:new Map(),cityRequest:0,showPointNumbers:true,focusedPointIndex:null
+    neighborRows:[],identityName:'',profileCache:new Map(),profileRequests:new Map(),cityRequest:0,showPointNumbers:true,focusedPointIndex:null,reversePreview:false
   };
   const account=()=>{try{return typeof activeUserId!=='undefined'?String(activeUserId||''):'';}catch(_){return '';}};
   const db=()=>{try{return typeof supabaseClient!=='undefined'?supabaseClient:null;}catch(_){return null;}};
@@ -22149,7 +22171,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
   function isPageVisible(){const page=$('view-gps');return !!page&&!page.classList.contains('hidden')&&!page.hidden;}
   function currentOwner(){const now=account();if(now!==state.owner){state.owner=now;state.loadSeq++;state.effortSeq++;state.publishingSeq++;state.rows=[];state.selectedId=null;state.points=[];state.reportingId=null;state.creatingFromAccount='';state.mode='browse';
       state.hasMore=true;state.nextOffset=0;state.loadingMore=false;state.saving=false;
-      state.deleting=false;state.reportSending=false;state.showRetired=false;state.showPending=false;state.moderating=false;state.reviewRows=[];state.reportRows=[];state.reviewerRole='';state.moderationInstalled=null;state.editingId=null;state.editingFromAccount='';state.insertMode=false;state.neighborRows=[];state.identityName='';state.focusedPointIndex=null;state.profileCache.clear();state.profileRequests.clear();
+      state.deleting=false;state.reportSending=false;state.showRetired=false;state.showPending=false;state.moderating=false;state.reviewRows=[];state.reportRows=[];state.reviewerRole='';state.moderationInstalled=null;state.editingId=null;state.editingFromAccount='';state.insertMode=false;state.neighborRows=[];state.identityName='';state.focusedPointIndex=null;state.reversePreview=false;state.profileCache.clear();state.profileRequests.clear();
       $('dcs-editor-panel').hidden=true;$('dcs-browse-panel').hidden=false;
       $('dcs-form').reset();$('dcs-create-toggle').textContent='Créer un segment';
       $('dcs-show-retired').textContent='Mes segments retirés';$('dcs-show-pending').textContent='Mes segments en attente';$('dcs-reviewer-toggle').hidden=true;
@@ -22327,7 +22349,12 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
   }
   function viewRows(){
     const q=$('dcs-search').value.trim().toLocaleLowerCase('fr-FR'),sport=$('dcs-filter').value;
-    return (state.moderating?state.reviewRows:state.rows).filter(r=>(sport==='all'||r.sport===sport)&&(!q||(String(r.title||'')+' '+String(r.event_name||'')).toLocaleLowerCase('fr-FR').includes(q)));
+    return (state.moderating?state.reviewRows:state.rows).filter(r=>{
+      const limits=global.DopamineSegmentDistanceFilter913;
+      const dist=Number(r.distance_m);
+      return (state.moderating||!limits||Number.isFinite(dist)&&dist>=limits.min&&dist<=limits.max)&&
+        (sport==='all'||r.sport===sport)&&(!q||(String(r.title||'')+' '+String(r.event_name||'')).toLocaleLowerCase('fr-FR').includes(q));
+    });
   }
   function drawMapLayers(){
     if(!state.map||!global.L||!state.layers)return;
@@ -22358,9 +22385,9 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
         const reservedPixels=toPixel?[...reserved].map(i=>toPixel(row.points[i])):[];
         const displayedPixels=[];
         row.points.forEach((p,index)=>{
-          const isStart=index===0,isEnd=index===total-1,focused=index===state.focusedPointIndex;
+          const isStart=state.reversePreview?index===total-1:index===0,isEnd=state.reversePreview?index===0:index===total-1,focused=index===state.focusedPointIndex;
           if(!state.showPointNumbers){
-            if(isStart||isEnd)state.layers.addLayer(L.circleMarker(p,{radius:9,color:'#fff',weight:3,fillColor:isStart?'#10b981':'#fb7185',fillOpacity:1}).bindTooltip(isStart?'Depart · point 1':('Arrivee · point '+total)));
+            if(isStart||isEnd)state.layers.addLayer(L.circleMarker(p,{radius:9,color:'#fff',weight:3,fillColor:isStart?'#10b981':'#fb7185',fillOpacity:1}).bindTooltip(isStart?'Départ '+(state.reversePreview?'du retour':'de l’aller'):'Arrivée '+(state.reversePreview?'du retour':'de l’aller')));
             return;
           }
           if(!isStart&&!isEnd&&!focused){
@@ -22565,7 +22592,12 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     })();state.profileRequests.set(id,task);return task;
   }
   function selectSegment(id,zoom){
-    const r=segmentById(id);if(!r)return;if(String(state.selectedId)!==String(r.id))state.focusedPointIndex=null;state.selectedId=r.id;renderList();drawMapLayers();
+    const r=segmentById(id);if(!r)return;
+    if(String(state.selectedId)!==String(r.id))state.focusedPointIndex=null;
+    state.reversePreview=false;
+    // In ordinary exploration, keep only departure/arrival markers; points remain for editors/reviewers.
+    if(!state.moderating&&state.mode==='browse')state.showPointNumbers=false;
+    state.selectedId=r.id;renderList();drawMapLayers();
     $('dcs-score-title').textContent='Classement · '+String(r.title||'Segment').slice(0,100);
     $('dcs-score-caption').textContent='Classement : rang, pseudo, chrono et date. Seuls les temps contrôlés côté serveur et publiés avec accord apparaissent. Un chrono Garmin estimé n’est jamais homologué automatiquement.';
     $('dcs-report').hidden=String(r.created_by)===account()||!account()||!r.is_active||(creationMode()&&!['approved','legacy'].includes(r.review_status));
@@ -23136,7 +23168,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     return true;
   }
   function browsePublicV99(){
-    currentOwner();state.showPending=false;state.showRetired=false;state.moderating=false;
+    currentOwner();state.showPending=false;state.showRetired=false;state.moderating=false;state.reversePreview=false;
     $('dcs-panel-title').textContent='Explorer les segments';
     $('dcs-show-pending').textContent='Mes segments en attente';$('dcs-show-retired').textContent='Mes segments retirés';
     showBrowse();
@@ -23153,6 +23185,10 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     if(state.rows.some(r=>String(r.id)===uid)){selectSegment(uid,true);return true;}
     return false;
   },openSpecific:openSpecificV99,browsePublic:browsePublicV99,refresh:load,loadMore,
+    setDirectionPreview:reverse=>{
+      if(!state.selectedId||state.mode!=='browse'||state.moderating)return false;
+      state.reversePreview=!!reverse;drawMapLayers();return true;
+    },
     centerOnCoordinates:async function(lat,lon,zoom=12){
       if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return false;
       if(!isPageVisible()&&typeof global.showPage==='function')global.showPage('gps');
@@ -26213,7 +26249,7 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
         state.serverConfirmed=!!(clean(row.first_name)&&clean(row.last_name)&&row.completion_version>=1);
       }else state.serverConfirmed=false;
       state.ready=true;
-    }catch(error){console.warn('V9.6 identité : vérification non disponible',error);}finally{if(state.owner===id){state.loading=false;notify();}}
+    }catch(error){console.warn('V9.6 identité : vérification non disponible',error);}finally{if(state.owner===id){state.loading=false;notify();document.dispatchEvent(new CustomEvent('dopamine:v96-probe-finished'));}}
   }
   function mount(){
     const identity=$('p50-identity-editor'),privacy=$('p50-panel-privacy');
@@ -26230,7 +26266,7 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
     setTimeout(probe,900);
     setInterval(()=>{if(!document.hidden&&userId()&&(state.owner!==userId()||!state.ready))probe();},12000);
   }
-  window.DopamineProfileV96=Object.freeze({requiresCompletion,requireForSync,open,probe});
+  window.DopamineProfileV96=Object.freeze({requiresCompletion,requireForSync,open,probe,status:()=>({owner:state.owner,ready:state.ready,confirmed:state.serverConfirmed})});
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
 })();
 </script>
@@ -26242,14 +26278,14 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
  function panel(){const host=byId('p50-panel-privacy');if(!host)return null;
    let node=byId('dv97-verification-status');if(!node){node=document.createElement('div');node.id='dv97-verification-status';node.setAttribute('role','status');host.prepend(node);}return node;}
  function render(){const node=panel();if(!node)return;node.dataset.status=lastStatus;
-   node.textContent=lastStatus==='verified'?'✓ Profil vérifié par Dopamine — tes classements restent soumis à la confidentialité et à la validation des performances.':lastStatus==='not_verified'?'Profil non vérifié par Dopamine — pas d’accès aux classements communautaires tant que la vérification n’est pas validée.':'Vérification Dopamine non confirmée — les classements communautaires doivent rester désactivés.';}
+   node.textContent=lastStatus==='verified'?'✓ Profil vérifié par Dopamine — tes classements restent soumis à la confidentialité et à la validation des performances.':lastStatus==='not_verified'?'Profil non vérifié par Dopamine — pas d’accès aux classements communautaires tant que la vérification n’est pas validée.':'Vérification Dopamine non confirmée — les classements communautaires doivent rester désactivés.';document.dispatchEvent(new CustomEvent('dopamine:v97-status-updated',{detail:{status:lastStatus}}));}
  async function refresh(){const id=currentId();if(id!==lastUser){lastUser=id;lastStatus='unknown';render();}if(!id)return;
    const client=typeof supabaseClient!=='undefined'?supabaseClient:null;if(!client?.rpc)return;
    try{const a=await client.auth.getUser();if(currentId()!==id||a.error||a.data?.user?.id!==id)return;
      const r=await client.rpc('dopamine_is_profile_verified_v97',{p_user_id:id});if(currentId()!==id)return;
      lastStatus=(!r.error&&r.data===true)?'verified':(!r.error?'not_verified':'unknown');render();
    }catch(_){lastStatus='unknown';render();}}
- window.DopamineVerificationV97=Object.freeze({refresh,isVerified:()=>lastStatus==='verified'});
+ window.DopamineVerificationV97=Object.freeze({refresh,isVerified:()=>lastStatus==='verified',status:()=>lastStatus});
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>{render();setTimeout(refresh,1100);},{once:true});else{render();setTimeout(refresh,1100);}
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
 })();
@@ -26761,9 +26797,19 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
    if($('p910-nearby-tools'))return;
    const toolbar=$('dcs-map')?.closest('.dcs-map-panel')?.querySelector('.dcs-map-toolbar')||$('.dcs-map-toolbar');if(!toolbar)return;
    const x=make('div',null);x.id='p910-nearby-tools';
-   x.innerHTML='<label>Distance du segment <select id="p910-distance-range"><option value="all">Toutes distances</option><option value="short">Moins de 5 km</option><option value="medium">De 5 à 10 km</option><option value="long">De 10 à 25 km</option><option value="verylong">Plus de 25 km</option></select></label><label class="p910-location-optin"><input id="p910-precise-once" type="checkbox"> Localiser une fois mon adresse exacte (transmission à l’IGN)</label><span id="p910-nearby-label" role="status">30 segments publics au plus dans la zone choisie.</span>';
+   x.innerHTML='<div class="d913-range"><div class="d913-range-head"><strong>Distance du segment</strong><output id="d913-range-result">0 – 150 km</output></div><div id="d913-range-rail" class="d913-range-rail"><input id="d913-min" aria-label="Distance minimale en kilomètres" type="range" min="0" max="150" step="0.5" value="0"><input id="d913-max" aria-label="Distance maximale en kilomètres" type="range" min="0" max="150" step="0.5" value="150"></div><div class="d913-range-labels"><span>Min : <output id="d913-min-label">0 km</output></span><span>Max : <output id="d913-max-label">150 km</output></span></div><p>Déplace les deux repères pour choisir la plage de distance.</p></div><label class="p910-location-optin"><input id="p910-precise-once" type="checkbox"> Localiser une fois mon adresse exacte (transmission à l’IGN)</label><span id="p910-nearby-label" role="status">30 segments publics au plus dans la zone choisie.</span>';
    toolbar.after(x);
-   $('p910-distance-range').addEventListener('change',()=>{const loc=root.DopamineCommunitySegments?.getCenter?.();if(loc)loadNearby(loc.lat,loc.lon);});
+   for(const element of ['d913-min','d913-max']){
+     $(element).addEventListener('input',()=>{const a=$('d913-min'),b=$('d913-max');if(Number(a.value)>Number(b.value)){if(element==='d913-min')b.value=a.value;else a.value=b.value;}
+       const nice=n=>Number(n).toLocaleString('fr-FR',{maximumFractionDigits:1})+' km';
+       $('d913-min-label').textContent=nice(a.value);$('d913-max-label').textContent=nice(b.value);
+       $('d913-range-result').textContent=nice(a.value)+' – '+nice(b.value);
+       $('d913-range-rail')?.style.setProperty('--lo',(Number(a.value)/150*100)+'%');
+       $('d913-range-rail')?.style.setProperty('--hi',(Number(b.value)/150*100)+'%');
+       root.DopamineSegmentDistanceFilter913={min:Number(a.value)*1000,max:Number(b.value)*1000};
+     });
+     $(element).addEventListener('change',()=>{const loc=root.DopamineCommunitySegments?.getCenter?.();if(loc)loadNearby(loc.lat,loc.lon);});
+   }
    $('dcs-filter')?.addEventListener('change',()=>{const loc=root.DopamineCommunitySegments?.getCenter?.();if(loc)loadNearby(loc.lat,loc.lon);});
    // Existing commune suggestions remain the search UI; when they recenter the map,
    // request the nearby public segments without altering any draft GPS points.
@@ -26821,7 +26867,7 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
    finally{searchBusy=false;}
  }
  let nearbySeq=0;
- function range(){const val=$('p910-distance-range')?.value||'all';return ({all:[0,150000],short:[0,5000],medium:[5000,10000],long:[10000,25000],verylong:[25000,150000]})[val]||[0,150000];}
+ function range(){return [Math.round(Number($('d913-min')?.value||0)*1000),Math.round(Number($('d913-max')?.value||150)*1000)];}
  async function loadNearby(lat,lon){if(!Number.isFinite(lat)||!Number.isFinite(lon)||searchBusy===false&&doc.getElementById('view-gps')?.dataset.d99View==='review')return;
    const current=++nearbySeq,db=c();if(!db?.rpc){setMapStatus('Connexion Supabase indisponible.');return;}
    try{const [min,max]=range();const sport=$('dcs-filter')?.value||'all';
@@ -27108,7 +27154,7 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
       meta.textContent=s.id==='identity'?('obligatoire · '+countNames+'/2'+(doneValue?' confirmé':' à confirmer')):(optional?'Facultatif':s.type)+' · '+(doneValue?'terminé':s.id==='sports'?'à ton rythme':s.id==='notifications'?'à personnaliser':'à compléter');
    }
    elText('p911-status-confidentialite',state.review.privacy_reviewed_at?'Consultation confirmée sur ton compte. Les réglages de visibilité actuels restent modifiables.':'À confirmer après avoir examiné tes réglages.');
-   elText('p911-status-consentements',state.review.permissions_reviewed_at?'Autorisation(s) examinée(s), aucun nouvel accord ajouté.':'À confirmer : les consentements existants sont indépendants.');
+   elText('p911-status-consentements',state.review.permissions_reviewed_at?'Autorisation(s) examinée(s), aucun nouvel accord ajouté.':'Après avoir enregistré tes choix Segments et Coach, clique sur « J’ai examiné mes autorisations » pour terminer cette étape. Aucun partage n’est ajouté.');
    elText('p911-status-notifications',state.review.notifications_reviewed_at?'Préférences consultées.':'Cette rubrique est facultative.');
    for(const [key,value] of Object.entries(state.choices))for(const b of doc.querySelectorAll('[data-choice="'+key+'"] button[data-value]'))b.setAttribute('aria-pressed',String(value=== (b.dataset.value==='true')));
    for(const key of ['release_updates','map_city_auto'])if(!Object.hasOwn(state.choices,key))for(const b of doc.querySelectorAll('[data-choice="'+key+'"] button[data-value]'))b.setAttribute('aria-pressed','false');
@@ -27121,19 +27167,19 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
    try{const check=await db.auth.getUser();if(token!==state.loadSequence||!same(id))return;
      if(check.error||String(check.data?.user?.id||'')!==id)throw Error('Session non confirmée.');
      const [a,b]=await Promise.all([
-       db.from(TABLE).select('privacy_reviewed_at,permissions_reviewed_at,notifications_reviewed_at').eq('user_id',id).maybeSingle(),
+       db.from(TABLE).select('privacy_reviewed_at,permissions_reviewed_at,notifications_reviewed_at,onboarding_seen_at').eq('user_id',id).maybeSingle(),
        db.from(CHOICES).select('choice_key,choice_value').eq('user_id',id)
      ]);
      if(token!==state.loadSequence||!same(id))return;
      if(a.error)throw a.error;if(b.error)throw b.error;
-     state.review=a.data||{};state.choices=Object.fromEntries((b.data||[]).map(r=>[r.choice_key,r.choice_value]));state.loaded=true;state.errors='';render();
+     state.review=a.data||{};state.choices=Object.fromEntries((b.data||[]).map(r=>[r.choice_key,r.choice_value]));state.loaded=true;state.errors='';render();document.dispatchEvent(new CustomEvent('dopamine:v911-loaded'));
      // Les nouveautés facultatives peuvent avoir été filtrées avant la fin du chargement des choix.
      root.DopamineNotifications?.refresh?.(true);
    }catch(e){if(token===state.loadSequence&&same(id)){state.loaded=false;state.errors='Choix non synchronisés : '+String(e.message||'erreur Supabase')+'. Exécute le SQL V9.11 en préproduction puis recharge la page.';render();}}
  }
  async function confirmReview(which){const column={confidentialite:'privacy_reviewed_at',consentements:'permissions_reviewed_at',notifications:'notifications_reviewed_at'}[which];if(!column||state.saving)return;
    // Ne pas déclarer un formulaire enregistré tant qu'il est en cours de modification.
-   if(!!root.profileSaveInFlight || (root.isProfileEditing && (!$('user-profile-modal')?.classList.contains('is-privacy-quick') || !$('p782-privacy-savebar')?.hidden))){elText('p911-status-'+which,'Enregistre d’abord les changements du profil avec le bouton Valider, puis confirme cette rubrique.');return;}
+   if(!!root.profileSaveInFlight || (root.isProfileEditing && ($('p50-editor-actions')?.dataset.dirty==='true' || $('p782-privacy-savebar')?.hidden===false))){elText('p911-status-'+which,'Des modifications du profil ne sont pas encore enregistrées. Clique sur Valider, puis reviens ici pour confirmer la rubrique.');return;}
    state.saving=true;const button=$('p911-confirm-'+which);if(button)button.disabled=true;
    try{const {id,db}=await authOwner();
      const r=await db.rpc('dopamine_mark_setup_reviewed_v911',{p_step:({confidentialite:'privacy',consentements:'permissions',notifications:'notifications'})[which]});
@@ -27165,10 +27211,246 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
    // Recharger les droits et consentements au retour d'un compte différent, jamais ceux du voisin.
    setInterval(refresh,9000);
  }
- root.DopamineSetupV911=Object.freeze({version:'9.11',openStep,allows,reload:load,status:()=>({ownerPresent:!!uid(),loaded:state.loaded,essential:Object.values(reviewState()).filter(Boolean).length,choices:{...state.choices}})});
+ root.DopamineSetupV911=Object.freeze({version:'9.11',openStep,allows,reload:load,status:()=>({ownerPresent:!!uid(),loaded:state.loaded,essential:['identity','privacy','permissions'].filter(key=>reviewState()[key]).length,permissionsReviewed:!!state.review.permissions_reviewed_at,onboardingSeenAt:state.review.onboarding_seen_at||null,choices:{...state.choices}})});
  if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',start,{once:true});else start();
 })(window,document);
 </script>
 
+<!-- A LA DOPAMINE V9.12 — corrections de l'onboarding/profil ; composants existants preservés -->
+<style id="dopamine-v912-style">
+#p50-panel-privacy #p912-tutorial-alert{border:2px solid #e85555;border-radius:12px;background:linear-gradient(110deg,#3b1a25,#251e30);padding:14px 15px;margin:12px 0;color:#ffe5e5}
+#p50-panel-privacy #p912-tutorial-alert[hidden]{display:none!important}
+#p912-tutorial-alert h4{margin:0 0 6px;font-size:.95rem;color:#ffd9d9}
+#p912-tutorial-alert p{font-size:.77rem;line-height:1.55;margin:5px 0 10px;color:#ffd4d4}
+#p912-tutorial-alert .p912-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#p912-tutorial-alert button{min-height:36px;border:1px solid #fa7676;background:#d83d50;border-radius:8px;color:white;font-size:.8rem;font-weight:800;padding:8px 13px;cursor:pointer}
+#p912-tutorial-alert button:disabled{opacity:.55;cursor:wait}
+#p912-tutorial-alert .p912-alert-status{font-size:.74rem;line-height:1.5}
+#p50-panel-privacy #p912-identity-explainer{border:1px solid #375c77;border-radius:9px;padding:12px;background:#102234;margin:10px 0;color:#d4e8f4;font-size:.78rem;line-height:1.55}
+#p912-identity-explainer strong{display:block;color:#f3f8fc;margin-bottom:4px}
+#p912-identity-explainer button{margin-top:8px;border:1px solid #5b86a0;background:#20485d;border-radius:7px;color:white;padding:8px 12px;cursor:pointer;font-size:.75rem}
+#p912-identity-explainer span{display:block;color:#f1bf9c;margin-top:8px}
+#p911-steps [data-step="permissions"] small{font-weight:600}
+#p50-hero .p912-verified-chip{display:inline-flex;align-items:center;border:1px solid #507186;border-radius:999px;font-size:.68rem;line-height:1.4;padding:4px 8px;background:#1a2938;color:#c8dbe9;white-space:normal;max-width:100%}
+#p50-hero .p912-verified-chip[data-state="verified"]{border-color:#39cda4;background:#123d32;color:#9cf4cf}
+#p50-hero .p912-verified-chip[data-state="pending"]{border-color:#ba8451;background:#34291f;color:#ffd7a6}
+#p50-hero .p912-verified-chip[data-state="incomplete"]{border-color:#c45d5d;background:#381f29;color:#ffc5c5}
+#p50-panel-privacy .p911-visibility-note{color:#b5d8ce}
+#p912-permissions-shortcut{border:1px dashed #ca9957;border-radius:9px;padding:10px 12px;margin:10px 0;font-size:.75rem;background:#32271f;color:#ffe0b6}
+#p912-permissions-shortcut[hidden]{display:none!important}
+#p912-permissions-shortcut button{border:1px solid #e5a96c;background:#c47932;color:#172131;border-radius:7px;padding:7px 10px;font-size:.76rem;font-weight:800;cursor:pointer;margin-top:6px}
+@media (max-width:650px){#p912-tutorial-alert .p912-actions button{width:100%}}
+</style>
+<script id="dopamine-v912-ux-patches">
+/* V9.12 : affichage honnete du statut, tutoriel visible, sans validation automatique. */
+(function(root,doc){'use strict';
+ if(root.DopamineUXV912)return;
+ const $=id=>doc.getElementById(id);
+ const owner=()=>{try{return typeof activeUserId!=='undefined'?String(activeUserId||''):'';}catch(_){return '';}};
+ const db=()=>{try{return typeof supabaseClient!=='undefined'?supabaseClient:null;}catch(_){return null;}};
+ const clean=v=>String(v||'').trim();
+ const el=(tag,text,className)=>{const n=doc.createElement(tag);if(text!=null)n.textContent=text;if(className)n.className=className;return n;};
+ const state={lastUser:'',loading:false,bannerBusy:false,heroStatus:'unknown'};
+ function profileIdentity(){const info=root.appData?.user||{};
+   const first=clean(info.firstName||$('user-profile-first-name')?.value),last=clean(info.lastName||$('user-profile-last-name')?.value);
+   const count=Number(!!first)+Number(!!last),saved=(root.DopamineProfileV96?.requiresCompletion?.()===false);
+   return {count,saved};
+ }
+ function showIdentity(){const host=$('p911-setup');if(!host)return;
+   let box=$('p912-identity-explainer');if(!box){box=el('section');box.id='p912-identity-explainer';box.setAttribute('role','status');box.setAttribute('aria-live','polite');
+     box.append(el('strong','Identité : renseignements et confirmation Supabase'));
+     box.append(el('p','',null));
+     const button=el('button','Vérifier la sauvegarde Supabase');button.type='button';button.addEventListener('click',async()=>{
+       button.disabled=true;const txt=box.querySelector('span');if(txt)txt.textContent='Vérification en cours…';
+       try{await root.DopamineProfileV96?.probe?.();root.DopamineSetupV911?.reload?.();}finally{button.disabled=false;update();}
+     });box.append(button,el('span',''));host.append(box);
+   }
+   const p=profileIdentity();
+   box.querySelector('p').textContent=p.count<2?'Renseigne ton prénom et ton nom dans « Mon identité et ma sécurité » puis enregistre les changements.':p.saved?'Prénom et nom confirmés dans la table privée Supabase. L’approbation par un modérateur reste indépendante.':'2/2 renseignements saisis, mais l’enregistrement dans la table privée Supabase n’est pas encore confirmé. Ouvre Mon identité, clique sur Valider, puis vérifie la sauvegarde.';
+   box.querySelector('span').textContent=p.count===2&&!p.saved?'En cas de conflit HTTP 409, consulte « État de la sauvegarde » et le détail de la requête dans Réseau : ne considère pas l’enregistrement comme réussi.':'';
+   box.hidden=p.saved;
+ }
+ function showPermissionsShortcut(){const host=$('p911-setup');if(!host)return;
+   let node=$('p912-permissions-shortcut');if(!node){node=el('div',null);node.id='p912-permissions-shortcut';node.append(el('strong','Mes autorisations sont encore à confirmer.'));
+     node.append(el('p','Après avoir sauvegardé les choix Segments, Coach et autres autorisations, clique sur « J’ai examiné mes autorisations ». Cette confirmation ne publie aucune donnée.'));
+     const b=el('button','Ouvrir et confirmer mes autorisations');b.type='button';b.addEventListener('click',()=>{root.DopamineSetupV911?.openStep?.('permissions');setTimeout(()=>$('p911-confirm-consentements')?.scrollIntoView?.({behavior:'smooth',block:'center'}),140);});node.append(b);host.append(node);
+   }
+   const s=root.DopamineSetupV911?.status?.();
+   node.hidden=!s?.loaded||!!s?.permissionsReviewed;
+ }
+ function showTutorial(){const host=$('p911-setup');if(!host)return;
+   let box=$('p912-tutorial-alert');if(!box){box=el('section');box.id='p912-tutorial-alert';box.setAttribute('role','region');box.setAttribute('aria-label','Information importante : tutoriel de bienvenue');
+     box.append(el('h4','● Action à effectuer · Découvrir ton profil Dopamine'));
+     box.append(el('p','Ouvre le tutoriel pour comprendre les cinq rubriques du compte. Tu pourras le reprendre depuis ce bouton ou Aide & FAQ. Le guide ne change jamais tes autorisations.'));
+     const actions=el('div',null,'p912-actions'),button=el('button','Ouvrir le tutoriel de bienvenue');button.type='button';button.id='p912-open-welcome';
+     const status=el('span','', 'p912-alert-status');status.id='p912-welcome-result';status.setAttribute('role','status');
+     button.addEventListener('click',async()=>{
+       if(state.bannerBusy)return;state.bannerBusy=true;button.disabled=true;status.textContent='Ouverture du tutoriel…';
+       try{
+         const opened=await root.DopamineWelcome?.open?.({restart:true});
+         if(!opened){status.textContent='Le tutoriel ne peut pas s’ouvrir pour le moment. Termine la fenêtre active puis réessaie.';return;}
+         const u=owner(),client=db();if(!client?.rpc||!u){status.textContent='Ouvert. La confirmation serveur reste à enregistrer.';return;}
+         const auth=await client.auth.getUser();if(String(auth.data?.user?.id||'')!==u||auth.error)throw new Error('Session non confirmée.');
+         const ack=await client.rpc('dopamine_mark_welcome_seen_v912');if(ack.error)throw ack.error;
+         await root.DopamineSetupV911?.reload?.();
+         status.textContent='Ouverture enregistrée. Tu peux reprendre le guide à tout moment.';
+       }catch(e){status.textContent='Le tutoriel est accessible, mais sa consultation n’a pas été synchronisée : '+String(e.message||'erreur serveur');}
+       finally{state.bannerBusy=false;button.disabled=false;update();}
+     });actions.append(button,status);box.append(actions);host.insertBefore(box,host.querySelector('.p911-progress-row')||host.firstChild);
+   }
+   const s=root.DopamineSetupV911?.status?.();
+   box.hidden=!!(s?.loaded&&s?.onboardingSeenAt) || !owner();
+ }
+ function syncVisibility(){for(const id of ['privacy-show-age','privacy-show-weight','privacy-show-heart','privacy-show-performance','privacy-show-city']){
+   const input=$(id),note=input?.closest('label')?.querySelector('.p911-visibility-note');if(!input||!note)continue;
+   const selected=!!input.checked,scope=$('user-profile-visibility')?.value||'private';
+   const text=selected?(scope==='private'?'Oui — sélectionné, mais profil privé':scope==='friends'?'Oui — visible uniquement des amis autorisés':'Oui — visible selon la portée du profil'):'Non — masqué aux autres';
+   if(note.textContent!==text)note.textContent=text;
+ }}
+ function currentVerification(){if(!owner())return {status:'unknown',text:'Dopamine · Statut non disponible'};
+   const p=profileIdentity();if(p.count<2||!p.saved)return {status:'incomplete',text:'Dopamine · Profil à compléter'};
+   const v=root.DopamineVerificationV97?.status?.()|| (root.DopamineVerificationV97?.isVerified?.()?'verified':'unknown');
+   if(v==='verified')return {status:'verified',text:'✓ Profil vérifié par Dopamine'};
+   if(v==='not_verified')return {status:'pending',text:'Dopamine · En attente de vérification'};
+   return {status:'unknown',text:'Dopamine · Vérification non confirmée'};
+ }
+ function badge(){const hero=$('p50-hero');if(!hero||!owner())return;
+   const badges=hero.querySelector('.p50-hero-badges');if(!badges)return;
+   let b=badges.querySelector('.p912-verified-chip');if(!b){b=el('span','','p912-verified-chip');b.setAttribute('role','status');badges.append(b);}
+   const st=currentVerification();if(b.textContent!==st.text)b.textContent=st.text;b.dataset.state=st.status;
+ }
+ function update(){showIdentity();showPermissionsShortcut();showTutorial();syncVisibility();badge();}
+ function start(){if(!$('p50-panel-privacy'))return;
+   const hero=$('p50-hero');if(hero){new MutationObserver(()=>badge()).observe(hero,{childList:true});}
+   doc.addEventListener('dopamine:v97-status-updated',update);
+   doc.addEventListener('dopamine:v96-probe-finished',update);
+   doc.addEventListener('dopamine:v911-loaded',update);
+   doc.addEventListener('dopamine:v96-identity-saved',()=>setTimeout(update,100));
+   doc.addEventListener('dopamine:profile-visibility-filled',update);
+   doc.addEventListener('visibilitychange',()=>{if(!doc.hidden){update();root.DopamineVerificationV97?.refresh?.();}});
+   $('p50-panel-privacy').addEventListener('change',()=>setTimeout(update,0));
+   $('p50-panel-privacy').addEventListener('input',()=>setTimeout(update,0));
+   setTimeout(update,60);setTimeout(update,750);setInterval(()=>{if(!doc.hidden)update();},1800);
+ }
+ root.DopamineUXV912=Object.freeze({version:'9.12',refresh:update,openWelcome:()=> $('p912-open-welcome')?.click()});
+ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',start,{once:true});else start();
+})(window,document);
+</script>
+
+<style id="dopamine-v913-segments-style">
+/* V9.13 : une fiche courte avant la carte, le detail et les classements apres. */
+#view-gps #d99-stage,#view-gps #d99-stage.d99-has-selection{display:flex!important;flex-direction:column!important;gap:12px!important}
+#view-gps #d913-summary{order:0;display:block;background:#12273a;border:1px solid #48657b;border-radius:13px;padding:14px 16px;color:#edf7ff}
+#view-gps #d913-summary[hidden],#view-gps #d913-reverse-info[hidden]{display:none!important}
+#view-gps #d99-stage>.dcs-map-panel{order:1}
+#view-gps #d99-stage>.dcs-score{order:2;max-height:none!important;overflow:visible!important}
+#view-gps #d99-stage.d913-reverse>.dcs-score{display:none!important}
+#view-gps #d913-reverse-info{order:2;border:1px solid #806342;background:#2c281e;padding:15px 17px;border-radius:11px;color:#ffe8b7;font-size:.81rem}
+#view-gps .d913-heading{display:flex;justify-content:space-between;align-items:start;gap:12px;flex-wrap:wrap}
+#view-gps .d913-heading h3{margin:0;color:#fff;font-size:1.26rem;overflow-wrap:anywhere}
+#view-gps .d913-heading p{margin:5px 0 0;color:#acc4d5;font-size:.75rem}
+#view-gps .d913-sense{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:12px}
+#view-gps .d913-sense button{border:1px solid #4d6c80;border-radius:8px;background:#1a3043;color:#e5f4fc;cursor:pointer;padding:9px 13px;font-size:.8rem;font-weight:700}
+#view-gps .d913-sense button[aria-pressed="true"]{background:#ff983d;border-color:#ffc189;color:#172131}
+#view-gps .d913-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin-top:11px}
+#view-gps .d913-metric{background:#0b1a2c;border:1px solid #365064;border-radius:9px;padding:10px;min-width:0}
+#view-gps .d913-metric small{display:block;color:#9eb8cc;font-size:.67rem}
+#view-gps .d913-metric strong{display:block;font-size:.95rem;margin-top:5px;overflow-wrap:anywhere}
+#view-gps .d913-actions{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+#view-gps .d913-actions button{background:#1b3347;border:1px solid #607993;border-radius:8px;color:#e4f2fb;padding:8px 11px;font-size:.75rem;cursor:pointer}
+#view-gps .d913-directions{margin-top:9px;font-size:.75rem;color:#c1d3e2}
+#view-gps .d913-notice{margin:7px 0 0;font-size:.72rem;color:#ffd2a8}
+#view-gps #p910-nearby-tools .d913-range{flex:1;min-width:min(100%,290px);max-width:570px}
+#view-gps .d913-range-head{display:flex;justify-content:space-between;gap:9px;align-items:center;font-size:.76rem}
+#view-gps .d913-range-head output{color:#ffb973;font-weight:800;white-space:nowrap}
+#view-gps .d913-range-rail{--lo:0%;--hi:100%;position:relative;height:31px;margin:12px 0 2px}
+#view-gps .d913-range-rail:before{content:"";position:absolute;left:8px;right:8px;top:14px;height:7px;border-radius:6px;background:linear-gradient(to right,#30485d 0%,#30485d var(--lo),#ff983d var(--lo),#ff983d var(--hi),#30485d var(--hi),#30485d 100%)}
+#view-gps .d913-range-rail input{position:absolute;inset:0;width:100%;height:31px;margin:0;background:none;appearance:none;-webkit-appearance:none;pointer-events:none;outline-offset:3px}
+#view-gps .d913-range-rail input::-webkit-slider-runnable-track{background:transparent;height:7px}
+#view-gps .d913-range-rail input::-moz-range-track{background:transparent;height:7px}
+#view-gps .d913-range-rail input::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;pointer-events:auto;background:#ffb46e;border:3px solid #1f3241;box-shadow:0 0 0 2px #fff3;border-radius:50%;height:25px;width:25px;margin-top:-9px;cursor:grab}
+#view-gps .d913-range-rail input::-moz-range-thumb{pointer-events:auto;background:#ffb46e;border:3px solid #1f3241;border-radius:50%;height:19px;width:19px;cursor:grab}
+#view-gps .d913-range-labels{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:.71rem;color:#b1ccdf}
+#view-gps .d913-range p{margin:6px 0 0;font-size:.69rem;color:#90b3ca}
+#view-gps[data-d99-view="explore"] #dcs-points-details{display:none!important}
+#view-gps[data-d99-view="explore"] #dcs-point-numbers-toggle{display:none!important}
+@media(max-width:820px){#view-gps .d913-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:530px){#view-gps .d913-heading h3{font-size:1.05rem}#view-gps #d913-summary{padding:12px}#view-gps .d913-sense button{flex:1}}
+</style>
+<script id="dopamine-v913-segments">
+(function(){
+ 'use strict';
+ const d=document,$=id=>d.getElementById(id);
+ const view=$('view-gps'),stage=$('d99-stage');if(!view||!stage||$('d913-summary'))return;
+ const card=d.createElement('section');card.id='d913-summary';card.hidden=true;card.setAttribute('aria-label','Informations du segment sélectionné');
+ card.innerHTML='<div class="d913-heading"><div><h3 id="d913-title">Segment sélectionné</h3><p id="d913-subtitle"></p></div><div class="d913-actions"><button id="d913-relief" type="button">Profil IGN</button><button id="d913-close" type="button">Fermer la fiche</button></div></div><div class="d913-sense" role="group" aria-label="Sens du segment"><button id="d913-forward" type="button" aria-pressed="true">A → B (aller)</button><button id="d913-back" type="button" aria-pressed="false">B → A (retour)</button></div><div class="d913-metrics" id="d913-metrics"></div><p class="d913-directions" id="d913-directions"></p><p class="d913-notice" id="d913-notice"></p>';
+ stage.prepend(card);
+ const reverseInfo=d.createElement('section');reverseInfo.id='d913-reverse-info';reverseInfo.hidden=true;reverseInfo.setAttribute('role','status');
+ reverseInfo.textContent='Ce sens inverse est uniquement un aperçu du même tracé. Aucun chrono ni classement RAD, RDM, RDF, ADL ou PR n’est publié pour ce sens sans création, contrôle GPS et validation du parcours inverse.';
+ stage.append(reverseInfo);
+ let selected=null,reverse=false;
+ function distance(n){n=Number(n);return Number.isFinite(n)&&n>=0?(n>=1000?(n/1000).toLocaleString('fr-FR',{maximumFractionDigits:2})+' km':Math.round(n)+' m'):'—';}
+ function metres(n){const v=Number(n);return n!=null&&Number.isFinite(v)?Math.round(v).toLocaleString('fr-FR')+' m':'—';}
+ function numeric(v){const n=Number(v);return v!==undefined&&v!==null&&Number.isFinite(n)?n:null;}
+ function metricsFromDom(){
+   const panel=$('dcs-elevation-content');if(!panel)return {};
+   const result={};for(const b of panel.querySelectorAll('.dcs-v8-metric')){
+     const key=b.querySelector('small')?.textContent?.trim();const text=b.querySelector('strong')?.textContent?.trim();
+     if(!key||!text)continue;const values=(text.match(/-?\d+(?:[.,]\d+)?/g)||[]).map(v=>Number(v.replace(',','.')));
+     if(key==='Dénivelé +')result.ascent_m=values[0];
+     if(key==='Dénivelé −')result.descent_m=values[0];
+     if(key==='Altitude départ')result.alt_start_m=values[0];
+     if(key==='Altitude arrivée')result.alt_end_m=values[0];
+     if(key==='Altitude min / max'&&values.length===2){result.alt_min_m=values[0];result.alt_max_m=values[1];}
+   }return result;
+ }
+ function calcProfile(){const current=selected?.elevation_profile;return current&&Array.isArray(current.points)&&current.points.length>1?current:metricsFromDom();}
+ function baseName(name){
+   // Only the display label changes, never the segment title stored in Supabase.
+   const m=String(name||'').trim().match(/^(?:(?:la|le)\s+)?(?:mont[ée]e|descente)\s+(?:de|du|des)\s+(.+)$/i);
+   const v=m?m[1].trim():String(name||'Segment').trim();return v.charAt(0).toLocaleUpperCase('fr-FR')+v.slice(1);
+ }
+ function orientation(p){
+   const start=numeric(p.alt_start_m),end=numeric(p.alt_end_m),length=numeric(selected?.distance_m);
+   if(start!==null&&end!==null&&length!==null&&length>0){
+     const diff=end-start;const grade=Math.abs(diff)/length;
+     if(Math.abs(diff)>=12&&grade>=.004)return {forward:diff>0?'Montée':'Descente',back:diff>0?'Descente':'Montée',basis:'pente nette calculée à partir des altitudes IGN'};
+     return {forward:'Aller',back:'Retour',basis:'terrain vallonné ou dénivelé net insuffisant pour qualifier le sens'};
+   }
+   const title=String(selected?.title||'');
+   if(/mont[ée]e/i.test(title))return {forward:'Montée à confirmer',back:'Descente à confirmer',basis:'qualification provisoire déduite du titre, à vérifier avec IGN'};
+   if(/descente/i.test(title))return {forward:'Descente à confirmer',back:'Montée à confirmer',basis:'qualification provisoire déduite du titre, à vérifier avec IGN'};
+   return {forward:'Aller',back:'Retour',basis:'altitudes IGN non encore disponibles'};
+ }
+ function entry(title,val){const b=d.createElement('div');b.className='d913-metric';const small=d.createElement('small');small.textContent=title;const strong=d.createElement('strong');strong.textContent=val;b.append(small,strong);return b;}
+ function updateDirectionState(){stage.classList.toggle('d913-reverse',reverse);reverseInfo.hidden=!reverse;$('d913-forward').setAttribute('aria-pressed',String(!reverse));$('d913-back').setAttribute('aria-pressed',String(reverse));
+   window.DopamineCommunitySegments?.setDirectionPreview?.(reverse);
+ }
+ function render(){if(!selected)return;
+   const p=calcProfile(),o=orientation(p),rev=reverse;
+   card.hidden=false;
+   const base=baseName(selected.title||'Segment');$('d913-title').textContent=base;
+   $('d913-subtitle').textContent='Titre actuel : '+String(selected.title||'Segment').slice(0,100)+' · '+(selected.sport==='velo'?'Vélo extérieur':'Course à pied extérieur')+' · '+(selected.review_status==='approved'?'Validé par modération':selected.review_status==='legacy'?'Publié avant contrôle':'En attente de contrôle');
+   $('d913-forward').textContent='↗ '+o.forward+' · A → B';$('d913-back').textContent='↘ '+o.back+' · B → A';
+   const metrics=$('d913-metrics');metrics.replaceChildren();
+   [['Distance',distance(selected.distance_m)],['D+',metres(numeric(rev?p.descent_m:p.ascent_m))],['D−',metres(numeric(rev?p.ascent_m:p.descent_m))],['Altitude départ / arrivée',metres(numeric(rev?p.alt_end_m:p.alt_start_m))+' / '+metres(numeric(rev?p.alt_start_m:p.alt_end_m))],['Altitude min / max',metres(p.alt_min_m)+' / '+metres(p.alt_max_m)]].forEach(([t,v])=>metrics.append(entry(t,v)));
+   $('d913-directions').textContent=(rev?'Sens B → A (retour) : ':'Sens A → B (aller) : ')+o.basis+'. '+(rev?'Le départ et l’arrivée sont inversés sur l’aperçu de la carte.':'Les classements actuellement enregistrés concernent ce sens uniquement.');
+   $('d913-notice').textContent=Object.keys(p).length?'Relief IGN estimé. D+ et D− dépendent du sens et peuvent différer d’un appareil GPS.':'Relief indisponible : ouvre le profil IGN pour calculer le D+, le D− et les altitudes.';
+   updateDirectionState();
+ }
+ d.addEventListener('dopamine:dcs-selected',e=>{
+   if(!e.detail?.segment)return;
+   selected=e.detail.segment;reverse=false;
+   const pointDetails=$('dcs-points-details');if(pointDetails)pointDetails.open=false;
+   render();
+ });
+ d.addEventListener('dopamine:dcs-browse',()=>{card.hidden=true;reverseInfo.hidden=true;selected=null;reverse=false;stage.classList.remove('d913-reverse');window.DopamineCommunitySegments?.setDirectionPreview?.(false);});
+ $('d913-forward').addEventListener('click',()=>{if(!selected)return;reverse=false;render();});
+ $('d913-back').addEventListener('click',()=>{if(!selected)return;reverse=true;render();});
+ $('d913-relief').addEventListener('click',()=>{const altitude=$('dcs-altitude');if(altitude){altitude.open=true;altitude.scrollIntoView({block:'nearest',behavior:'smooth'});}});
+ $('d913-close').addEventListener('click',()=>{$('d99-stage')?.querySelector('.d99-detail-top button')?.click();card.hidden=true;reverseInfo.hidden=true;selected=null;reverse=false;stage.classList.remove('d913-reverse');});
+ const altContent=$('dcs-elevation-content');if(altContent){let timer=null;new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(()=>{if(selected)render();},65);}).observe(altContent,{childList:true,subtree:true});}
+})();
+</script>
 </body>
 </html>
