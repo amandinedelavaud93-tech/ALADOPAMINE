@@ -17565,6 +17565,15 @@ dialog.dn89-panel.dn-center.dn-inbox{
       <p id="dai-intro">Ajoute une sortie à ton calendrier et à ton historique depuis un fichier original de ton appareil ou du service de son fabricant.</p>
       <ol class="dai-steps" aria-label="Étapes de l’import"><li data-dai-step="1" class="is-current"><b>1</b> Choisir</li><li data-dai-step="2"><b>2</b> Vérifier</li><li data-dai-step="3"><b>3</b> Enregistrer</li></ol>
       <div id="dai-pick">
+<section id="dai-garmin-folder" aria-labelledby="dgq-title">
+ <h3 id="dgq-title">⚡ Import Garmin simplifié — dossier « Garmin »</h3>
+ <p><strong>Première utilisation :</strong> crée un dossier nommé <strong>Garmin</strong> dans tes Documents ou Téléchargements. Depuis Garmin Connect, utilise « Exporter le fichier » et enregistre les FIT originaux dans ce dossier. Sélectionne ce dossier ci-dessous une seule fois.</p>
+ <div class="dgq-actions"><button id="dgq-pick" type="button">📁 Choisir mon dossier Garmin</button><button id="dgq-scan" type="button">↻ Rechercher les nouveaux FIT</button></div>
+ <p id="dgq-status" role="status" aria-live="polite">Aucun dossier choisi sur cet appareil.</p>
+ <div id="dgq-list" aria-label="Fichiers Garmin disponibles"></div>
+ <p class="dgq-help">Le navigateur peut redemander l'autorisation. Seuls les noms et dates des fichiers sont affichés ; chaque import nécessite ta confirmation. À LA DOPAMINE ne télécharge pas les fichiers depuis Garmin Connect et ne lit pas le dossier en arrière-plan. Les ZIP doivent être extraits avant l'import.</p>
+</section>
+
         <label class="dai-file" for="dai-file"><span class="dai-file-icon" aria-hidden="true">↑</span><strong>Choisis ton fichier FIT, GPX ou TCX</strong><span>Un fichier = une activité réalisée · 8 Mo maximum</span><input id="dai-file" type="file" accept=".fit,.gpx,.tcx,application/gpx+xml,application/xml,text/xml,application/octet-stream"></label>
         <p class="dai-small">FIT, GPX et TCX sont lus sur cet appareil. Si ton téléchargement est un ZIP, utilise « Extraire tout » avant de choisir le fichier. Rien n’est ajouté avant ta confirmation.</p>
         <button type="button" class="dai-link" data-help-topic="gpx-file">Où trouver mon fichier ?</button>
@@ -20305,9 +20314,21 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     const context={id:meta.id,owner:owner(),data:window.appData,client:sheetClient(),revision:sheetRevision(),session,dirty:false};sheetCtx=context;
     const wrap=node('section',null,'dps-sheet');wrap.id='dps-sheet-launch';const info=node('div');info.append(node('strong','Mes relevés et mon parcours'),node('p','Ajoute les données du même fichier original : aucune nouvelle séance, aucun XP en plus.'));
     const b=node('button','Compléter avec le fichier original');b.type='button';b.id='dps-sheet-open';b.dataset.dopamineReadonlyAction='1';
-    b.addEventListener('click',()=>{if(sheetCtx!==context||context.owner!==owner())return;if(context.dirty||modal.dataset.sheetMode!=='inspect'||document.getElementById('v816-nav')){window.showDopamineSaveToast?.('Enregistre ou annule les modifications de cette fiche avant de compléter son fichier.','warning');return;}window.closeEditSession?.();if(getComputedStyle(modal).display!=='none'&&modal.getClientRects().length)return;open(context.id);});
+    b.addEventListener('click',()=>{
+      if(sheetCtx!==context||context.owner!==owner())return;
+      if(String(modal.dataset.sessionId||'')!==context.id||String(window.currentEditingSessionId||'')!==context.id){
+        window.showDopamineSaveToast?.('Rouvre la bonne séance avant de compléter son fichier.','warning');return;
+      }
+      if(context.dirty||document.getElementById('v816-nav')){
+        window.showDopamineSaveToast?.('Des modifications de la fiche sont en cours : enregistre-les ou annule-les avant de compléter le FIT.','warning');return;
+      }
+      // The detail sheet may be in edit mode even when the user has not changed anything.
+      // Keep that sheet mounted and intact; the supplement modal updates only its separate
+      // private stream, never the summary, the current form, or the user's XP.
+      open(context.id);
+    });
     wrap.append(info,b);anchor.insertAdjacentElement('afterend',wrap);
-    if(!sheet.dataset.dpsDirtyGuard){sheet.dataset.dpsDirtyGuard='1';for(const type of['input','change'])sheet.addEventListener(type,e=>{if(sheetCtx&&e.target.matches('input,select,textarea')){sheetCtx.dirty=true;sheetCtx.stopHydration?.();}});}
+    if(!sheet.dataset.dpsDirtyGuard){sheet.dataset.dpsDirtyGuard='1';for(const type of['input','change'])sheet.addEventListener(type,e=>{if(sheetCtx&&e.isTrusted&&e.target.matches('input,select,textarea')){sheetCtx.dirty=true;sheetCtx.stopHydration?.();}});}
     hydrateSheetActions(context,sheet,modal,meta);
   }
   window.DopaminePersonalStreamsUI=Object.freeze({open,mountSheet,isOpen:()=>dialog.open});
@@ -20480,6 +20501,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
         <div class="dgp-controls">
           <button type="button" id="dgp-list">↻ Actualiser les activités</button>
           <button type="button" id="dgp-import-help">Comment importer un FIT ?</button>
+          <button type="button" id="dgp-quick-folder">📁 Import Garmin simplifié</button>
           <button type="button" id="dgp-import-file" title="Importer un fichier Garmin original sans passer par le résumé de l'API">Importer FIT / GPX / TCX</button>
         </div>
         <input id="dgp-search" class="dgp-search" type="search" placeholder="Rechercher une activité…" aria-label="Rechercher parmi les activités Garmin" autocomplete="off" />
@@ -20804,6 +20826,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
   $('dgp-import-help').addEventListener('click',()=>{
     const details=$('dgp-help');details.open=!details.open;
   });
+  $('dgp-quick-folder').addEventListener('click',()=>{modal.close();window.openDopamineDirectImport?.();document.getElementById('dai-garmin-folder')?.scrollIntoView?.({block:'nearest'});});
   $('dgp-import-file').addEventListener('click',()=>{
     if(typeof window.openDopamineDirectImport!=='function'){
       status('Importateur FIT/GPX/TCX indisponible : vérifie que tous les fichiers du site sont correctement déployés.',true);return;
@@ -20819,6 +20842,109 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
 })();
 </script>
 
+
+<style id="dopamine-garmin-quick-folder-style">
+#dai-garmin-folder{border:1px solid #377f76;background:linear-gradient(120deg,#102a2b,#152637);border-radius:14px;padding:15px 17px;margin:12px 0 16px;color:#e8f4fa}
+#dai-garmin-folder h3{margin:0 0 7px;font-size:1.04rem;color:#c1fae8}
+#dai-garmin-folder p{font-size:.87rem;line-height:1.5;margin:5px 0 12px;color:#cee0e6}
+#dai-garmin-folder .dgq-actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+#dai-garmin-folder button{background:#1b5449;border:1px solid #409b83;color:#edfff8;padding:9px 13px;border-radius:9px;font:inherit;font-size:.86rem;font-weight:700;cursor:pointer}
+#dai-garmin-folder button:hover{background:#286d5d}
+#dai-garmin-folder button:disabled{opacity:.5;cursor:wait}
+#dgq-status{min-height:1.2em;white-space:pre-wrap}
+#dgq-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:7px;max-height:300px;overflow:auto;padding-right:2px}
+#dgq-list button{display:flex;flex-direction:column;gap:3px;text-align:left;background:#122e39;border-color:#416375;overflow-wrap:anywhere;min-width:0}
+#dgq-list button small{color:#c3d4de;font-weight:400}
+#dai-garmin-folder .dgq-help{color:#b9d1da;font-size:.76rem}
+#dai-garmin-folder [hidden]{display:none!important}
+#dgp-quick-folder{background:#164b48;border:1px solid #3b8c80;color:#d9fff2}
+@media(max-width:600px){#dai-garmin-folder{padding:11px}#dgq-list{grid-template-columns:1fr}}
+</style>
+
+<script id="dopamine-garmin-quick-folder-script">
+(function(){
+ 'use strict';
+ const $=id=>document.getElementById(id);
+ const section=$('dai-garmin-folder'),pick=$('dgq-pick'),scan=$('dgq-scan'),list=$('dgq-list'),status=$('dgq-status');
+ if(!section||!pick||!scan||!list||!status)return;
+ const KEY='garmin-folder-v1',DB='dopamine-garmin-folder-handles';
+ let activeHandle=null,reading=false,alive=0;
+ function account(){return String(typeof activeUserId!=='undefined'?activeUserId:'');}
+ function connected(){return Boolean(account()&&$('dopamine-direct-import-dialog')?.open&&window.dopamineDirectImportStore);}
+ function setStatus(s){status.textContent=s;}
+ function buttons(b){reading=b;pick.disabled=b;scan.disabled=b;}
+ function openDb(){return new Promise((resolve,reject)=>{
+   if(!('indexedDB' in window)){reject(Error('Stockage local des autorisations indisponible.'));return;}
+   const request=indexedDB.open(DB,1);
+   request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains('handles'))request.result.createObjectStore('handles');};
+   request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error||Error('Ouverture du stockage impossible.'));
+ });}
+ async function stored(action,value){const db=await openDb();try{return await new Promise((resolve,reject)=>{
+   const tx=db.transaction('handles',action==='get'?'readonly':'readwrite'),os=tx.objectStore('handles');
+   const req=action==='get'?os.get(account()+'/'+KEY):os.put(value,account()+'/'+KEY);
+   req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);tx.onerror=()=>reject(tx.error);
+ });}finally{db.close();}}
+ function reset(){activeHandle=null;list.replaceChildren();setStatus('Choisis le dossier Garmin. Les fichiers restent sur ton ordinateur.');}
+ async function restore(){if(!account())return reset();try{
+    const h=await stored('get');if(h?.kind==='directory'){activeHandle=h;setStatus('Dossier Garmin mémorisé sur cet appareil. Clique « Rechercher les nouveaux FIT » pour autoriser sa lecture.');}
+    else reset();
+  }catch(_){reset();setStatus('Le dossier pourra être choisi, mais sa mémorisation est indisponible sur ce navigateur.');}}
+ async function requestRead(h){if(!h)return false;let p='prompt';try{p=await h.queryPermission({mode:'read'});}catch(_){/* grant may be granted by picker */}
+   if(p!=='granted')try{p=await h.requestPermission({mode:'read'});}catch(_){return false;}
+   return p==='granted';}
+ async function inspect(h){
+   if(!connected()){setStatus('Connecte-toi au bon compte avant de lire ton dossier.');return;}
+   if(!h){setStatus('Choisis d’abord le dossier Garmin.');return;}
+   if(reading)return;buttons(true);const token=++alive,owner=account();list.replaceChildren();
+   try{
+     if(!await requestRead(h))throw Error('Autorisation de lecture non accordée. Sélectionne à nouveau le dossier Garmin.');
+     const files=[];let total=0;
+     for await(const entry of h.values()){
+       if(!connected()||owner!==account()||token!==alive)return;
+       if(entry.kind!=='file'||!/\.(fit|gpx|tcx)$/i.test(entry.name))continue;
+       total++;if(total>600)throw Error('Dossier trop volumineux (> 600 fichiers). Range les anciens exports dans un sous-dossier.');
+       const file=await entry.getFile();
+       files.push({file,name:entry.name,modified:file.lastModified});
+     }
+     files.sort((a,b)=>b.modified-a.modified);let shown=files.slice(0,80);
+     if(!shown.length){setStatus('Aucun FIT, GPX ou TCX dans ce dossier. Exporte ta sortie depuis Garmin Connect, puis actualise.');return;}
+     setStatus(`${files.length} fichier(s) détecté(s) dans « ${h.name} ». Clique sur le FIT souhaité ; l'importateur vérifiera l'activité et les doublons avant toute sauvegarde. ${files.length>80?'Les 80 plus récents sont affichés.':''}`);
+     for(const entry of shown){
+       const b=document.createElement('button');b.type='button';b.className='dgq-file';
+       const title=document.createElement('strong');title.textContent=entry.name;
+       const meta=document.createElement('small');meta.textContent=`${new Date(entry.modified).toLocaleString('fr-FR')} · ${(entry.file.size/1024/1024).toFixed(2)} Mo`;
+       b.append(title,meta);list.append(b);
+       b.addEventListener('click',()=>{
+         if(!connected()||owner!==account())return setStatus('Le compte a changé : ouvre de nouveau l’importateur.');
+         if(reading)return;const input=$('dai-file');if(!input)return;
+         if(entry.file.size>8*1024*1024){setStatus('Ce fichier dépasse la limite de 8 Mo de l’importateur.');return;}
+         try{const dt=new DataTransfer();dt.items.add(entry.file);input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));}
+         catch(_){setStatus('Ce navigateur ne permet pas de transmettre le fichier automatiquement. Utilise « Choisis ton fichier FIT, GPX ou TCX ».');}
+       });
+     }
+   }catch(e){if(token===alive)setStatus('Dossier inaccessible : '+(e.message||'réessaie.'));}
+   finally{if(token===alive)buttons(false);}
+ }
+ pick.addEventListener('click',async()=>{
+   if(!connected()){setStatus('Connecte-toi avant de choisir un dossier.');return;}
+   if(typeof window.showDirectoryPicker!=='function'){setStatus('La sélection d’un dossier nécessite Chrome ou Edge récent sur HTTPS/localhost. Utilise pour l’instant le sélecteur FIT classique.');return;}
+   const owner=account();try{
+     // Prompt must be made directly from this click: no async work before the picker.
+     const h=await window.showDirectoryPicker({id:'dopamine-garmin',mode:'read'});
+     if(!connected()||owner!==account())return;
+     activeHandle=h;
+     try{await stored('set',h);}catch(_){setStatus('Dossier sélectionné, mais le navigateur ne peut pas mémoriser le choix.');}
+     await inspect(h);
+   }catch(e){if(e.name!=='AbortError')setStatus('Sélection du dossier refusée ou indisponible : '+(e.message||''));}
+ });
+ scan.addEventListener('click',()=>inspect(activeHandle));
+ document.addEventListener('dopamine:import-state',e=>{
+   if(e.detail?.stage==='opened'){restore();}
+   if(e.detail?.stage==='closed'){++alive;list.replaceChildren();}
+ });
+ window.DopamineGarminQuickFolder=Object.freeze({open(){window.openDopamineDirectImport?.();section.scrollIntoView?.({block:'nearest'});}});
+})();
+</script>
 <style id="dopamine-garmin-v91-readability">
 /* V9.1: large Garmin windows, preserving all other application styles. */
 #dopamine-garmin-personal-dialog.dgp-dialog{width:96vw!important;max-width:none!important;height:96dvh!important;max-height:96dvh!important;}
