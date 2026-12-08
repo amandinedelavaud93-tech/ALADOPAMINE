@@ -4086,7 +4086,7 @@ header .nav-actions {gap:5px!important;min-width:0;}
       <li><a href="#" onclick="document.getElementById('legal-terms-modal').style.display='flex'">Mentions légales &amp; Confidentialité</a></li>
       <li><a href="#" onclick="alert('Contact')">Contact</a></li>
     </ul>
-    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Prévisualisation V9.17 · création des segments en 3 étapes — à tester</span></div>
+    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Prévisualisation V9.18 · Coach 4 familles et import FIT privé à confirmer</span></div>
   </div>
 
   <!-- MODALE MENTIONS LÉGALES & POLITIQUE DE CONFIDENTIALITÉ -->
@@ -7413,17 +7413,46 @@ window.syncActivityTypeOptionsBySport = function(sportValue, root = document, pr
   const select = scope.querySelector('#ad-extra-activity-type') || scope.querySelector('#edit-session-activity-type') || document.getElementById('ad-extra-activity-type');
   if (!select) return;
   const meta = window.getDopamineDisciplineMeta(sportValue);
-  const optionsByKey = {
-    velo: ['Échauffement','Endurance fondamentale (EF)','Sortie longue','Tempo / Allure spécifique','Seuil','Fractionné / VMA','Récupération','Retour au calme','Compétition','Autre entraînement'],
-    course: ['Échauffement','Endurance fondamentale (EF)','Sortie longue','Tempo / Allure spécifique','Seuil','Fractionné / VMA','Technique / Éducatifs','Sortie cool / blabla run','Récupération','Retour au calme','Compétition','Autre entraînement'],
-    natation: ['Échauffement','Endurance aérobie','Technique / Éducatifs','Travail de vitesse / Allure','Seuil / Lactique','Récupération','Retour au calme','Compétition','Autre entraînement'],
-    marche: ['Marche active / EF','Marche rapide / Tempo','Randonnée / Sortie longue','Récupération / Retour au calme','Compétition','Autre entraînement'],
-    hiit: ['Circuit HIIT','Renforcement / PPG','Gainage & coordination','Poids de corps / Mobilité','Échauffement','Retour au calme','Match','Loisir','Technique / Éducatifs','Entraînement','Autre entraînement'],
-    competition: ['Échauffement','Course / Épreuve officielle','Débriefing / Récupération','Autre']
+  // Four meaningful training families, adapted to the discipline. Stored labels remain
+  // unchanged: existing history and the Coach's validated examples stay compatible.
+  const groups = {
+    course: [
+      ['1 · Endurance et récupération', ['Endurance fondamentale (EF)','Sortie longue','Sortie cool / blabla run','Récupération']],
+      ['2 · Intensité et vitesse', ['Tempo / Allure spécifique','Seuil','Fractionné / VMA','Fractionné court','Fractionné long','Fartlek','Sortie progressive','Côtes / Répétitions']],
+      ['3 · Technique et terrain', ['Technique / Éducatifs','Travail de foulée','Terrain vallonné / Trail','Descente / Technique','Renforcement / PPG']],
+      ['4 · Préparation et compétition', ['Échauffement','Retour au calme','Préparation spécifique','Compétition','Autre entraînement']]
+    ],
+    velo: [
+      ['1 · Endurance et récupération', ['Endurance fondamentale (EF)','Sortie longue','Récupération']],
+      ['2 · Intensité et vitesse', ['Tempo / Allure spécifique','Seuil','Fractionné / VMA','Fractionné court','Fractionné long','Fartlek','Côtes / Répétitions']],
+      ['3 · Technique et terrain', ['Technique / Éducatifs','Cadence / Vélocité','Force / Braquet','Technique de pilotage']],
+      ['4 · Préparation et compétition', ['Échauffement','Retour au calme','Préparation spécifique','Compétition','Autre entraînement']]
+    ],
+    natation: [
+      ['1 · Endurance et récupération', ['Endurance aérobie','Récupération']],
+      ['2 · Intensité et vitesse', ['Travail de vitesse / Allure','Seuil / Lactique','Fractionné / VMA','Sprint / Répétitions']],
+      ['3 · Technique et terrain', ['Technique / Éducatifs','Technique de nage','Respiration / Coordination']],
+      ['4 · Préparation et compétition', ['Échauffement','Retour au calme','Compétition','Autre entraînement']]
+    ],
+    marche: [
+      ['1 · Endurance et récupération', ['Marche active / EF','Randonnée / Sortie longue','Récupération / Retour au calme']],
+      ['2 · Intensité et vitesse', ['Marche rapide / Tempo','Marche progressive','Côtes / Répétitions']],
+      ['3 · Technique et terrain', ['Technique / Éducatifs','Marche nordique','Terrain vallonné / Trail']],
+      ['4 · Préparation et compétition', ['Échauffement','Retour au calme','Compétition','Autre entraînement']]
+    ],
+    hiit: [
+      ['1 · Endurance et récupération', ['Récupération','Mobilité / Récupération']],
+      ['2 · Intensité et vitesse', ['Circuit HIIT','Entraînement','Match']],
+      ['3 · Technique et terrain', ['Renforcement / PPG','Gainage & coordination','Poids de corps / Mobilité','Technique / Éducatifs','Loisir']],
+      ['4 · Préparation et compétition', ['Échauffement','Retour au calme','Compétition','Autre entraînement']]
+    ],
+    competition: [
+      ['1 · Endurance et récupération', ['Débriefing / Récupération']],
+      ['2 · Intensité et vitesse', ['Course / Épreuve officielle']],
+      ['3 · Technique et terrain', ['Technique / Éducatifs']],
+      ['4 · Préparation et compétition', ['Échauffement','Retour au calme','Compétition','Autre']]
+    ]
   };
-  const rawCurrent = preferredValue !== null ? String(preferredValue || '') : String(select.value || '');
-  const current = /^\d+$/.test(rawCurrent.trim()) ? '' : rawCurrent;
-  const labels = optionsByKey[meta.key] || optionsByKey.hiit;
   const normalize = value => String(value || '').trim().toLocaleLowerCase('fr').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
   const aliases = {
     'endurance fondamentale':'Endurance fondamentale (EF)', 'ef':'Endurance fondamentale (EF)',
@@ -7435,12 +7464,24 @@ window.syncActivityTypeOptionsBySport = function(sportValue, root = document, pr
     'poids de corps / mobilite':'Poids de corps / Mobilité', 'poids du corps / mobilite':'Poids de corps / Mobilité',
     'competiton':'Compétition', 'competition':'Compétition'
   };
-  const mapped = aliases[normalize(current)] || (normalize(current) === 'competition' && meta.key === 'competition' ? 'Course / Épreuve officielle' : current);
-  const chosen = labels.find(label => normalize(label) === normalize(mapped)) || current;
-  if(chosen&&!labels.includes(chosen))labels.push(chosen);
-  const options = [{value:'',label:'Non renseigné — choisir le type'}, ...labels.map(label => ({value:label,label}))];
-  select.innerHTML = options.map(o => `<option value="${escapeHTML(o.value)}">${escapeHTML(o.label)}</option>`).join('');
-  select.value = chosen;
+  const raw = preferredValue !== null ? String(preferredValue||'') : String(select.value||'');
+  const current = /^\d+$/.test(raw.trim()) ? '' : raw;
+  const mapped = aliases[normalize(current)] || (normalize(current)==='competition' && meta.key==='competition' ? 'Course / Épreuve officielle' : current);
+  const grouped = groups[meta.key] || groups.hiit;
+  const all = grouped.flatMap(([,items])=>items);
+  const chosen = all.find(label => normalize(label)===normalize(mapped)) || current;
+  // Build DOM nodes instead of injecting HTML. Keep any custom historic activity type.
+  select.replaceChildren(new Option('Non renseigné — choisir le type',''));
+  for(const [family,labels] of grouped){
+    const group=document.createElement('optgroup');group.label=family;
+    for(const label of labels)group.append(new Option(label,label));
+    select.append(group);
+  }
+  if(chosen && !all.includes(chosen)){
+    const legacy=document.createElement('optgroup');legacy.label='Ancien choix conservé';
+    legacy.append(new Option(chosen,chosen));select.append(legacy);
+  }
+  select.value=chosen || '';
 };
 
 window.getDopamineCoachContext = function(session = {}, root = document) {
@@ -12481,12 +12522,9 @@ document.addEventListener('DOMContentLoaded', () => {
           </select>
         </div>
 
-        <div class="ad-stat dct-inline-cell" id="dct-proposal-cell">
-          <span><i class="fa-solid fa-brain" aria-hidden="true"></i> Proposition du Coach IA</span>
-          <div id="dct-suggestion" aria-live="polite">Repères en préparation...</div>
-        </div>
-        <div class="ad-stat">
-          <span>Type d’activité (Coach IA)</span>
+      </div>
+      <div class="ad-stat dct-type-wide">
+          <span>Type d’activité (Coach IA) · 4 familles adaptées à ta discipline</span>
           <select id="ad-extra-activity-type" class="ad-select">
             <option value="">Non renseigné — choisir le type</option>
             <option value="endurance fondamentale">Endurance fondamentale (EF)</option>
@@ -12498,12 +12536,21 @@ document.addEventListener('DOMContentLoaded', () => {
             <option value="autre entraînement">Autre entraînement</option>
           </select>
         </div>
+      <div class="ad-stat dct-proposal-wide dct-inline-cell" id="dct-proposal-cell">
+        <span><i class="fa-solid fa-brain" aria-hidden="true"></i> Proposition du Coach IA · explications et retour sportif</span>
+        <div id="dct-suggestion" aria-live="polite">Repères en préparation...</div>
       </div>
       <div id="ad-incomplete-alert" role="status" style="display:none;margin-top:10px;padding:10px 12px;border:1px solid rgba(249,115,22,.55);border-radius:9px;background:rgba(249,115,22,.10);color:#fdba74;font-size:.78rem;line-height:1.45;"></div>
     </div>
     <div class="ad-card dco-coach-card" data-dco-sport="auto">
       <h3><i class="fa-solid fa-brain" aria-hidden="true"></i> Coach IA · Aperçu &amp; saisie</h3>
       <div id="dco-coach-overview" class="dco-coach-content" role="status" aria-live="polite">Repères disponibles après ouverture de la séance.</div>
+      <details class="v918-training-profile" id="v918-training-profile">
+        <summary>Mon profil d'entraînement personnel (28 jours, par discipline)</summary>
+        <label for="v918-sport">Discipline analysée</label>
+        <select id="v918-sport" class="ad-select"><option value="course">Course à pied</option><option value="velo">Vélo</option><option value="natation">Natation</option><option value="marche">Marche</option><option value="hiit">HIIT & autres</option></select>
+        <div id="v918-training-metrics" role="status" aria-live="polite">Ouvre ce panneau pour calculer tes repères privés.</div>
+      </details>
     </div>
     <div class="ad-card">
       <h3><i class="fa-solid fa-chart-simple"></i> Informations sur la séance</h3>
@@ -17845,7 +17892,7 @@ dialog.dn89-panel.dn-center.dn-inbox{
         <div class="dai-methods"><p id="dai-distance-method"></p><p id="dai-duration-method"></p><p>Dates et heures affichées dans le fuseau de cet appareil. Le dénivelé reprend le résumé FIT lorsqu’il est disponible, sinon une estimation à partir des altitudes.</p></div>
         <section class="dai-sensors" aria-labelledby="dai-sensors-title"><h3 id="dai-sensors-title">Données présentes dans le fichier</h3><div id="dai-metrics"></div><p id="dai-metric-method" class="dai-small"></p></section>
         <div id="dai-duplicate" class="dai-note" hidden><strong>Une activité proche existe déjà</strong><p id="dai-duplicate-text"></p><label class="dai-check"><input type="checkbox" id="dai-allow-similar">C’est une autre activité : je veux l’ajouter séparément.</label></div>
-        <fieldset class="dai-choices"><legend>Ce que tu enregistres</legend><p class="dai-small"><strong>Conseil Garmin :</strong> conserve le GPS pour les segments ; les relevés horodatés sont ajoutés via « Compléter avec le fichier original ». Ne confirme l’origine que pour ton fichier fabricant personnel.</p><label class="dai-check"><input type="checkbox" id="dai-keep-gps"><span>Conserver la trace GPS dans mon compte pour retrouver mon parcours et créer des segments<span id="dai-gps-hint" class="dai-small"></span></span></label><p class="dai-small">La trace reste privée. Après synchronisation, tu pourras la retrouver dans « Cartes &amp; Segments → Depuis une de mes activités » sur ordinateur. Sans cette option, seuls le résumé et les mesures affichées sont conservés. Cet import ne publie aucune activité dans le Fil Dopamine.</p><label class="dai-check dai-original"><input type="checkbox" id="dai-original" required><span>Ce fichier original vient directement de mon appareil ou du service de son fabricant, je suis autorisé à l’utiliser et il ne provient pas d’un export Strava.</span></label></fieldset>
+        <fieldset class="dai-choices"><legend>Ce que tu enregistres</legend><p class="dai-small"><strong>Un seul import :</strong> si tu autorises la conservation du GPS et/ou des relevés FIT, l'application tentera d'enregistrer ces compléments après confirmation de la synchronisation Supabase. Si cela échoue, elle conservera la séance et proposera de reprendre le complément sans doublon.</p><label class="dai-check"><input type="checkbox" id="dai-keep-details"><span>Conserver mes relevés horodatés privés (allure, FC, cadence, puissance, altitude lorsqu'ils existent) pour mes analyses personnelles.</span></label><label class="dai-check"><input type="checkbox" id="dai-keep-gps"><span>Conserver la trace GPS dans mon compte pour retrouver mon parcours et créer des segments<span id="dai-gps-hint" class="dai-small"></span></span></label><p class="dai-small">La trace reste privée. Après synchronisation, tu pourras la retrouver dans « Cartes &amp; Segments → Depuis une de mes activités » sur ordinateur. Sans cette option, seuls le résumé et les mesures affichées sont conservés. Cet import ne publie aucune activité dans le Fil Dopamine.</p><label class="dai-check dai-original"><input type="checkbox" id="dai-original" required><span>Ce fichier original vient directement de mon appareil ou du service de son fabricant, je suis autorisé à l’utiliser et il ne provient pas d’un export Strava.</span></label></fieldset>
         <footer class="dai-actions"><button type="button" class="dai-secondary" id="dai-cancel">Annuler</button><button type="submit" class="dai-primary" id="dai-save">Enregistrer mon activité</button></footer>
       </form>
       <div id="dai-success" hidden><div class="dai-success-icon" aria-hidden="true">✓</div><h3>Activité enregistrée sur cet appareil</h3><p id="dai-success-message"></p><p class="dai-small">Tu la retrouves dans ton calendrier, ton historique et ton bilan. Aucun envoi vers une autre application n’est effectué.</p><div class="dai-actions"><button type="button" class="dai-secondary" id="dai-enrich-saved" hidden>Ajouter mes relevés après synchronisation</button><button type="button" class="dai-secondary" id="dai-another">Importer un autre fichier</button><button type="button" class="dai-primary" id="dai-done">Terminer</button></div></div>
@@ -18720,7 +18767,7 @@ window.DopamineFitReader=Object.freeze({readFitMessages,readFitUnsignedField,rea
     $('dai-distance').required=!(parsed.format==='fit'&&parsed.distanceMeters===null);
     $('dai-distance').placeholder=parsed.format==='fit'&&parsed.distanceMeters===null?'Non renseignée dans le fichier':'';
     $('dai-duration').value=C.durationText(parsed.durationSeconds);$('dai-elevation').value=parsed.elevationM??'';
-    $('dai-rpe').value='';$('dai-original').checked=false;$('dai-keep-gps').checked=false;$('dai-allow-similar').checked=false;
+    $('dai-rpe').value='';$('dai-original').checked=false;$('dai-keep-gps').checked=false;$('dai-keep-details').checked=false;$('dai-allow-similar').checked=false;
     $('dai-distance-method').textContent=parsed.distanceMethod+'.';$('dai-duration-method').textContent=parsed.durationMethod+'.';
     $('dai-warnings').innerHTML=parsed.warnings.length?`<ul>${parsed.warnings.map(x=>`<li>${escape(x)}</li>`).join('')}</ul>`:'';show('dai-warnings',parsed.warnings.length>0);
     const keys=[['averageBpm','FC moyenne','bpm'],['maxHr','FC maximale','bpm'],['averageCadence','Cadence moyenne',parsed.sport==='velo'?'tr/min':'unités/min'],['averageWatts','Puissance moyenne','W'],['maxSpeedKmh','Vitesse maximale','km/h'],['calories','Énergie','kcal']];
@@ -18784,6 +18831,51 @@ window.DopamineFitReader=Object.freeze({readFitMessages,readFitUnsignedField,rea
   modal.addEventListener('close',()=>{seq++;if(monitor)clearInterval(monitor);monitor=null;context=null;parsed=null;hash='';busy=false;emit('closed');if(opener?.isConnected)opener.focus();});
   modal.addEventListener('cancel',()=>{seq++;});
   $('dai-form').addEventListener('input',event=>{if(['dai-date','dai-duration','dai-distance','dai-sport','dai-clock'].includes(event.target.id)){$('dai-allow-similar').checked=false;duplicates();}});
+  // V9.18: one click can save both summary and user-authorised private FIT readings.
+  // Never claim success until the Supabase RPC + subsequent readback has confirmed it.
+  // The file is not sent to Strava or any external AI system. No collective learning.
+  // Serial queue: multiple consecutive imports cannot write a private stream concurrently.
+  let supplementQueue=Promise.resolve();
+  async function saveFirstImportDetails(sessionId, sourceParsed, fingerprint, options, owner, token) {
+    const S=window.DopamineActivityStreams;
+    const id=String(sessionId||'');
+    // The click explicitly started this process. It may finish after the import dialog
+    // is closed, but only for the SAME account. No file blob is stored anywhere.
+    const permitted=()=>String(typeof activeUserId!=='undefined'?activeUserId||'':'')===owner;
+    const visible=()=>permitted() && token===seq && modal.open && $('dai-enrich-saved')?.dataset.sessionId===id;
+    const message=$('dai-success-message');
+    if(!options.details&&!options.gps)return;
+    if(!S?.save||!S?.inspect){
+      if(visible())message.textContent+=' Les compléments devront être ajoutés depuis la séance : module Supabase non disponible.';
+      return;
+    }
+    let lastFailure='';
+    for(let attempt=0;attempt<18;attempt++) {
+      if(!permitted())return;
+      try {
+        const saved=await S.save(id,sourceParsed,fingerprint,{original:true,details:options.details,gps:options.gps},{cancelled:()=>!permitted()});
+        if(!permitted())return;
+        const result=await S.inspect(id,{cancelled:()=>!permitted()});
+        if(!permitted())return;
+        if((options.details&&!result?.supplement?.stream)||(options.gps&&!result?.supplement?.route_polyline))throw Error('Complément non retrouvé après sauvegarde.');
+        const count=Number(result.supplement?.route_point_count||0);
+        message.textContent+=' Compléments Garmin confirmés puis relus dans Supabase'+(count?` : ${count.toLocaleString('fr-FR')} points GPS.`:'.');
+        $('dai-enrich-saved').hidden=true;
+        document.dispatchEvent(new CustomEvent('dopamine:personal-streams-changed',{detail:{accountId:owner,sessionId:id,kind:'saved'}}));
+        return;
+      } catch(error) {
+        lastFailure=String(error?.message||'').slice(0,160);
+        if(!/synchronis|sauvegard|introuvable|encore|cloud|missing|baseline|activity_missing|data_changed|attente|busy|non retrouv/i.test(lastFailure))break;
+      }
+      if(!permitted())return;
+      await new Promise(resolve=>setTimeout(resolve,1100));
+    }
+    if(visible()) {
+      message.textContent+=' Complément non confirmé dans Supabase : conserve ton FIT et utilise « Compléter avec ce même FIT » depuis cette séance.';
+      $('dai-enrich-saved').hidden=false;
+      if(lastFailure)console.warn('[Dopamine V9.18] Complément à reprendre (sans données privées)',lastFailure);
+    }
+  }
   $('dai-form').addEventListener('submit',async event=>{
     event.preventDefault();if(busy||!parsed||!context)return;
     const mine=++seq;const request={context,parsed,fingerprint:hash,input:input(),allowSimilar:$('dai-allow-similar').checked,cancelled:()=>mine!==seq||!modal.open};
@@ -18793,7 +18885,15 @@ window.DopamineFitReader=Object.freeze({readFitMessages,readFitUnsignedField,rea
       context=null;show('dai-form',false);show('dai-success',true);status('');lock(false);
       $('dai-success-message').textContent=result.cloudQueued?'La synchronisation avec ton compte est en cours. Attends l’indicateur « Synchronisé » avant de fermer l’application.':'La sauvegarde locale est faite. La synchronisation avec ton compte est en attente ; conserve cette fenêtre de l’application et vérifie l’indicateur de synchronisation.';
       $('dai-success-message').textContent += result.routeKept ? ' Ta trace GPS est conservée. Après synchronisation, retrouve-la sur ordinateur dans Cartes & Segments → Depuis une de mes activités.' : ' Aucun tracé GPS n’a été conservé pour cet import ; garde ton fichier personnel pour créer un segment plus tard.';
-      $('dai-enrich-saved').dataset.sessionId=String(result.id);$('dai-enrich-saved').hidden=false;$('dai-enrich-saved').textContent='Compléter avec ce même FIT (après synchronisation)';
+      $('dai-enrich-saved').dataset.sessionId=String(result.id);
+      const wanted={details:$('dai-keep-details').checked,gps:$('dai-keep-gps').checked};
+      $('dai-enrich-saved').hidden=!(wanted.details||wanted.gps);
+      $('dai-enrich-saved').textContent='Reprendre les compléments FIT (si nécessaire)';
+      if(wanted.details||wanted.gps){
+        $('dai-success-message').textContent+=' Enregistrement privé des relevés en attente de confirmation Supabase…';
+        const task={id:result.id,parsed,hash,wanted,owner:String(typeof activeUserId!=='undefined'?activeUserId||'':''),token:mine};
+        supplementQueue=supplementQueue.catch(()=>{}).then(()=>saveFirstImportDetails(task.id,task.parsed,task.hash,task.wanted,task.owner,task.token));
+      }
       emit('saved');$('dai-done').focus();
     }catch(error){if(mine!==seq||!modal.open)return;if(!stillCurrent()){invalidate();return;}lock(false);steps(2);status(error.message||'L’import n’a pas pu être enregistré.',true);duplicates();$('dai-status').focus();}
   });
@@ -23938,6 +24038,39 @@ dialog.dn89-panel.dn-center.dn-session-preview[open]{width:min(700px,calc(100vw 
 #edit-session-modal.dopamine-inspect-mode #dct-suggestion .dct-inline-actions,
 #edit-session-modal.dopamine-inspect-mode #dct-suggestion .dct-ignore-reason{display:none!important}
 </style>
+
+<style id="dopamine-v918-coach-layout">
+/* V9.18: four sport-aware families, readable suggestions, no new modal or duplicate control. */
+#dopamine-session-sheet .ad-context-card .dct-type-wide,
+#dopamine-session-sheet .ad-context-card .dct-proposal-wide {
+  display:block;position:relative;box-sizing:border-box;width:100%;margin-top:12px;
+  padding:12px 14px;min-width:0;border:1px solid #355166;border-radius:11px;
+  background:#132333;color:#eef6fa;
+}
+#dopamine-session-sheet .ad-context-card .dct-type-wide>span,
+#dopamine-session-sheet .ad-context-card .dct-proposal-wide>span {
+  display:block;margin-bottom:8px;font-size:.81rem;font-weight:800;color:#b8d7e9;
+}
+#dopamine-session-sheet .dct-type-wide #ad-extra-activity-type {
+  display:block;box-sizing:border-box;width:100%!important;max-width:none!important;
+  min-height:42px;font-size:14px;text-overflow:ellipsis;
+}
+#dopamine-session-sheet .dct-proposal-wide {background:linear-gradient(110deg,#102b27,#112637)!important;border-color:#207862!important}
+#dopamine-session-sheet #dct-suggestion {font-size:13px!important;line-height:1.55!important}
+#dopamine-session-sheet #dct-suggestion .dct-proposal-text {font-size:15px;line-height:1.5;margin:6px 0;color:#a6f5c2}
+#dopamine-session-sheet #dct-suggestion .dct-reason-text,
+#dopamine-session-sheet #dct-suggestion .dct-info,
+#dopamine-session-sheet #dct-suggestion .dct-feedback-status {font-size:12px;line-height:1.55}
+#dopamine-session-sheet #dct-suggestion .dct-inline-actions {gap:10px;margin-bottom:9px}
+#dopamine-session-sheet #dct-suggestion .dct-inline-actions button {min-width:80px;min-height:36px;font-size:12px}
+#dopamine-session-sheet #dct-suggestion .dct-ignore-reason {
+  position:static!important;box-shadow:none!important;min-width:0!important;
+  width:100%!important;max-width:680px;margin-top:12px;box-sizing:border-box;
+}
+#dopamine-session-sheet .ad-context-card .ad-context-grid {margin-bottom:0}
+@media(max-width:600px){#dopamine-session-sheet .ad-context-card .dct-type-wide,
+#dopamine-session-sheet .ad-context-card .dct-proposal-wide{padding:10px}}
+</style>
 <script id="dopamine-coach-type-confirmation">
 /* À LA DOPAMINE — Coach Type Feedback V2, 05-12-2026.
  * Suggestions on the 5th Annex tile, accepted/ignored human feedback.
@@ -28006,5 +28139,83 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
   sync();
 })();
 </script>
+
+<script id="dopamine-v918-coach-data-policy">
+/* V9.18: a reminder/guard for future coaching integrations. This is a client-side
+   advisory: server-side API and Supabase policies must independently enforce rights.
+   Never train or ground an AI application with Strava API data. Device-file analysis
+   is only personal; collective processing remains forbidden until legally authorised. */
+(function(global){
+ 'use strict';
+ function origin(activity){
+   if(!activity||typeof activity!=='object')return 'unknown';
+   const src=String(activity.source||'').toLowerCase();
+   if(src==='strava'||activity.stravaSummary||src==='strava_api')return 'strava_api';
+   if(/garmin[_-]?(api|developer|personal)/.test(src)||activity.provenance?.kind==='garmin_api')return 'garmin_api';
+   if(src==='direct_import'&&activity.provenance?.originalDeviceFile===true)return 'original_device_file';
+   if(src==='manual'||src==='manuel')return 'manual';
+   return 'unknown';
+ }
+ global.DopamineCoachSourcePolicy=Object.freeze({
+    origin,
+    personalMeasuresEligible:(activity)=>['original_device_file','manual'].includes(origin(activity)),
+    collectiveEligible:()=>false,
+    explanation:'Aucun apprentissage collectif ne doit utiliser automatiquement des données Garmin Developer, Strava API ou une sortie dérivée. Autorisations contractuelles et consentement distinct requis.'
+ });
+})(window);
+</script>
+
+
+<style id="dopamine-v918-training-profile-css">
+#dopamine-session-sheet .v918-training-profile {margin-top:14px;padding:13px;border:1px solid #335667;border-radius:10px;background:#102234;color:#d7e8f4}
+#dopamine-session-sheet .v918-training-profile summary {font-weight:750;color:#94e9bf;cursor:pointer;line-height:1.55}
+#dopamine-session-sheet .v918-training-profile label {display:block;margin:10px 0 5px;font-size:12px;color:#b8d7e9}
+#dopamine-session-sheet .v918-training-profile select {max-width:380px;width:100%;margin-bottom:10px}
+#dopamine-session-sheet .v918-profile-stats {display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin:10px 0}
+#dopamine-session-sheet .v918-profile-stats>div {background:#0b1c2a;border:1px solid #31495d;border-radius:8px;padding:10px;font-size:12px}
+#dopamine-session-sheet .v918-profile-stats strong {display:block;margin-top:3px;color:#fff;font-size:16px}
+#dopamine-session-sheet .v918-training-profile p {font-size:12px;line-height:1.6;margin:8px 0 0;color:#b8ccda}
+</style>
+<script id="dopamine-v918-training-profile">
+/* Strictly private in-memory summary. No collective training or network request. */
+(function(global,document){
+ 'use strict';
+ const details=document.getElementById('v918-training-profile'), sportSelect=document.getElementById('v918-sport'),out=document.getElementById('v918-training-metrics');
+ if(!details||!sportSelect||!out)return;
+ const day=value=>{const x=String(value||'').slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(x)?Date.parse(x+'T00:00:00Z'):NaN;};
+ const num=v=>{if(v===null||v===undefined||v==='')return null;const n=Number(String(v).replace(',','.'));return Number.isFinite(n)&&n>=0?n:null;};
+ const one=v=>Math.round(v*10)/10;
+ const esc=v=>String(v||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ const kind=a=>global.getDopamineDisciplineMeta?.(a.sport||a.discipline)?.key||String(a.sport||a.discipline||'');
+ function permitted(a){return global.dcpCoachEnabled?.()===true&&global.dopaminePersonalOrigin?.(a)==='personal'&&global.DopamineCoachSourcePolicy?.personalMeasuresEligible?.(a)===true;}
+ function typeFamily(v){const x=norm(v);if(!x)return 'inconnu';if(/recuperation|retour au calme|blabla|sortie cool|endurance|sortie longue|randonnee|marche active/.test(x))return 'facile';if(/fractionne|vma|seuil|fartlek|tempo|sprint|progressif|progressive|cotes|vitesse|lactique|marche rapide/.test(x))return 'intense';if(/technique|educatif|renforcement|ppg|mobilite|gainage|force|cadence|velocite/.test(x))return 'technique';return 'autre';}
+ function render(){
+   if(!details.open)return;
+   if(global.dcpCoachEnabled?.()!==true){out.textContent='Active explicitement les repères personnels du Coach dans Confidentialité pour voir cette synthèse.';return;}
+   const src=global.appData?.sessionsHistory;
+   const all=Array.isArray(src)?src:[];
+   const now=new Date(),today=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate());
+   const eligible=all.filter(a=>a&&permitted(a)&&kind(a)===sportSelect.value).filter(a=>Number.isFinite(day(a.date||a.startDateLocal)));
+   const last=eligible.filter(a=>{const d=day(a.date||a.startDateLocal);return d<=today&&d>today-28*86400000;});
+   const before=eligible.filter(a=>{const d=day(a.date||a.startDateLocal);return d<=today-28*86400000&&d>today-56*86400000;});
+   function totals(rows){return rows.reduce((acc,a)=>{
+     const km=num(a.distanceKm)??(kind(a)==='hiit'?0:num(a.rawVal)??0),secs=num(a.durationSeconds)??((num(a.durationMinutes)??0)*60),dplus=num(a.elevationM)??num(a.dplus)??num(a.elevation)??0;
+     acc.km+=km;acc.secs+=secs;acc.dplus+=dplus;
+     const family=typeFamily(a.activityType||a.coachActivityType||'');acc[family]++;return acc;
+   },{km:0,secs:0,dplus:0,facile:0,intense:0,technique:0,autre:0,inconnu:0});}
+   const c=totals(last),p=totals(before);
+   const known=c.facile+c.intense+c.technique+c.autre;
+   const goal=String(global.appData?.user?.profileWorkspace?.training?.goal||'').trim().slice(0,150);
+   out.innerHTML='<div class="v918-profile-stats"><div>Séances<strong>'+last.length+'</strong></div><div>Distance<strong>'+one(c.km)+' km</strong></div><div>Temps<strong>'+one(c.secs/3600)+' h</strong></div><div>D+ cumulé<strong>'+Math.round(c.dplus)+' m</strong></div></div>'+
+    '<p>Sur 28 jours : '+last.length+' séance(s) personnelle(s) admissible(s). '+(before.length?'La période précédente comporte '+before.length+' séance(s).':'Pas assez de données sur la période précédente pour comparer.')+'</p>'+
+    '<p>Types explicitement renseignés : '+c.facile+' faciles, '+c.intense+' intenses, '+c.technique+' techniques, '+c.autre+' autres, '+c.inconnu+' sans classement exploitable. '+(known?'La proportion facile estimée concerne uniquement les '+known+' séances typées, pas des minutes en zones.':'Il manque des types de séance pour calculer une répartition.')+'</p>'+
+    '<p>Objectif déclaré : '+esc(goal||'non renseigné dans Mon profil Dopamine')+'. Période précédente : '+one(p.km)+' km, '+Math.round(p.dplus)+' m D+. Calcul local et privé, sans entraînement collectif ni données Strava API.</p>';
+ }
+ details.addEventListener('toggle',render);
+ sportSelect.addEventListener('change',render);
+})(window,document);
+</script>
+
 </body>
 </html>
