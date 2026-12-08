@@ -25,19 +25,33 @@ function config() {
   const encKeyText = process.env.DOPAMINE_STRAVA_ENCRYPTION_KEY;
   let encKey;
   try { encKey = Buffer.from(encKeyText || '', 'base64'); } catch (_) { encKey = Buffer.alloc(0); }
-  if (!url || !/^https:\/\/[\w.-]+\.supabase\.co\/?$/.test(url) ||
-      !serviceKey || !authKey || !clientId || !/^\d+$/.test(clientId) || !clientSecret ||
-      encKey.length !== 32 || !appUrl) throw new AppError('server_not_configured',503);
+
+  // Diagnostic serveur uniquement : N'AFFICHE JAMAIS les valeurs, jetons ou secrets.
+  // Le client recoit toujours le meme code generique server_not_configured.
+  const failed = [];
+  if (!url || !/^https:\/\/[\w.-]+\.supabase\.co\/?$/.test(url)) failed.push('SUPABASE_URL');
+  if (!serviceKey) failed.push('SUPABASE_SECRET_KEY_or_SERVICE_ROLE_KEY');
+  if (!authKey) failed.push('SUPABASE_ANON_KEY_or_PUBLISHABLE_KEY');
+  if (!clientId || !/^\d+$/.test(clientId)) failed.push('STRAVA_CLIENT_ID');
+  if (!clientSecret) failed.push('STRAVA_CLIENT_SECRET');
+  if (encKey.length !== 32) failed.push('DOPAMINE_STRAVA_ENCRYPTION_KEY_format');
+  if (!appUrl) failed.push('DOPAMINE_APP_ORIGIN_missing');
   let origin;
-  try {
-    const parsed = new URL(appUrl);
-    if (!['https:','http:'].includes(parsed.protocol) || parsed.username || parsed.password ||
-        parsed.pathname !== '/' || parsed.search || parsed.hash ||
-        (parsed.protocol === 'http:' && parsed.hostname !== 'localhost' && parsed.hostname !== '127.0.0.1')) {
-      throw Error('origin');
-    }
-    origin = parsed.origin;
-  } catch (_) { throw new AppError('server_not_configured',503); }
+  if (appUrl) {
+    try {
+      const parsed = new URL(appUrl);
+      if (!['https:','http:'].includes(parsed.protocol) || parsed.username || parsed.password ||
+          parsed.pathname !== '/' || parsed.search || parsed.hash ||
+          (parsed.protocol === 'http:' && parsed.hostname !== 'localhost' && parsed.hostname !== '127.0.0.1')) {
+        throw Error('origin');
+      }
+      origin = parsed.origin;
+    } catch (_) { failed.push('DOPAMINE_APP_ORIGIN_format'); }
+  }
+  if (failed.length) {
+    console.error('[DOPAMINE Strava] Configuration invalide (NOMS SEULEMENT):', failed.join(', '));
+    throw new AppError('server_not_configured',503);
+  }
   return {url:url.replace(/\/$/,''),serviceKey,authKey,origin,clientId,clientSecret,encKey};
 }
 function noCache(res) {
