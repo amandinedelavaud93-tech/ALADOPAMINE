@@ -4094,7 +4094,7 @@ header .nav-actions {gap:5px!important;min-width:0;}
       <li><a href="#" onclick="document.getElementById('legal-terms-modal').style.display='flex'">Mentions légales &amp; Confidentialité</a></li>
       <li><a href="#" onclick="alert('Contact')">Contact</a></li>
     </ul>
-    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Prévisualisation V9.23 · Coach 4 familles et import FIT privé à confirmer</span></div>
+    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Prévisualisation V9.24 · Coach 4 familles et import FIT privé à confirmer</span></div>
   </div>
 
   <!-- MODALE MENTIONS LÉGALES & POLITIQUE DE CONFIDENTIALITÉ -->
@@ -10470,7 +10470,7 @@ async function refreshFriendHub(){
       style.id = 'dopamine-feed-style';
       style.textContent = `
         #dopamine-feed-overlay{position:fixed;inset:0;z-index:12000;background:rgba(4,9,18,.94);backdrop-filter:blur(8px);display:none;overflow:auto;padding:22px 12px;color:var(--text-main)}
-        #dopamine-feed-panel{max-width:850px;margin:0 auto;background:var(--card-bg);border:1px solid var(--card-border);border-radius:18px;padding:clamp(14px,3vw,26px);box-shadow:0 20px 70px #0008}
+        #dopamine-feed-panel{max-width:1050px;margin:0 auto;background:var(--card-bg);border:1px solid var(--card-border);border-radius:18px;padding:clamp(14px,3vw,26px);box-shadow:0 20px 70px #0008}
         .df-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}.df-head h2{margin:0;font-size:1.35rem}.df-actions{display:flex;gap:8px;flex-wrap:wrap}
         .df-btn{border:1px solid var(--card-border);border-radius:9px;padding:9px 12px;background:rgba(255,255,255,.06);color:var(--text-main);font-weight:700;cursor:pointer}.df-btn.primary{background:var(--bike-orange);border-color:var(--bike-orange);color:#fff}.df-btn:disabled{opacity:.55;cursor:wait}
         .df-composer,.df-post{border:1px solid var(--card-border);border-radius:14px;padding:15px;margin:12px 0;background:rgba(255,255,255,.025)}
@@ -10507,6 +10507,8 @@ async function refreshFriendHub(){
     const dopamineOriginalClose = closeDopamineFeed;
     closeDopamineFeed = function() { dopamineOriginalClose(); dopamineRestoreScroll(); if (document.getElementById('view-feed') && !document.getElementById('view-feed').classList.contains('hidden')) showPage('home'); };
 
+    // V9.24: public shared feed is read through Supabase RLS. Do not fetch
+    // GPS, session_payload, route, or other athletes' private sessions.
     async function refreshDopamineFeed() {
       const content=document.getElementById('dopamine-feed-content')||document.getElementById('dopamine-feed-page-content');
       if(!content)return;
@@ -10514,67 +10516,147 @@ async function refreshFriendHub(){
       try{
         ctx=S.capture();
         if(dopamineFeedState.loading&&dopamineFeedState.context&&S.current(dopamineFeedState.context))return;
-        request={};dopamineFeedState={user:null,posts:[],sessions:[],loading:true,context:ctx,request};
-        content.innerHTML='<div class="df-empty">Chargement de tes publications personnelles…</div>';
+        request={};dopamineFeedState={user:null,posts:[],sessions:[],loading:true,context:ctx,request,autoPublish:false};
+        content.innerHTML='<div class="df-empty">Chargement du Fil Dopamine…</div>';
         const user=await S.verify(ctx);
-        const [postsResult,sessionsResult]=await Promise.all([
-          ctx.client.from('feed_posts').select('id,user_id,session_id,sport,title,distance,duration,elevation_m,photo_url,comment,created_at').eq('user_id',ctx.owner).order('created_at',{ascending:false}).limit(30),
-          ctx.client.from('sessions').select('*').eq('user_id',ctx.owner).order('created_at',{ascending:false}).limit(100)
+        const [postRes,prefRes]=await Promise.all([
+          ctx.client.from('feed_posts')
+            .select('id,user_id,session_id,sport,title,distance,duration,elevation_m,photo_url,comment,created_at,audience')
+            .order('created_at',{ascending:false}).limit(70),
+          ctx.client.from('dopamine_feed_preferences')
+            .select('auto_publish,enabled_at').eq('user_id',ctx.owner).maybeSingle()
         ]);
         S.assert(ctx);if(dopamineFeedState.request!==request)return;
-        if(postsResult.error||sessionsResult.error)throw new Error('Tes publications personnelles ne sont pas disponibles pour le moment. Réessaie après la synchronisation.');
-        const personalSessions=(sessionsResult.data||[]).filter(s=>String(s.user_id||'')===ctx.owner&&S.personal(s));
-        const sessionsById=new Map(personalSessions.map(s=>[String(s.id),s]));
-        // Old posts can reference an older activity outside the composer window.
-        const ownPosts=(postsResult.data||[]).filter(p=>String(p.user_id||'')===ctx.owner);
-        const missingIds=[...new Set(ownPosts.map(p=>String(p.session_id)).filter(id=>!sessionsById.has(id)))];
-        if(missingIds.length){
-          const extra=await ctx.client.from('sessions').select('*').eq('user_id',ctx.owner).in('id',missingIds);S.assert(ctx);
-          if(extra.error)throw new Error('L’origine des anciennes publications n’a pas pu être vérifiée. Réessaie.');
-          for(const row of extra.data||[])if(String(row.user_id||'')===ctx.owner&&S.personal(row))sessionsById.set(String(row.id),row);
+        if(postRes.error)throw new Error('Lecture du fil indisponible : '+postRes.error.message);
+        if(prefRes.error)throw new Error('Préférences de partage indisponibles : '+prefRes.error.message);
+        // The server's RLS decides which community rows are visible.
+        const posts=(postRes.data||[]).filter(p=>p&&(
+          p.audience==='community'||(String(p.user_id)===ctx.owner&&p.audience==='private')
+        ));
+        const authorIds=[...new Set(posts.map(p=>p.user_id).filter(Boolean))];
+        const postIds=posts.map(p=>p.id);
+        let profiles=[],likes=[],comments=[];
+        const jobs=[];
+        if(authorIds.length)jobs.push(ctx.client.from('profiles')
+          .select('id,username,photo_url').in('id',authorIds).limit(70));
+        if(postIds.length) {
+          jobs.push(ctx.client.from('feed_likes').select('id,post_id,user_id').in('post_id',postIds).limit(500));
+          jobs.push(ctx.client.from('feed_comments').select('id,post_id,user_id,content,created_at')
+            .in('post_id',postIds).order('created_at',{ascending:true}).limit(700));
         }
-        const posts=ownPosts.filter(p=>sessionsById.has(String(p.session_id)));
-        const postIds=posts.map(p=>p.id);let likes=[],comments=[];
+        const results=jobs.length?await Promise.all(jobs):[];
+        S.assert(ctx);if(dopamineFeedState.request!==request)return;
+        let idx=0;
+        if(authorIds.length){const v=results[idx++];if(!v.error)profiles=v.data||[];}
         if(postIds.length){
-          const [l,c]=await Promise.all([
-            ctx.client.from('feed_likes').select('id,post_id,user_id').eq('user_id',ctx.owner).in('post_id',postIds),
-            ctx.client.from('feed_comments').select('id,post_id,user_id,content,created_at').eq('user_id',ctx.owner).in('post_id',postIds).order('created_at',{ascending:true})
-          ]);S.assert(ctx);if(l.error||c.error)throw new Error('Tes interactions personnelles ne sont pas disponibles. Réessaie.');
-          likes=(l.data||[]).filter(r=>String(r.user_id||'')===ctx.owner);comments=(c.data||[]).filter(r=>String(r.user_id||'')===ctx.owner);
+          const l=results[idx++],c=results[idx++];
+          if(l.error||c.error)throw new Error('Commentaires ou likes indisponibles. Vérifie les politiques RLS du Fil.');
+          likes=l.data||[];comments=c.data||[];
         }
-        if(dopamineFeedState.request!==request)return;
-        const author={id:ctx.owner,username:ctx.data.user?.name||'Mon profil',avatar_url:ctx.data.user?.photo||null};
-        dopamineFeedState={user,context:ctx,request,loading:true,sessions:personalSessions,extraProfiles:{[ctx.owner]:author},posts:posts.map(p=>({...p,author,likes:likes.filter(l=>String(l.post_id)===String(p.id)),comments:comments.filter(c=>String(c.post_id)===String(p.id))}))};
+        const ownAuthor={id:ctx.owner,username:ctx.data?.user?.name||'Mon profil',photo_url:ctx.data?.user?.photo||null};
+        const authors=Object.fromEntries(profiles.map(p=>[String(p.id),p]));
+        authors[ctx.owner]={...ownAuthor,...(authors[ctx.owner]||{})};
+        dopamineFeedState={user,context:ctx,request,loading:true,sessions:[],
+          autoPublish:prefRes.data?.auto_publish===true,
+          extraProfiles:authors,
+          posts:posts.map(p=>({...p,author:authors[String(p.user_id)]||{username:'Sportif'},
+            likes:likes.filter(l=>String(l.post_id)===String(p.id)),
+            comments:comments.filter(c=>String(c.post_id)===String(p.id))}))};
         renderDopamineFeed();
       }catch(error){
-        if(!ctx||S.sameAccount(ctx)){content.innerHTML='<div class="df-error">'+dopamineEscape(error.message||'La lecture de tes publications a été interrompue.')+'</div><button class="df-btn" type="button" onclick="refreshDopamineFeed()">Réessayer</button>';}
+        if(!ctx||S.sameAccount(ctx))content.innerHTML='<div class="df-error">'+dopamineEscape(error.message||'Fil indisponible.')+'</div><button class="df-btn" type="button" onclick="refreshDopamineFeed()">Réessayer</button>';
       }finally{if(dopamineFeedState.request===request)dopamineFeedState.loading=false;}
     }
+
     function renderDopamineFeed() {
-      const content = document.getElementById('dopamine-feed-content');
-      if (!content) return;
-      const sessions = dopamineFeedState.sessions || [];
-      const options = sessions.map(s => `<option value="${dopamineEscape(s.id)}">${dopamineEscape(dopamineSportLabel(s.sport))} — ${dopamineEscape(s.title || 'Séance')} · ${dopamineEscape(s.date || '')}</option>`).join('');
-      const composer = `<form class="df-composer" onsubmit="publishDopaminePost(event)"><strong><i class="fa-solid fa-plus-circle" style="color:var(--bike-orange)"></i> Préparer une publication personnelle</strong><select id="df-session-select" required><option value="">Choisir une séance enregistrée…</option>${options}</select><textarea id="df-post-message" maxlength="1000" placeholder="Ajoute un message (facultatif)…"></textarea><button class="df-btn primary" type="submit"><i class="fa-solid fa-paper-plane"></i> Enregistrer pour moi</button><button class="df-btn" type="button" onclick="shareLatestDopamineSession()"><i class="fa-solid fa-share-nodes"></i> Partager ma dernière sortie du jour</button><div class="df-muted" style="margin-top:6px">Tes publications restent visibles par toi pendant la préparation du fil partagé. Les séances personnelles proposées sont vérifiées dans ta sauvegarde.</div></form>`;
-      const cards = dopamineFeedState.posts.map(post => {
-        const author = post.author || {}, avatar = dopamineSafeUrl(author.avatar_url || author.photo_url);
-        const liked = post.likes.some(l => l.user_id === dopamineFeedState.user?.id);
-        const date = post.created_at ? new Date(post.created_at).toLocaleString('fr-FR',{dateStyle:'medium',timeStyle:'short'}) : '';
-        const stats = [post.distance && `📏 ${post.distance}`,post.duration && `⏱ ${post.duration}`,Number(post.elevation_m)>0 && `↗ ${post.elevation_m} m D+`].filter(Boolean).map(x=>`<span class="df-stat">${dopamineEscape(x)}</span>`).join('');
-        const photo = dopamineSafeUrl(post.photo_url);
-        const comments = post.comments.map(c => { const cp=authorForDopamine(c.user_id); return `<div class="df-comment"><strong>${dopamineEscape(cp.username || 'Sportif')} :</strong> ${dopamineEscape(c.content)}</div>`; }).join('');
-        const ownPost = post.user_id === dopamineFeedState.user?.id;
-        return `<article class="df-post"><button type="button" class="df-post-remove" title="Retirer cette publication du fil pour tout le monde" aria-label="Retirer cette publication du fil" style="${ownPost?'':'display:none;'}" onclick="deleteDopaminePost('${dopamineEscape(post.id)}')">×</button><div class="df-post-top">${avatar ? `<img class="df-avatar" src="${dopamineEscape(avatar)}" alt="">` : `<div class="df-avatar" style="display:grid;place-items:center"><i class="fa-solid fa-user"></i></div>`}<div><button type="button" class="df-author" style="background:none;border:0;padding:0;color:inherit;font:inherit;font-weight:800;cursor:pointer;text-align:left;" onclick="openDopamineAthleteProfileFromFeed('${dopamineEscape(post.user_id)}')">${dopamineEscape(author.username || 'Sportif')}</button><div class="df-muted">${dopamineEscape(date)}</div></div></div><button type="button" class="df-post-title" style="display:block;background:none;border:0;padding:0;color:inherit;font:inherit;font-weight:800;text-align:left;cursor:pointer;" onclick="openDopamineSessionFromPost('${dopamineEscape(post.session_id)}')">${dopamineEscape(post.title || dopamineSportLabel(post.sport))}</button><div class="df-muted">${dopamineEscape(dopamineSportLabel(post.sport))}</div>${stats ? `<div class="df-stats">${stats}</div>` : ''}${post.comment ? `<div class="df-post-comment">${dopamineEscape(post.comment)}</div>` : ''}${photo ? `<img class="df-post-photo" src="${dopamineEscape(photo)}" alt="Photo de séance" loading="lazy">` : ''}<div class="df-post-actions"><button class="df-btn" type="button" onclick="toggleDopamineLike('${dopamineEscape(post.id)}')"><i class="fa-${liked?'solid':'regular'} fa-heart" style="color:${liked?'#ef4444':'inherit'}"></i> ${liked?'Je n’aime plus':'J’aime'} · ${post.likes.length}</button><span class="df-muted">${post.comments.length} commentaire(s)</span></div><div class="df-comments">${comments || '<div class="df-muted">Pas encore de commentaire.</div>'}<form class="df-comment-form" onsubmit="addDopamineComment(event,'${dopamineEscape(post.id)}')"><input maxlength="500" required placeholder="Écrire un commentaire…" aria-label="Écrire un commentaire"><button class="df-btn primary" type="submit">Envoyer</button></form></div></article>`;
+      const content=document.getElementById('dopamine-feed-content');
+      if(!content)return;
+      const state=dopamineFeedState;
+      const preference=`<section class="df-composer" aria-label="Partage automatique">
+        <label style="display:flex;gap:12px;align-items:flex-start;cursor:pointer;font-weight:700">
+          <input type="checkbox" id="df-auto-share" style="width:19px;height:19px;margin-top:3px;flex:none" ${state.autoPublish?'checked':''} onchange="setDopamineAutoFeed(this.checked)">
+          <span>Publier automatiquement mes prochaines séances autorisées dans le Fil Dopamine</span>
+        </label>
+        <div class="df-muted" style="margin-top:8px;line-height:1.55">
+          Désactivé par défaut. Réservé aux profils publics vérifiés par Dopamine.
+          Uniquement les nouvelles séances publiques saisies manuellement ou issues d'un fichier Garmin original, sans GPS ni notes privées.
+          Les 743 séances historiques ne sont pas publiées rétroactivement.
+          Désactiver rend privées les anciennes publications communautaires, même en cas de réactivation ultérieure. Tes séances restent enregistrées.
+        </div>
+      </section>`;
+      const cards=state.posts.map(post=>{
+        const author=post.author||{},avatar=dopamineSafeUrl(author.avatar_url||author.photo_url);
+        const liked=post.likes.some(l=>String(l.user_id)===String(state.user?.id));
+        const date=post.created_at?new Date(post.created_at).toLocaleString('fr-FR',{dateStyle:'medium',timeStyle:'short'}):'';
+        const stats=[post.distance&&`📏 ${post.distance}`,post.duration&&`⏱ ${post.duration}`,
+          Number(post.elevation_m)>0&&`↗ ${post.elevation_m} m D+`]
+          .filter(Boolean).map(x=>`<span class="df-stat">${dopamineEscape(x)}</span>`).join('');
+        const photo=dopamineSafeUrl(post.photo_url);
+        const comments=post.comments.map(c=>{
+          const profile=authorForDopamine(c.user_id);
+          return `<div class="df-comment"><strong>${dopamineEscape(profile.username||'Sportif')} :</strong> ${dopamineEscape(c.content)}</div>`;
+        }).join('');
+        const mine=String(post.user_id)===String(state.user?.id);
+        const title=dopamineEscape(post.title||dopamineSportLabel(post.sport));
+        const titleHtml=mine?`<button type="button" class="df-post-title" style="background:none;border:0;padding:0;color:inherit;cursor:pointer;text-align:left" onclick="openDopamineSessionFromPost('${dopamineEscape(post.session_id)}')">${title}</button>`
+          :`<div class="df-post-title">${title}</div>`;
+        return `<article class="df-post">
+          ${mine?`<button type="button" class="df-post-remove" title="Retirer la publication" aria-label="Retirer la publication" onclick="deleteDopaminePost('${dopamineEscape(post.id)}')">×</button>`:''}
+          <div class="df-post-top">${avatar?`<img class="df-avatar" src="${dopamineEscape(avatar)}" alt="">`:'<div class="df-avatar" style="display:grid;place-items:center"><i class="fa-solid fa-user"></i></div>'}
+            <div><button type="button" class="df-author" style="background:none;border:0;padding:0;color:inherit;font:inherit;font-weight:800;cursor:pointer;text-align:left" onclick="openDopamineAthleteProfileFromFeed('${dopamineEscape(post.user_id)}')">${dopamineEscape(author.username||'Sportif')}</button>
+            <div class="df-muted">${dopamineEscape(date)} · ${post.audience==='private'?'Privée (toi seul)':'Communauté'}</div></div></div>
+          ${titleHtml}<div class="df-muted">${dopamineEscape(dopamineSportLabel(post.sport))}</div>
+          ${stats?`<div class="df-stats">${stats}</div>`:''}
+          ${post.comment?`<div class="df-post-comment">${dopamineEscape(post.comment)}</div>`:''}
+          ${photo?`<img class="df-post-photo" src="${dopamineEscape(photo)}" alt="Photo de séance" loading="lazy">`:''}
+          <div class="df-post-actions"><button class="df-btn" type="button" onclick="toggleDopamineLike('${dopamineEscape(post.id)}')"><i class="fa-${liked?'solid':'regular'} fa-heart" style="color:${liked?'#ef4444':'inherit'}"></i> ${liked?'Je n’aime plus':'J’aime'} · ${post.likes.length}</button>
+            <span class="df-muted">${post.comments.length} commentaire(s)</span></div>
+          <div class="df-comments">${comments||'<div class="df-muted">Pas encore de commentaire.</div>'}
+            <form class="df-comment-form" onsubmit="addDopamineComment(event,'${dopamineEscape(post.id)}')"><input maxlength="500" required placeholder="Écrire un commentaire…" aria-label="Écrire un commentaire"><button class="df-btn primary" type="submit">Envoyer</button></form></div>
+          </article>`;
       }).join('');
-      content.innerHTML = '<p class="df-muted" role="status">Le fil partagé est en préparation. Tes publications personnelles restent disponibles. Les activités importées par une API et les sources inconnues restent privées.</p>' + composer + (cards || '<div class="df-empty"><i class="fa-regular fa-comment-dots" style="font-size:1.8rem"></i><p>Aucune publication visible pour le moment.</p><span class="df-muted">Prépare ta première publication personnelle.</span></div>');
-      // V9: tableau communautaire des segments, autorisations appliquees par RLS.
+      content.innerHTML=preference+(cards||'<div class="df-empty">Aucune publication communautaire pour le moment. Active le partage uniquement si tu souhaites publier tes prochaines séances admissibles.</div>');
       window.DopamineSegmentExtras?.renderFeed?.();
     }
+
+    async function setDopamineAutoFeed(enabled){
+      const S=window.DopamineSourceIsolation;let ctx;
+      const control=document.getElementById('df-auto-share');
+      if(control)control.disabled=true;
+      try{
+        ctx=S.capture();await S.verify(ctx);
+        if(enabled && !confirm('Autoriser le partage automatique de mes prochaines séances publiques éligibles (sans GPS ni commentaires privés) ?')){
+          if(control){control.checked=false;control.disabled=false;}
+          return;
+        }
+        const result=await ctx.client.rpc('dopamine_set_feed_auto_v924',{p_enabled:!!enabled});
+        S.assert(ctx);
+        if(result.error)throw new Error('Partage non modifié : '+result.error.message);
+        await refreshDopamineFeed();
+      }catch(error){
+        if(!ctx||S.sameAccount(ctx)){
+          if(control){control.checked=!enabled;control.disabled=false;}
+          alert(error.message||'Impossible de modifier le partage.');
+        }
+      }
+    }
+
     async function sourceIsolationVerifyFeedPost(ctx,postId){
-      const S=window.DopamineSourceIsolation;await S.verify(ctx);
-      const result=await ctx.client.from('feed_posts').select('id,user_id,session_id').eq('user_id',ctx.owner).eq('id',postId).maybeSingle();S.assert(ctx);
-      if(result.error||!result.data||String(result.data.user_id)!==ctx.owner)throw new Error('Cette publication personnelle n’est plus disponible.');
-      S.requirePersonal(await S.ownedSession(ctx,result.data.session_id));return result.data;
+      const S=window.DopamineSourceIsolation;
+      await S.verify(ctx);
+      const result=await ctx.client.from('feed_posts').select('id,user_id,audience')
+        .eq('id',postId).maybeSingle();
+      S.assert(ctx);
+      if(result.error||!result.data)throw new Error('Cette publication n’est plus visible.');
+      // A third-party community post can be liked/commented without ever loading
+      // its owner's private session. RLS validates eligibility server-side.
+      if(String(result.data.user_id)!==ctx.owner){
+        if(result.data.audience!=='community')throw new Error('Publication privée.');
+        const verification=await ctx.client.rpc('dopamine_is_profile_verified_v97',{p_user_id:ctx.owner});
+        S.assert(ctx);
+        if(verification.error||verification.data!==true)throw new Error('Ton profil doit être vérifié par Dopamine pour interagir publiquement.');
+      }
+      return result.data;
     }
     async function shareLatestDopamineSession() {
       const S=window.DopamineSourceIsolation;let ctx;
