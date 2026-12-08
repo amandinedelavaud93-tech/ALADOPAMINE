@@ -4357,7 +4357,7 @@ window.dcpRefreshCoach=dcpRefreshCoach;
       const goalSelect=document.getElementById('training-goal');if(goal&&goalSelect)goalSelect.value=goal;
       const targetSessions=Number(training.weeklySessions||0),days=document.getElementById('training-days');if(days&&targetSessions>=2&&targetSessions<=10)days.value=String(targetSessions);
       const periodEnd=localDateISO(new Date()),periodStart=addDaysISO(periodEnd,-27);
-      const recent=(appData?.sessionsHistory||[]).filter(s=>s&&s.date>=periodStart&&s.date<=periodEnd);
+      const recent=getUnifiedSessionHistoryV929().filter(s=>s&&s.date>=periodStart&&s.date<=periodEnd);
       const duration=recent.reduce((n,s)=>n+Math.max(0,Number(typeof getSessionDurationMinutes==='function'?getSessionDurationMinutes(s):s.durationMinutes)||0),0);
       const safe=v=>escapeHTML(String(v||'Non renseigné'));
       const context=document.getElementById('training-plan-context');if(context){
@@ -4504,7 +4504,7 @@ window.dcpRefreshCoach=dcpRefreshCoach;
       const mondayBasedOffsets = sessionsPerWeek === 2 ? [1,5] : sessionsPerWeek === 3 ? [1,3,6] : sessionsPerWeek === 4 ? [0,2,4,6] : sessionsPerWeek === 5 ? [0,1,3,5,6] : sessionsPerWeek === 6 ? [0,1,2,3,5,6] : sessionsPerWeek === 7 ? [0,1,2,3,4,5,6] : [0,1,2,3,4,5,6,...[0,2,4].slice(0,sessionsPerWeek-7)];
       const weekdayOffsets = mondayBasedOffsets.map(day => { const desiredJsDay=day===6?0:day+1;return (desiredJsDay-startDay+7)%7; });
       const recentStart=addDaysISO(localDateISO(new Date()),-27),todayISO=localDateISO(new Date());
-      const recent=(appData?.sessionsHistory||[]).filter(s=>s&&s.date>=recentStart&&s.date<=todayISO);
+      const recent=getUnifiedSessionHistoryV929().filter(s=>s&&s.date>=recentStart&&s.date<=todayISO);
       const allowedSports=goal==='velo'?['velo']:goal==='triathlon'||goal==='forme'?['velo','natation','course','marche','hiit','autres']:['course'];
       const relevant=recent.filter(s=>allowedSports.includes(calendarSessionFamily(s)));
       const weeklyObserved=relevant.reduce((sum,s)=>sum+Math.max(0,Number(typeof getSessionDurationMinutes==='function'?getSessionDurationMinutes(s):s.durationMinutes)||0),0)/4;
@@ -5679,7 +5679,8 @@ if (removedManualsCount > 0) {
       if (typeof renderChart === 'function') renderChart();
       if (typeof renderHomeCalendar === 'function') renderHomeCalendar();
       if (typeof saveAppData === 'function') saveAppData();
-      alert(`${importedCount} nouvelle(s) séance(s) importée(s), ${mergedCount} doublon(s) fusionné(s) et ${ambiguousCount} correspondance(s) ambiguë(s) laissée(s) en attente pour éviter un doublon.`);
+      const links=window.DopamineUnifiedSourcesV929?.analyze?.(appData.sessionsHistory)?.links?.length || 0;
+      alert(`${importedCount} ligne(s) Strava importée(s), ${links} rapprochement(s) logique(s) avec des fichiers originaux. Les données Garmin, les séances Strava et les GPS restent conservés séparément ; les totaux sont consolidés.`);
 if (removedManualsCount > 0) {
 alert(`${removedManualsCount} séance(s) manuelle(s) supprimée(s) ou fusionnée(s) car une séance similaire a été synchronisée (Strava ou autre outil).`);}
     } else if (ambiguousCount > 0) {
@@ -5757,8 +5758,14 @@ function simulateApiSync(platformName = 'Strava') {
       reader.readAsText(file);
     }
 
+    // V9.29 : vue canonique en lecture seule. Les lignes brutes, IDs FIT et GPS restent en base.
+    function getUnifiedSessionHistoryV929(input) {
+      const rows=Array.isArray(input)?input:Array.isArray(appData?.sessionsHistory)?appData.sessionsHistory:[];
+      return window.DopamineUnifiedSourcesV929?.canonicalRows?.(rows) || rows;
+    }
+    window.getUnifiedSessionHistoryV929=getUnifiedSessionHistoryV929;
     function getTotalEarnedXp() {
-      const sessionsXp = (Array.isArray(appData.sessionsHistory) ? appData.sessionsHistory : [])
+      const sessionsXp = getUnifiedSessionHistoryV929()
         .reduce((sum, session) => sum + Math.max(0, Number(session.xp) || 0), 0);
       return Math.max(0, Number(appData.xpBaseTotal) || 0) + sessionsXp;
     }
@@ -5805,7 +5812,7 @@ function recalculateStatsFromHistory(options = {}) {
     return '';
   };
 
-  appData.sessionsHistory.forEach((s) => {
+  getUnifiedSessionHistoryV929().forEach((s) => {
     if (!s) return;
     let sport = normalizeStatSport(s.sport || s.discipline || s.sport_type || s.type);
     if (String(s.sport || s.type || '').toLowerCase() === 'competition') {
@@ -6604,7 +6611,7 @@ function isSameCalendarDay(d1, d2) {
       return 0;
     }
     function trophyRows(category) {
-      const rows=Array.isArray(appData.sessionsHistory)?appData.sessionsHistory:[];
+      const rows=getUnifiedSessionHistoryV929();
       return rows.filter(s=>s && trophySportOf(s)===category);
     }
     function getTrophyProgress(category) {
@@ -6680,7 +6687,7 @@ function isSameCalendarDay(d1, d2) {
     // COM-021 / COM-022 — règles calendaires dédiées aux compétitions officielles.
     // Une compétition est comptée uniquement si elle est enregistrée comme compétition terminée.
     function checkCompetitionTrophies() {
-      const rows = (Array.isArray(appData.sessionsHistory) ? appData.sessionsHistory : [])
+      const rows = getUnifiedSessionHistoryV929()
         .filter(s => s && (s.is_competition === true || s.type === 'competition' || !!s.competitionDetails))
         .map(s => ({ ...s, _date: String(s.date || s.competitionDetails?.date || '').slice(0, 10) }))
         .filter(s => /^\d{4}-\d{2}-\d{2}$/.test(s._date))
@@ -6733,7 +6740,7 @@ function isSameCalendarDay(d1, d2) {
       appData.trophies.filter(t => !t.isSecret && !t.unlocked).forEach(t => { if (isPublicTrophyEligible(t)) changed = unlockTrophy(t) || changed; });
       changed = checkCompetitionTrophies() || changed;
       // Secrets dont les conditions peuvent être vérifiées sans inventer de données absentes.
-      const rows = appData.sessionsHistory || [];
+      const rows = getUnifiedSessionHistoryV929();
       const isComp = o => Boolean(o && (o.is_competition || o.type === 'competition' || o.competitionDetails || (typeof trophySportOf === 'function' && trophySportOf(o) === 'competition') || o.sport === 'competition'));
   const secretRules = {
   // --- NATATION ---
@@ -6757,7 +6764,7 @@ function isSameCalendarDay(d1, d2) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dStr)) return false;
     const t = new Date(`${dStr}T12:00:00`).getTime();
     if (Number.isNaN(t)) return false;
-    return (appData.sessionsHistory || []).filter(x => {
+    return getUnifiedSessionHistoryV929().filter(x => {
       const xStr = String(x?.date || '').slice(0, 10);
       if (x?.sport !== 'natation' || !/^\d{4}-\d{2}-\d{2}$/.test(xStr)) return false;
       const xt = new Date(`${xStr}T12:00:00`).getTime();
@@ -6786,7 +6793,7 @@ function isSameCalendarDay(d1, d2) {
   'CAP-S12': s => s.sport === 'course' && getSessionDistanceKm(s) > 15 && Boolean(s.date) && [0, 6].includes(new Date(`${String(s.date).slice(0, 10)}T12:00:00`).getDay()),
   'CAP-S13': s => s.sport === 'course' && Boolean(s.date) && new Date(`${String(s.date).slice(0, 10)}T12:00:00`).getDate() === 13 && new Date(`${String(s.date).slice(0, 10)}T12:00:00`).getDay() === 5,
   'CAP-S14': s => { if (s.sport !== 'course') return false; const dist = Number(getSessionDistanceKm(s)) || 0; return dist >= 21.00 && dist <= 21.35; },
-  'CAP-S15': s => s.sport === 'course' && (appData.sessionsHistory || []).filter(x => x.sport === 'course' && /trail|montagne|sentier/.test(x.terrain || '')).reduce((acc, x) => acc + getSessionElevationM(x), 0) >= 10000,
+  'CAP-S15': s => s.sport === 'course' && getUnifiedSessionHistoryV929().filter(x => x.sport === 'course' && /trail|montagne|sentier/.test(x.terrain || '')).reduce((acc, x) => acc + getSessionElevationM(x), 0) >= 10000,
 
   // --- VÉLO ---
   'VEL-S01': s => s.sport === 'velo' && getSessionDistanceKm(s) >= 50 && /vent|tempête|bourrasque/.test(trophySessionHaystack(s)),
@@ -6799,7 +6806,7 @@ function isSameCalendarDay(d1, d2) {
   'VEL-S08': s => s.sport === 'velo' && getSessionDurationMinutes(s) > 120 && /pluie|averse|eau/.test(trophySessionHaystack(s)),
   'VEL-S09': s => {
     if (s.sport !== 'velo' || getSessionDistanceKm(s) < 40) return false;
-    const h = (appData.sessionsHistory || [])
+    const h = getUnifiedSessionHistoryV929()
       .filter(x => x.sport === 'velo' && x.date && getSessionDistanceKm(x) >= 40)
       .map(x => new Date(`${String(x.date).slice(0, 10)}T12:00:00`).getTime())
       .filter(t => !Number.isNaN(t))
@@ -6822,10 +6829,10 @@ function isSameCalendarDay(d1, d2) {
   'VEL-S12': s => s.sport === 'velo' && Math.abs(getSessionDistanceKm(s) - 100) <= 0.5,
   'VEL-S13': s => s.sport === 'velo' && getSessionDistanceKm(s) >= 40 && Number(s.bpm || 0) > 0 && Number(s.bpm) < 120,
   'VEL-S14': s => s.sport === 'velo' && /foret|gravel|sentier/.test(s.terrain || '') && getSessionDistanceKm(s) > 60,
-  'VEL-S15': s => s.sport === 'velo' && (appData.sessionsHistory || []).filter(x => x.sport === 'velo' && new Date(`${String(x.date || '').slice(0, 10) || new Date().toISOString().slice(0, 10)}T12:00:00`).getFullYear() === new Date(`${String(s.date || '').slice(0, 10) || new Date().toISOString().slice(0, 10)}T12:00:00`).getFullYear()).reduce((acc, x) => acc + getSessionDistanceKm(x), 0) >= 3500,
+  'VEL-S15': s => s.sport === 'velo' && getUnifiedSessionHistoryV929().filter(x => x.sport === 'velo' && new Date(`${String(x.date || '').slice(0, 10) || new Date().toISOString().slice(0, 10)}T12:00:00`).getFullYear() === new Date(`${String(s.date || '').slice(0, 10) || new Date().toISOString().slice(0, 10)}T12:00:00`).getFullYear()).reduce((acc, x) => acc + getSessionDistanceKm(x), 0) >= 3500,
 
   // --- MARCHE ---
-  'MAR-S01': s => s.sport === 'marche' && (appData.sessionsHistory || []).filter(x => x.sport === 'marche').reduce((acc, x) => acc + getSessionDistanceKm(x), 0) >= 500,
+  'MAR-S01': s => s.sport === 'marche' && getUnifiedSessionHistoryV929().filter(x => x.sport === 'marche').reduce((acc, x) => acc + getSessionDistanceKm(x), 0) >= 500,
   'MAR-S02': s => s.sport === 'marche' && getSessionDistanceKm(s) >= 30,
   'MAR-S03': s => s.sport === 'marche' && getSessionDistanceKm(s) >= 15 && Boolean(s.date) && new Date(`${String(s.date).slice(0, 10)}T12:00:00`).getMonth() === 9 && new Date(`${String(s.date).slice(0, 10)}T12:00:00`).getDate() === 31,
   'MAR-S04': s => s.sport === 'marche' && getSessionElevationM(s) >= 1200,
@@ -6845,7 +6852,7 @@ function isSameCalendarDay(d1, d2) {
       iter.setDate(iter.getDate() + 1);
     }
     const marchDays = new Set(
-      (appData.sessionsHistory || [])
+      getUnifiedSessionHistoryV929()
         .filter(x => x.sport === 'marche' && x.date)
         .map(x => String(x.date).slice(0, 10))
     );
@@ -6853,7 +6860,7 @@ function isSameCalendarDay(d1, d2) {
   },
   'MAR-S06': s => {
     if (s.sport !== 'marche' || getSessionDistanceKm(s) < 15) return false;
-    const h = (appData.sessionsHistory || [])
+    const h = getUnifiedSessionHistoryV929()
       .filter(x => x.sport === 'marche' && x.date && getSessionDistanceKm(x) >= 15)
       .map(x => new Date(`${String(x.date).slice(0, 10)}T12:00:00`).getTime())
       .filter(t => !Number.isNaN(t))
@@ -6887,7 +6894,7 @@ function isSameCalendarDay(d1, d2) {
   'SPO-S04': s => {
     if (s.sport !== 'autres' || !/fitness|musculation/i.test(trophySessionHaystack(s)) || !s.date) return false;
     const dayStr = String(s.date).slice(0, 10);
-    return (appData.sessionsHistory || [])
+    return getUnifiedSessionHistoryV929()
       .filter(x => x.sport === 'autres' && /fitness|musculation/i.test(trophySessionHaystack(x)) && String(x.date || '').slice(0, 10) === dayStr)
       .reduce((acc, x) => acc + (Number(getSessionDurationMinutes(x)) || 0), 0) >= 180;
   },
@@ -6900,7 +6907,7 @@ function isSameCalendarDay(d1, d2) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(sStr)) return false;
     const sd = new Date(`${sStr}T12:00:00`);
     const distinctTypes = new Set(
-      (appData.sessionsHistory || [])
+      getUnifiedSessionHistoryV929()
         .filter(x => {
           const xStr = String(x?.date || '').slice(0, 10);
           if (x?.sport !== 'autres' || !/^\d{4}-\d{2}-\d{2}$/.test(xStr)) return false;
@@ -6922,7 +6929,7 @@ function isSameCalendarDay(d1, d2) {
     ws.setHours(0, 0, 0, 0);
     const we = new Date(ws);
     we.setDate(ws.getDate() + 7);
-    const padelCount = (appData.sessionsHistory || []).filter(x => {
+    const padelCount = getUnifiedSessionHistoryV929().filter(x => {
       const xStr = String(x?.date || '').slice(0, 10);
       if (x?.sport !== 'autres' || !/padel/i.test(trophySessionHaystack(x)) || !/^\d{4}-\d{2}-\d{2}$/.test(xStr)) return false;
       const xd = new Date(`${xStr}T12:00:00`);
@@ -6934,7 +6941,7 @@ function isSameCalendarDay(d1, d2) {
   'COM-S01': s => {
     if (!isComp(s)) return false;
     const year = new Date(`${String(s.date || '').slice(0, 10) || new Date().toISOString().slice(0, 10)}T12:00:00`).getFullYear();
-    return (appData.sessionsHistory || []).filter(x => {
+    return getUnifiedSessionHistoryV929().filter(x => {
       if (!isComp(x)) return false;
       const xYear = new Date(`${String(x.date || '').slice(0, 10) || new Date().toISOString().slice(0, 10)}T12:00:00`).getFullYear();
       return xYear === year;
@@ -6942,13 +6949,13 @@ function isSameCalendarDay(d1, d2) {
   },
   'COM-S02': s => isComp(s) && /podium|victoire|1er/.test(trophySessionHaystack(s)),
   'COM-S03': s => isComp(s) && /ironman|xxl|triathlon/.test(trophySessionHaystack(s)),
-  'COM-S04': s => isComp(s) && new Set((appData.sessionsHistory || []).filter(x => isComp(x)).map(x => x.competitionDetails?.eventType || x.subType || x.sport)).size >= 3,
+  'COM-S04': s => isComp(s) && new Set(getUnifiedSessionHistoryV929().filter(x => isComp(x)).map(x => x.competitionDetails?.eventType || x.subType || x.sport)).size >= 3,
   'COM-S05': s => isComp(s) && /\brecord\b|\brp\b|\bpb\b|personal best/i.test(trophySessionHaystack(s)),
   'COM-S06': s => {
     const d1 = String(s?.date || '').slice(0, 10);
     if (!isComp(s) || !/^\d{4}-\d{2}-\d{2}$/.test(d1)) return false;
     const t1 = new Date(`${d1}T12:00:00`).getTime();
-    return (appData.sessionsHistory || []).some(x => {
+    return getUnifiedSessionHistoryV929().some(x => {
       if (!x || x === s || !isComp(x)) return false;
       const d2 = String(x?.date || '').slice(0, 10);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(d2)) return false;
@@ -6972,7 +6979,7 @@ function isSameCalendarDay(d1, d2) {
     const totalTransitionsSec = t1Sec + t2Sec;
     return totalTransitionsSec > 0 && totalTransitionsSec <= 180;
   },
-  'COM-S10': s => isComp(s) && (appData.sessionsHistory || []).filter(x => isComp(x)).length >= 10
+  'COM-S10': s => isComp(s) && getUnifiedSessionHistoryV929().filter(x => isComp(x)).length >= 10
 };
 
 Object.entries(secretRules).forEach(([id, rule]) => {
@@ -9565,7 +9572,7 @@ function isSessionMissingUsefulInfo(session) {
 }
 
 function updateIncompleteSessionsCounter() {
-  const count = (Array.isArray(appData?.sessionsHistory) ? appData.sessionsHistory : []).filter(isSessionMissingUsefulInfo).length;
+  const count = getUnifiedSessionHistoryV929().filter(isSessionMissingUsefulInfo).length;
   const button = document.getElementById('history-incomplete-filter');
   if (button) button.textContent = `À compléter (${count})`;
   return count;
@@ -9610,7 +9617,7 @@ function dopamineEditClock(id){const s=findDopamineSessionById(id);if(!s)return;
       const container = document.getElementById('history-list-container');
       if (!container) return;
       container.innerHTML = '';
-    const allSessions = Array.isArray(appData?.sessionsHistory) ? [...appData.sessionsHistory].sort((a,b)=>activityOrderTime(b)-activityOrderTime(a)||Number(b.id)-Number(a.id)) : [];
+    const allSessions = [...getUnifiedSessionHistoryV929()].sort((a,b)=>activityOrderTime(b)-activityOrderTime(a)||Number(b.id)-Number(a.id));
   const list = historyFilter === 'all'
     ? allSessions
     : historyFilter === 'incomplete'
@@ -9653,13 +9660,15 @@ function dopamineEditClock(id){const s=findDopamineSessionById(id);if(!s)return;
         const safeId = escapeHTML(s.id ?? '');
         const escapedIdArg = String(s.id ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
         const safeTitle = escapeHTML(s.title || 'Séance');
+        const linkedSources = window.DopamineUnifiedSourcesV929?.renderSourceLabel?.(s,appData.sessionsHistory||[]) || '';
+        const sourceExtras = linkedSources ? (window.DopamineUnifiedSourcesV929?.supplementaryText?.(s,appData.sessionsHistory||[])||'') : '';
         container.innerHTML += `
  <div class="history-card ${
     dopamineIsOfficialCompetition(s)
         ? 'dopamine-race-outline'
         : ''
 }" data-session-id="${safeId}">
-            <div style="min-width:0;flex:1;"><button type="button" onclick="event.stopPropagation(); if(typeof inspectDopamineSession==='function'){inspectDopamineSession('${escapedIdArg}');}else if(typeof openEditSession==='function'){openEditSession('${escapedIdArg}');}" style="background:none;border:none;padding:0;margin:0;font:inherit;font-weight:700;color:var(--text-main);cursor:pointer;text-align:left;text-decoration:underline;" title="Consulter cette activité">${safeTitle}</button>${isSessionMissingUsefulInfo(s) ? '<div style="display:inline-block;margin-left:6px;padding:2px 6px;border-radius:6px;background:rgba(249,115,22,.15);color:#fb923c;font-size:.62rem;font-weight:700;">À compléter</div>' : ''}<div style="font-size:0.65rem; color:var(--text-sub);">${escapeHTML(s.date)} • ${escapeHTML(dopamineActivityClock(s).slice(0,5)||'Heure non renseignée')} • ${escapeHTML(s.duration)}</div>${window.DopamineSourceLabels?.badge(s)||''}${metricLine ? `<div style="font-size:0.68rem;color:var(--bike-orange);margin-top:4px;">${escapeHTML(metricLine)}</div>` : ''}${feedback ? `<div style="font-size:0.72rem;color:var(--text-sub);margin-top:5px;overflow-wrap:anywhere;">${feedback}</div>` : ''}</div>
+            <div style="min-width:0;flex:1;"><button type="button" onclick="event.stopPropagation(); if(typeof inspectDopamineSession==='function'){inspectDopamineSession('${escapedIdArg}');}else if(typeof openEditSession==='function'){openEditSession('${escapedIdArg}');}" style="background:none;border:none;padding:0;margin:0;font:inherit;font-weight:700;color:var(--text-main);cursor:pointer;text-align:left;text-decoration:underline;" title="Consulter cette activité">${safeTitle}</button>${isSessionMissingUsefulInfo(s) ? '<div style="display:inline-block;margin-left:6px;padding:2px 6px;border-radius:6px;background:rgba(249,115,22,.15);color:#fb923c;font-size:.62rem;font-weight:700;">À compléter</div>' : ''}<div style="font-size:0.65rem; color:var(--text-sub);">${escapeHTML(s.date)} • ${escapeHTML(dopamineActivityClock(s).slice(0,5)||'Heure non renseignée')} • ${escapeHTML(s.duration)}</div>${window.DopamineSourceLabels?.badge(s)||''}${linkedSources?'<div style="font-size:.68rem;color:#68dfc1">Sources liées : '+escapeHTML(linkedSources)+' · fichier original prioritaire</div>':''}${sourceExtras?'<div style="font-size:.68rem;color:#a6bad0">Compléments Strava : '+escapeHTML(sourceExtras)+'</div>':''}${metricLine ? `<div style="font-size:0.68rem;color:var(--bike-orange);margin-top:4px;">${escapeHTML(metricLine)}</div>` : ''}${feedback ? `<div style="font-size:0.72rem;color:var(--text-sub);margin-top:5px;overflow-wrap:anywhere;">${feedback}</div>` : ''}</div>
             <div style="display:flex; align-items:center; gap:8px;">
               <div style="text-align:right;"><strong style="color:var(--bike-orange);">${escapeHTML(s.distance)}</strong><div style="font-size:0.65rem; color:var(--xp-gold);">+${escapeHTML(s.xp)} XP</div></div>
               <button type="button" class="medal-tab" title="Modifier cette activité" aria-label="Modifier cette activité" onclick="event.stopPropagation(); openEditSession('${escapedIdArg}')"><i class="fa-solid fa-pen"></i></button><button type="button" class="btn-delete-session" onclick="event.stopPropagation(); deleteSession('${escapedIdArg}')"><i class="fa-solid fa-trash"></i></button>
@@ -9712,7 +9721,7 @@ function dopamineEditClock(id){const s=findDopamineSessionById(id);if(!s)return;
     }
     function getCalendarItemsForDate(dateStr) {
       const rawPlanned=(appData.plannedSessions||[]).filter(item=>item&&item.date===dateStr);
-      const completed=(appData.sessionsHistory||[]).filter(item=>item&&item.date===dateStr).map(item=>({
+      const completed=getUnifiedSessionHistoryV929().filter(item=>item&&item.date===dateStr).map(item=>({
         ...item,calendarStatus:'completed',type:item.type||(item.sport==='competition'?'competition':'completed'),title:item.title||`Séance ${item.sport||''}`
       }));
       const used=new Set();
@@ -10604,9 +10613,10 @@ async function refreshFriendHub(){
         dopamineFeedState={user,context:ctx,request,loading:true,sessions:[],
           autoPublish:prefRes.data?.auto_publish===true,
           extraProfiles:authors,
-          posts:posts.map(p=>({...p,author:authors[String(p.user_id)]||{username:'Sportif'},
+          posts:(window.DopamineUnifiedSourcesV929?.groupFeedPosts?.(posts.map(p=>({...p,author:authors[String(p.user_id)]||{username:'Sportif'},
             likes:likes.filter(l=>String(l.post_id)===String(p.id)),
-            comments:comments.filter(c=>String(c.post_id)===String(p.id))}))};
+            comments:comments.filter(c=>String(c.post_id)===String(p.id))})),ctx.data.sessionsHistory||[],ctx.owner)
+            || posts.map(p=>({...p,author:authors[String(p.user_id)]||{username:'Sportif'},likes:likes.filter(l=>String(l.post_id)===String(p.id)),comments:comments.filter(c=>String(c.post_id)===String(p.id))}))) };
         renderDopamineFeed();
       }catch(error){
         if(!ctx||S.sameAccount(ctx))content.innerHTML='<div class="df-error">'+dopamineEscape(error.message||'Fil indisponible.')+'</div><button class="df-btn" type="button" onclick="refreshDopamineFeed()">Réessayer</button>';
@@ -10625,7 +10635,8 @@ async function refreshFriendHub(){
         <div class="df-muted" style="margin-top:8px;line-height:1.55">
           Désactivé par défaut. Réservé aux profils publics vérifiés par Dopamine.
           Uniquement les nouvelles séances publiques saisies manuellement ou issues d'un fichier Garmin original, sans GPS ni notes privées.
-          Les 743 séances historiques ne sont pas publiées rétroactivement.
+          Les séances historiques ne sont pas publiées rétroactivement.
+          Ce réglage enregistre une préférence : la publication automatique des nouvelles séances ne sera active qu'après déploiement du service sécurisé de publication. Aucune publication n'est créée par ce seul réglage.
           Désactiver rend privées les anciennes publications communautaires, même en cas de réactivation ultérieure. Tes séances restent enregistrées.
         </div>
       </section>`;
@@ -10643,16 +10654,19 @@ async function refreshFriendHub(){
         }).join('');
         const mine=String(post.user_id)===String(state.user?.id);
         const title=dopamineEscape(post.title||dopamineSportLabel(post.sport));
+        const sourceLabel=post._fused?'Sources rapprochées : une seule activité, publications et interactions conservées':
+          post._sourceKinds?.length>1?'Sources liées : '+post._sourceKinds.map(v=>v.replace('_original','').replace('_api','')).join(' + '):'';
         const titleHtml=mine?`<button type="button" class="df-post-title" style="background:none;border:0;padding:0;color:inherit;cursor:pointer;text-align:left" onclick="openDopamineSessionFromPost('${dopamineEscape(post.session_id)}')">${title}</button>`
           :`<div class="df-post-title">${title}</div>`;
         return `<article class="df-post">
-          ${mine?`<button type="button" class="df-post-remove" title="Retirer la publication" aria-label="Retirer la publication" onclick="deleteDopaminePost('${dopamineEscape(post.id)}')">×</button>`:''}
+          ${mine&&!post._fused?`<button type="button" class="df-post-remove" title="Retirer la publication" aria-label="Retirer la publication" onclick="deleteDopaminePost('${dopamineEscape(post.id)}')">×</button>`:''}
           <div class="df-post-top">${avatar?`<img class="df-avatar" src="${dopamineEscape(avatar)}" alt="">`:'<div class="df-avatar" style="display:grid;place-items:center"><i class="fa-solid fa-user"></i></div>'}
             <div><button type="button" class="df-author" style="background:none;border:0;padding:0;color:inherit;font:inherit;font-weight:800;cursor:pointer;text-align:left" onclick="openDopamineAthleteProfileFromFeed('${dopamineEscape(post.user_id)}')">${dopamineEscape(author.username||'Sportif')}</button>
             <div class="df-muted">${dopamineEscape(date)} · ${post.audience==='private'?'Privée (toi seul)':'Communauté'}</div></div></div>
-          ${titleHtml}<div class="df-muted">${dopamineEscape(dopamineSportLabel(post.sport))}</div>
+          ${titleHtml}<div class="df-muted">${dopamineEscape(dopamineSportLabel(post.sport))}${sourceLabel?' · '+dopamineEscape(sourceLabel):''}</div>
           ${stats?`<div class="df-stats">${stats}</div>`:''}
           ${post.comment?`<div class="df-post-comment">${dopamineEscape(post.comment)}</div>`:''}
+          ${(post._mergedPublicationComments||[]).map(c=>`<div class="df-post-comment">${dopamineEscape(c)}</div>`).join('')}
           ${photo?`<img class="df-post-photo" src="${dopamineEscape(photo)}" alt="Photo de séance" loading="lazy">`:''}
           <div class="df-post-actions"><button class="df-btn" type="button" onclick="toggleDopamineLike('${dopamineEscape(post.id)}')"><i class="fa-${liked?'solid':'regular'} fa-heart" style="color:${liked?'#ef4444':'inherit'}"></i> ${liked?'Je n’aime plus':'J’aime'} · ${post.likes.length}</button>
             <span class="df-muted">${post.comments.length} commentaire(s)</span></div>
@@ -10707,7 +10721,7 @@ async function refreshFriendHub(){
       const S=window.DopamineSourceIsolation;let ctx;
       try{
         ctx=S.capture();const today=localDateISO(new Date());
-        const latest=(ctx.data.sessionsHistory||[]).filter(s=>String(s.date||'').slice(0,10)===today).sort((a,b)=>new Date(b.startDateLocal||b.created_at||b.date||0)-new Date(a.startDateLocal||a.created_at||a.date||0))[0];
+        const latest=getUnifiedSessionHistoryV929(ctx.data.sessionsHistory).filter(s=>String(s.date||'').slice(0,10)===today).sort((a,b)=>new Date(b.startDateLocal||b.created_at||b.date||0)-new Date(a.startDateLocal||a.created_at||a.date||0))[0];
         if(!latest)throw new Error('Aucune sortie enregistrée aujourd’hui.');
         S.requirePersonal(latest);const saved=S.requirePersonal(await S.ownedSession(ctx,databaseId8171(latest)));
         const text=`À LA DOPAMINE · ${saved.title||'Ma séance'}\n${dopamineSportLabel(saved.sport)} · ${saved.distance||''} · ${saved.duration||''}\n${saved.elevation_m?`D+ ${saved.elevation_m} m`:''}`.trim();
@@ -10721,7 +10735,7 @@ async function refreshFriendHub(){
     async function deleteDopaminePost(postId) {
       const S=window.DopamineSourceIsolation;let ctx;
       try{
-        ctx=S.capture();const post=dopamineFeedState.posts.find(p=>String(p.id)===String(postId)&&String(p.user_id)===ctx.owner);if(!post)throw new Error('Cette publication personnelle n’est plus disponible.');
+        ctx=S.capture();const post=dopamineFeedState.posts.find(p=>String(p.id)===String(postId)&&String(p.user_id)===ctx.owner);if(!post)throw new Error('Cette publication personnelle n’est plus disponible.');if(post._fused)throw new Error('Publication regroupée : les anciennes publications et interactions ne peuvent pas être supprimées individuellement depuis cette vue.');
         if(!confirm('Retirer cette publication ? La séance restera dans ton calendrier et ton historique.'))return;
         await S.verify(ctx);const result=await ctx.client.from('feed_posts').delete().eq('id',postId).eq('user_id',ctx.owner);S.assert(ctx);if(result.error)throw new Error('Le retrait de la publication n’a pas été confirmé.');await refreshDopamineFeed();
       }catch(error){if(!ctx||S.sameAccount(ctx))alert(error.message||'Retrait indisponible.');}
@@ -10736,7 +10750,8 @@ async function refreshFriendHub(){
       } catch (err) { alert('Impossible de charger ce profil : ' + (err.message || 'erreur')); }
     }
     function openDopamineSessionFromPost(sessionId) {
-      const session = (appData.sessionsHistory || []).find(s => String(s.supabaseId || s.id) === String(sessionId) || String(s.id) === String(sessionId));
+      const canonical=window.DopamineUnifiedSourcesV929?.resolution?.(appData.sessionsHistory||[])?.key?.(sessionId)||String(sessionId);
+      const session = (appData.sessionsHistory || []).find(s => String(s.supabaseId || s.id) === String(canonical) || String(s.id) === String(canonical));
       if (session) { openEditSession(session.id); return; }
       alert('Cette séance est visible dans le fil, mais son détail local n’est pas chargé. Recharge tes séances depuis Supabase.');
     }
@@ -10764,9 +10779,21 @@ async function refreshFriendHub(){
       const S=window.DopamineSourceIsolation;let ctx;
       try{
         ctx=S.capture();await sourceIsolationVerifyFeedPost(ctx,postId);
-        const lookup=await ctx.client.from('feed_likes').select('id').eq('post_id',postId).eq('user_id',ctx.owner);S.assert(ctx);if(lookup.error)throw new Error('Cette interaction ne peut pas être vérifiée.');
-        const result=lookup.data?.length?await ctx.client.from('feed_likes').delete().eq('post_id',postId).eq('user_id',ctx.owner):await ctx.client.from('feed_likes').insert({post_id:postId,user_id:ctx.owner});S.assert(ctx);
-        if(result.error)throw new Error('La modification n’a pas été enregistrée.');await refreshDopamineFeed();
+        const grouped=dopamineFeedState.posts.find(p=>String(p.id)===String(postId));
+        const affected=(grouped?grouped._rawLikes||grouped.likes||[]:[]).filter(l=>String(l.user_id)===ctx.owner);
+        if(affected.length){
+          // Un seul clic retire uniquement les propres likes sur les publications liees.
+          for(const targetId of [...new Set(affected.map(l=>String(l.post_id)))]){
+            const result=await ctx.client.from('feed_likes').delete().eq('post_id',targetId).eq('user_id',ctx.owner);
+            S.assert(ctx);if(result.error)throw new Error('Impossible de retirer le like sur une publication liée.');
+          }
+        }else{
+          const lookup=await ctx.client.from('feed_likes').select('id').eq('post_id',postId).eq('user_id',ctx.owner);S.assert(ctx);
+          if(lookup.error)throw new Error('Cette interaction ne peut pas être vérifiée.');
+          const result=lookup.data?.length?await ctx.client.from('feed_likes').delete().eq('post_id',postId).eq('user_id',ctx.owner):await ctx.client.from('feed_likes').insert({post_id:postId,user_id:ctx.owner});
+          S.assert(ctx);if(result.error)throw new Error('La modification n’a pas été enregistrée.');
+        }
+        await refreshDopamineFeed();
       }catch(error){if(!ctx||S.sameAccount(ctx))alert(error.message||'Interaction indisponible.');}
     }
     async function addDopamineComment(event,postId) {
@@ -10820,7 +10847,7 @@ async function refreshFriendHub(){
       // Regrouper les séances par année et numéro de semaine ISO
       const weekCounts = {};
       
-      appData.sessionsHistory.forEach(s => {
+      getUnifiedSessionHistoryV929().forEach(s => {
         if (!s.date) return;
         const d = new Date(s.date);
         if (isNaN(d.getTime())) return;
@@ -11088,7 +11115,7 @@ async function refreshFriendHub(){
     // V20 — l'historique canonique de l'application est appData.sessionsHistory.
     function getNormalizedWorkouts() {
       const durFn = typeof getSessionDurationMinutes === 'function' ? getSessionDurationMinutes : getSessionDurationMinutes;
-      return (Array.isArray(appData.sessionsHistory)?appData.sessionsHistory:[]).map(s=>({
+      return getUnifiedSessionHistoryV929().map(s=>({
         ...s, discipline:trophySportOf(s), distance:getSessionDistanceKm(s), duration:durFn(s)
       }));
     }
@@ -11727,7 +11754,7 @@ function isSessionInBilanPeriod(s, period) {
 
 function computePeriodStats(period) {
   const res = { natation: 0, velo: 0, course: 0, marche: 0, hiitAutres: 0, competition: 0 };
-  const hist = Array.isArray(appData?.sessionsHistory) ? appData.sessionsHistory : [];
+  const hist = getUnifiedSessionHistoryV929();
   hist.forEach((s) => {
     if (!s || !isSessionInBilanPeriod(s, period)) return;
     let key = normalizeBilanSportKey(s.sport || s.discipline || s.sport_type || s.type);
@@ -11860,7 +11887,7 @@ const raceBilan = document.getElementById(
 
 if (raceBilan) {
 
-    const races = (appData.sessionsHistory || [])
+    const races = getUnifiedSessionHistoryV929()
         .filter(s =>
             dopamineIsOfficialCompetition(s) &&
             isSessionInBilanPeriod(s, period)
@@ -13488,7 +13515,8 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;',
     const summary = $('dopamine-fitness-summary'), quality = $('dopamine-fitness-quality');
     const canvas = $('dopamine-fitness-chart');
     if (!box) return;
-    const source = typeof appData !== 'undefined' && Array.isArray(appData.sessionsHistory) ? appData.sessionsHistory : [];
+    const rows = typeof appData !== 'undefined' && Array.isArray(appData.sessionsHistory) ? appData.sessionsHistory : [];
+    const source=window.DopamineUnifiedSourcesV929?.canonicalRows?.(rows) || rows;
     const model = fitnessModel(source);
     const number = value => value.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
     const current = model.last, available = model.stats.retained > 0;
@@ -15876,7 +15904,9 @@ const oldRace=window.race812Open;window.race812Open=function(c){oldRace(c);const
       group.index = Math.min(group.index, i);
       groups.set(key, group);
     });
-    return Array.from(groups.values()).filter(group => !group.deleted).sort((a, b) => a.index - b.index).map(group => group.winner);
+    const selected=Array.from(groups.values()).filter(group => !group.deleted).sort((a, b) => a.index - b.index).map(group => group.winner);
+    // Les widgets, comparaisons et profils voient une activite canonique par sortie.
+    return window.DopamineUnifiedSourcesV929?.canonicalRows?.(selected) || selected;
   }
   function sport(value) {
     if (window.DopamineSportsP3) return window.DopamineSportsP3.sportOfValue(value);
@@ -30030,5 +30060,7 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
 }
 </style>
 
+<script src="/src/dopamine-activity-fusion-v929.js"></script>
+<script src="/src/dopamine-segment-workspace-v929.js"></script>
 </body>
 </html>
