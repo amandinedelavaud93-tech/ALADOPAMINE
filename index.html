@@ -10658,7 +10658,7 @@ async function refreshFriendHub(){
         const titleHtml=mine?`<button type="button" class="df-post-title" style="background:none;border:0;padding:0;color:inherit;cursor:pointer;text-align:left" onclick="openDopamineSessionFromPost('${dopamineEscape(post.session_id)}')">${title}</button>`
           :`<div class="df-post-title">${title}</div>`;
         return `<article class="df-post">
-          ${mine?`<button type="button" class="df-post-remove" title="Retirer la publication" aria-label="Retirer la publication" onclick="deleteDopaminePost('${dopamineEscape(post.id)}')">×</button>`:''}
+          ${mine&&!post._fused?`<button type="button" class="df-post-remove" title="Retirer la publication" aria-label="Retirer la publication" onclick="deleteDopaminePost('${dopamineEscape(post.id)}')">×</button>`:''}
           <div class="df-post-top">${avatar?`<img class="df-avatar" src="${dopamineEscape(avatar)}" alt="">`:'<div class="df-avatar" style="display:grid;place-items:center"><i class="fa-solid fa-user"></i></div>'}
             <div><button type="button" class="df-author" style="background:none;border:0;padding:0;color:inherit;font:inherit;font-weight:800;cursor:pointer;text-align:left" onclick="openDopamineAthleteProfileFromFeed('${dopamineEscape(post.user_id)}')">${dopamineEscape(author.username||'Sportif')}</button>
             <div class="df-muted">${dopamineEscape(date)} · ${post.audience==='private'?'Privée (toi seul)':'Communauté'}</div></div></div>
@@ -10734,7 +10734,7 @@ async function refreshFriendHub(){
     async function deleteDopaminePost(postId) {
       const S=window.DopamineSourceIsolation;let ctx;
       try{
-        ctx=S.capture();const post=dopamineFeedState.posts.find(p=>String(p.id)===String(postId)&&String(p.user_id)===ctx.owner);if(!post)throw new Error('Cette publication personnelle n’est plus disponible.');
+        ctx=S.capture();const post=dopamineFeedState.posts.find(p=>String(p.id)===String(postId)&&String(p.user_id)===ctx.owner);if(!post)throw new Error('Cette publication personnelle n’est plus disponible.');if(post._fused)throw new Error('Publication regroupée : les anciennes publications et interactions ne peuvent pas être supprimées individuellement depuis cette vue.');
         if(!confirm('Retirer cette publication ? La séance restera dans ton calendrier et ton historique.'))return;
         await S.verify(ctx);const result=await ctx.client.from('feed_posts').delete().eq('id',postId).eq('user_id',ctx.owner);S.assert(ctx);if(result.error)throw new Error('Le retrait de la publication n’a pas été confirmé.');await refreshDopamineFeed();
       }catch(error){if(!ctx||S.sameAccount(ctx))alert(error.message||'Retrait indisponible.');}
@@ -30060,5 +30060,6 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
 </style>
 
 <script src="/src/dopamine-activity-fusion-v929.js"></script>
+<script src="/src/dopamine-segment-workspace-v929.js"></script>
 </body>
 </html>
