@@ -2,7 +2,7 @@
 'use strict';
 
 import crypto from 'node:crypto';
-import B from '../../lib/strava-backend.cjs';
+import B from './_backend.cjs';
 
 export default async function handler(req, res) {
   // Le retour Strava utilise un état sécurisé et un cookie HttpOnly.
