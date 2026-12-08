@@ -4357,7 +4357,7 @@ window.dcpRefreshCoach=dcpRefreshCoach;
       const goalSelect=document.getElementById('training-goal');if(goal&&goalSelect)goalSelect.value=goal;
       const targetSessions=Number(training.weeklySessions||0),days=document.getElementById('training-days');if(days&&targetSessions>=2&&targetSessions<=10)days.value=String(targetSessions);
       const periodEnd=localDateISO(new Date()),periodStart=addDaysISO(periodEnd,-27);
-      const recent=(appData?.sessionsHistory||[]).filter(s=>s&&s.date>=periodStart&&s.date<=periodEnd);
+      const recent=getUnifiedSessionHistoryV929().filter(s=>s&&s.date>=periodStart&&s.date<=periodEnd);
       const duration=recent.reduce((n,s)=>n+Math.max(0,Number(typeof getSessionDurationMinutes==='function'?getSessionDurationMinutes(s):s.durationMinutes)||0),0);
       const safe=v=>escapeHTML(String(v||'Non renseigné'));
       const context=document.getElementById('training-plan-context');if(context){
@@ -4504,7 +4504,7 @@ window.dcpRefreshCoach=dcpRefreshCoach;
       const mondayBasedOffsets = sessionsPerWeek === 2 ? [1,5] : sessionsPerWeek === 3 ? [1,3,6] : sessionsPerWeek === 4 ? [0,2,4,6] : sessionsPerWeek === 5 ? [0,1,3,5,6] : sessionsPerWeek === 6 ? [0,1,2,3,5,6] : sessionsPerWeek === 7 ? [0,1,2,3,4,5,6] : [0,1,2,3,4,5,6,...[0,2,4].slice(0,sessionsPerWeek-7)];
       const weekdayOffsets = mondayBasedOffsets.map(day => { const desiredJsDay=day===6?0:day+1;return (desiredJsDay-startDay+7)%7; });
       const recentStart=addDaysISO(localDateISO(new Date()),-27),todayISO=localDateISO(new Date());
-      const recent=(appData?.sessionsHistory||[]).filter(s=>s&&s.date>=recentStart&&s.date<=todayISO);
+      const recent=getUnifiedSessionHistoryV929().filter(s=>s&&s.date>=recentStart&&s.date<=todayISO);
       const allowedSports=goal==='velo'?['velo']:goal==='triathlon'||goal==='forme'?['velo','natation','course','marche','hiit','autres']:['course'];
       const relevant=recent.filter(s=>allowedSports.includes(calendarSessionFamily(s)));
       const weeklyObserved=relevant.reduce((sum,s)=>sum+Math.max(0,Number(typeof getSessionDurationMinutes==='function'?getSessionDurationMinutes(s):s.durationMinutes)||0),0)/4;
@@ -5757,8 +5757,14 @@ function simulateApiSync(platformName = 'Strava') {
       reader.readAsText(file);
     }
 
+    // V9.29 : vue canonique en lecture seule. Les lignes brutes, IDs FIT et GPS restent en base.
+    function getUnifiedSessionHistoryV929(input) {
+      const rows=Array.isArray(input)?input:Array.isArray(appData?.sessionsHistory)?appData.sessionsHistory:[];
+      return window.DopamineUnifiedSourcesV929?.canonicalRows?.(rows) || rows;
+    }
+    window.getUnifiedSessionHistoryV929=getUnifiedSessionHistoryV929;
     function getTotalEarnedXp() {
-      const sessionsXp = (Array.isArray(appData.sessionsHistory) ? appData.sessionsHistory : [])
+      const sessionsXp = getUnifiedSessionHistoryV929()
         .reduce((sum, session) => sum + Math.max(0, Number(session.xp) || 0), 0);
       return Math.max(0, Number(appData.xpBaseTotal) || 0) + sessionsXp;
     }
@@ -5805,7 +5811,7 @@ function recalculateStatsFromHistory(options = {}) {
     return '';
   };
 
-  appData.sessionsHistory.forEach((s) => {
+  getUnifiedSessionHistoryV929().forEach((s) => {
     if (!s) return;
     let sport = normalizeStatSport(s.sport || s.discipline || s.sport_type || s.type);
     if (String(s.sport || s.type || '').toLowerCase() === 'competition') {
@@ -6604,7 +6610,7 @@ function isSameCalendarDay(d1, d2) {
       return 0;
     }
     function trophyRows(category) {
-      const rows=Array.isArray(appData.sessionsHistory)?appData.sessionsHistory:[];
+      const rows=getUnifiedSessionHistoryV929();
       return rows.filter(s=>s && trophySportOf(s)===category);
     }
     function getTrophyProgress(category) {
@@ -6680,7 +6686,7 @@ function isSameCalendarDay(d1, d2) {
     // COM-021 / COM-022 — règles calendaires dédiées aux compétitions officielles.
     // Une compétition est comptée uniquement si elle est enregistrée comme compétition terminée.
     function checkCompetitionTrophies() {
-      const rows = (Array.isArray(appData.sessionsHistory) ? appData.sessionsHistory : [])
+      const rows = getUnifiedSessionHistoryV929()
         .filter(s => s && (s.is_competition === true || s.type === 'competition' || !!s.competitionDetails))
         .map(s => ({ ...s, _date: String(s.date || s.competitionDetails?.date || '').slice(0, 10) }))
         .filter(s => /^\d{4}-\d{2}-\d{2}$/.test(s._date))
@@ -6733,7 +6739,7 @@ function isSameCalendarDay(d1, d2) {
       appData.trophies.filter(t => !t.isSecret && !t.unlocked).forEach(t => { if (isPublicTrophyEligible(t)) changed = unlockTrophy(t) || changed; });
       changed = checkCompetitionTrophies() || changed;
       // Secrets dont les conditions peuvent être vérifiées sans inventer de données absentes.
-      const rows = appData.sessionsHistory || [];
+      const rows = getUnifiedSessionHistoryV929();
       const isComp = o => Boolean(o && (o.is_competition || o.type === 'competition' || o.competitionDetails || (typeof trophySportOf === 'function' && trophySportOf(o) === 'competition') || o.sport === 'competition'));
   const secretRules = {
   // --- NATATION ---
@@ -6757,7 +6763,7 @@ function isSameCalendarDay(d1, d2) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dStr)) return false;
     const t = new Date(`${dStr}T12:00:00`).getTime();
     if (Number.isNaN(t)) return false;
-    return (appData.sessionsHistory || []).filter(x => {
+    return getUnifiedSessionHistoryV929().filter(x => {
       const xStr = String(x?.date || '').slice(0, 10);
       if (x?.sport !== 'natation' || !/^\d{4}-\d{2}-\d{2}$/.test(xStr)) return false;
       const xt = new Date(`${xStr}T12:00:00`).getTime();
@@ -6786,7 +6792,7 @@ function isSameCalendarDay(d1, d2) {
   'CAP-S12': s => s.sport === 'course' && getSessionDistanceKm(s) > 15 && Boolean(s.date) && [0, 6].includes(new Date(`${String(s.date).slice(0, 10)}T12:00:00`).getDay()),
   'CAP-S13': s => s.sport === 'course' && Boolean(s.date) && new Date(`${String(s.date).slice(0, 10)}T12:00:00`).getDate() === 13 && new Date(`${String(s.date).slice(0, 10)}T12:00:00`).getDay() === 5,
   'CAP-S14': s => { if (s.sport !== 'course') return false; const dist = Number(getSessionDistanceKm(s)) || 0; return dist >= 21.00 && dist <= 21.35; },
-  'CAP-S15': s => s.sport === 'course' && (appData.sessionsHistory || []).filter(x => x.sport === 'course' && /trail|montagne|sentier/.test(x.terrain || '')).reduce((acc, x) => acc + getSessionElevationM(x), 0) >= 10000,
+  'CAP-S15': s => s.sport === 'course' && getUnifiedSessionHistoryV929().filter(x => x.sport === 'course' && /trail|montagne|sentier/.test(x.terrain || '')).reduce((acc, x) => acc + getSessionElevationM(x), 0) >= 10000,
 
   // --- VÉLO ---
   'VEL-S01': s => s.sport === 'velo' && getSessionDistanceKm(s) >= 50 && /vent|tempête|bourrasque/.test(trophySessionHaystack(s)),
@@ -6799,7 +6805,7 @@ function isSameCalendarDay(d1, d2) {
   'VEL-S08': s => s.sport === 'velo' && getSessionDurationMinutes(s) > 120 && /pluie|averse|eau/.test(trophySessionHaystack(s)),
   'VEL-S09': s => {
     if (s.sport !== 'velo' || getSessionDistanceKm(s) < 40) return false;
-    const h = (appData.sessionsHistory || [])
+    const h = getUnifiedSessionHistoryV929()
       .filter(x => x.sport === 'velo' && x.date && getSessionDistanceKm(x) >= 40)
       .map(x => new Date(`${String(x.date).slice(0, 10)}T12:00:00`).getTime())
       .filter(t => !Number.isNaN(t))
@@ -6822,10 +6828,10 @@ function isSameCalendarDay(d1, d2) {
   'VEL-S12': s => s.sport === 'velo' && Math.abs(getSessionDistanceKm(s) - 100) <= 0.5,
   'VEL-S13': s => s.sport === 'velo' && getSessionDistanceKm(s) >= 40 && Number(s.bpm || 0) > 0 && Number(s.bpm) < 120,
   'VEL-S14': s => s.sport === 'velo' && /foret|gravel|sentier/.test(s.terrain || '') && getSessionDistanceKm(s) > 60,
-  'VEL-S15': s => s.sport === 'velo' && (appData.sessionsHistory || []).filter(x => x.sport === 'velo' && new Date(`${String(x.date || '').slice(0, 10) || new Date().toISOString().slice(0, 10)}T12:00:00`).getFullYear() === new Date(`${String(s.date || '').slice(0, 10) || new Date().toISOString().slice(0, 10)}T12:00:00`).getFullYear()).reduce((acc, x) => acc + getSessionDistanceKm(x), 0) >= 3500,
+  'VEL-S15': s => s.sport === 'velo' && getUnifiedSessionHistoryV929().filter(x => x.sport === 'velo' && new Date(`${String(x.date || '').slice(0, 10) || new Date().toISOString().slice(0, 10)}T12:00:00`).getFullYear() === new Date(`${String(s.date || '').slice(0, 10) || new Date().toISOString().slice(0, 10)}T12:00:00`).getFullYear()).reduce((acc, x) => acc + getSessionDistanceKm(x), 0) >= 3500,
 
   // --- MARCHE ---
-  'MAR-S01': s => s.sport === 'marche' && (appData.sessionsHistory || []).filter(x => x.sport === 'marche').reduce((acc, x) => acc + getSessionDistanceKm(x), 0) >= 500,
+  'MAR-S01': s => s.sport === 'marche' && getUnifiedSessionHistoryV929().filter(x => x.sport === 'marche').reduce((acc, x) => acc + getSessionDistanceKm(x), 0) >= 500,
   'MAR-S02': s => s.sport === 'marche' && getSessionDistanceKm(s) >= 30,
   'MAR-S03': s => s.sport === 'marche' && getSessionDistanceKm(s) >= 15 && Boolean(s.date) && new Date(`${String(s.date).slice(0, 10)}T12:00:00`).getMonth() === 9 && new Date(`${String(s.date).slice(0, 10)}T12:00:00`).getDate() === 31,
   'MAR-S04': s => s.sport === 'marche' && getSessionElevationM(s) >= 1200,
@@ -6845,7 +6851,7 @@ function isSameCalendarDay(d1, d2) {
       iter.setDate(iter.getDate() + 1);
     }
     const marchDays = new Set(
-      (appData.sessionsHistory || [])
+      getUnifiedSessionHistoryV929()
         .filter(x => x.sport === 'marche' && x.date)
         .map(x => String(x.date).slice(0, 10))
     );
@@ -6853,7 +6859,7 @@ function isSameCalendarDay(d1, d2) {
   },
   'MAR-S06': s => {
     if (s.sport !== 'marche' || getSessionDistanceKm(s) < 15) return false;
-    const h = (appData.sessionsHistory || [])
+    const h = getUnifiedSessionHistoryV929()
       .filter(x => x.sport === 'marche' && x.date && getSessionDistanceKm(x) >= 15)
       .map(x => new Date(`${String(x.date).slice(0, 10)}T12:00:00`).getTime())
       .filter(t => !Number.isNaN(t))
@@ -6887,7 +6893,7 @@ function isSameCalendarDay(d1, d2) {
   'SPO-S04': s => {
     if (s.sport !== 'autres' || !/fitness|musculation/i.test(trophySessionHaystack(s)) || !s.date) return false;
     const dayStr = String(s.date).slice(0, 10);
-    return (appData.sessionsHistory || [])
+    return getUnifiedSessionHistoryV929()
       .filter(x => x.sport === 'autres' && /fitness|musculation/i.test(trophySessionHaystack(x)) && String(x.date || '').slice(0, 10) === dayStr)
       .reduce((acc, x) => acc + (Number(getSessionDurationMinutes(x)) || 0), 0) >= 180;
   },
@@ -6900,7 +6906,7 @@ function isSameCalendarDay(d1, d2) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(sStr)) return false;
     const sd = new Date(`${sStr}T12:00:00`);
     const distinctTypes = new Set(
-      (appData.sessionsHistory || [])
+      getUnifiedSessionHistoryV929()
         .filter(x => {
           const xStr = String(x?.date || '').slice(0, 10);
           if (x?.sport !== 'autres' || !/^\d{4}-\d{2}-\d{2}$/.test(xStr)) return false;
@@ -6922,7 +6928,7 @@ function isSameCalendarDay(d1, d2) {
     ws.setHours(0, 0, 0, 0);
     const we = new Date(ws);
     we.setDate(ws.getDate() + 7);
-    const padelCount = (appData.sessionsHistory || []).filter(x => {
+    const padelCount = getUnifiedSessionHistoryV929().filter(x => {
       const xStr = String(x?.date || '').slice(0, 10);
       if (x?.sport !== 'autres' || !/padel/i.test(trophySessionHaystack(x)) || !/^\d{4}-\d{2}-\d{2}$/.test(xStr)) return false;
       const xd = new Date(`${xStr}T12:00:00`);
@@ -6934,7 +6940,7 @@ function isSameCalendarDay(d1, d2) {
   'COM-S01': s => {
     if (!isComp(s)) return false;
     const year = new Date(`${String(s.date || '').slice(0, 10) || new Date().toISOString().slice(0, 10)}T12:00:00`).getFullYear();
-    return (appData.sessionsHistory || []).filter(x => {
+    return getUnifiedSessionHistoryV929().filter(x => {
       if (!isComp(x)) return false;
       const xYear = new Date(`${String(x.date || '').slice(0, 10) || new Date().toISOString().slice(0, 10)}T12:00:00`).getFullYear();
       return xYear === year;
@@ -6942,13 +6948,13 @@ function isSameCalendarDay(d1, d2) {
   },
   'COM-S02': s => isComp(s) && /podium|victoire|1er/.test(trophySessionHaystack(s)),
   'COM-S03': s => isComp(s) && /ironman|xxl|triathlon/.test(trophySessionHaystack(s)),
-  'COM-S04': s => isComp(s) && new Set((appData.sessionsHistory || []).filter(x => isComp(x)).map(x => x.competitionDetails?.eventType || x.subType || x.sport)).size >= 3,
+  'COM-S04': s => isComp(s) && new Set(getUnifiedSessionHistoryV929().filter(x => isComp(x)).map(x => x.competitionDetails?.eventType || x.subType || x.sport)).size >= 3,
   'COM-S05': s => isComp(s) && /\brecord\b|\brp\b|\bpb\b|personal best/i.test(trophySessionHaystack(s)),
   'COM-S06': s => {
     const d1 = String(s?.date || '').slice(0, 10);
     if (!isComp(s) || !/^\d{4}-\d{2}-\d{2}$/.test(d1)) return false;
     const t1 = new Date(`${d1}T12:00:00`).getTime();
-    return (appData.sessionsHistory || []).some(x => {
+    return getUnifiedSessionHistoryV929().some(x => {
       if (!x || x === s || !isComp(x)) return false;
       const d2 = String(x?.date || '').slice(0, 10);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(d2)) return false;
@@ -6972,7 +6978,7 @@ function isSameCalendarDay(d1, d2) {
     const totalTransitionsSec = t1Sec + t2Sec;
     return totalTransitionsSec > 0 && totalTransitionsSec <= 180;
   },
-  'COM-S10': s => isComp(s) && (appData.sessionsHistory || []).filter(x => isComp(x)).length >= 10
+  'COM-S10': s => isComp(s) && getUnifiedSessionHistoryV929().filter(x => isComp(x)).length >= 10
 };
 
 Object.entries(secretRules).forEach(([id, rule]) => {
@@ -9565,7 +9571,7 @@ function isSessionMissingUsefulInfo(session) {
 }
 
 function updateIncompleteSessionsCounter() {
-  const count = (Array.isArray(appData?.sessionsHistory) ? appData.sessionsHistory : []).filter(isSessionMissingUsefulInfo).length;
+  const count = getUnifiedSessionHistoryV929().filter(isSessionMissingUsefulInfo).length;
   const button = document.getElementById('history-incomplete-filter');
   if (button) button.textContent = `À compléter (${count})`;
   return count;
@@ -9610,7 +9616,7 @@ function dopamineEditClock(id){const s=findDopamineSessionById(id);if(!s)return;
       const container = document.getElementById('history-list-container');
       if (!container) return;
       container.innerHTML = '';
-    const allSessions = Array.isArray(appData?.sessionsHistory) ? [...appData.sessionsHistory].sort((a,b)=>activityOrderTime(b)-activityOrderTime(a)||Number(b.id)-Number(a.id)) : [];
+    const allSessions = [...getUnifiedSessionHistoryV929()].sort((a,b)=>activityOrderTime(b)-activityOrderTime(a)||Number(b.id)-Number(a.id));
   const list = historyFilter === 'all'
     ? allSessions
     : historyFilter === 'incomplete'
@@ -9712,7 +9718,7 @@ function dopamineEditClock(id){const s=findDopamineSessionById(id);if(!s)return;
     }
     function getCalendarItemsForDate(dateStr) {
       const rawPlanned=(appData.plannedSessions||[]).filter(item=>item&&item.date===dateStr);
-      const completed=(appData.sessionsHistory||[]).filter(item=>item&&item.date===dateStr).map(item=>({
+      const completed=getUnifiedSessionHistoryV929().filter(item=>item&&item.date===dateStr).map(item=>({
         ...item,calendarStatus:'completed',type:item.type||(item.sport==='competition'?'competition':'completed'),title:item.title||`Séance ${item.sport||''}`
       }));
       const used=new Set();
@@ -10707,7 +10713,7 @@ async function refreshFriendHub(){
       const S=window.DopamineSourceIsolation;let ctx;
       try{
         ctx=S.capture();const today=localDateISO(new Date());
-        const latest=(ctx.data.sessionsHistory||[]).filter(s=>String(s.date||'').slice(0,10)===today).sort((a,b)=>new Date(b.startDateLocal||b.created_at||b.date||0)-new Date(a.startDateLocal||a.created_at||a.date||0))[0];
+        const latest=getUnifiedSessionHistoryV929(ctx.data.sessionsHistory).filter(s=>String(s.date||'').slice(0,10)===today).sort((a,b)=>new Date(b.startDateLocal||b.created_at||b.date||0)-new Date(a.startDateLocal||a.created_at||a.date||0))[0];
         if(!latest)throw new Error('Aucune sortie enregistrée aujourd’hui.');
         S.requirePersonal(latest);const saved=S.requirePersonal(await S.ownedSession(ctx,databaseId8171(latest)));
         const text=`À LA DOPAMINE · ${saved.title||'Ma séance'}\n${dopamineSportLabel(saved.sport)} · ${saved.distance||''} · ${saved.duration||''}\n${saved.elevation_m?`D+ ${saved.elevation_m} m`:''}`.trim();
@@ -10820,7 +10826,7 @@ async function refreshFriendHub(){
       // Regrouper les séances par année et numéro de semaine ISO
       const weekCounts = {};
       
-      appData.sessionsHistory.forEach(s => {
+      getUnifiedSessionHistoryV929().forEach(s => {
         if (!s.date) return;
         const d = new Date(s.date);
         if (isNaN(d.getTime())) return;
@@ -11088,7 +11094,7 @@ async function refreshFriendHub(){
     // V20 — l'historique canonique de l'application est appData.sessionsHistory.
     function getNormalizedWorkouts() {
       const durFn = typeof getSessionDurationMinutes === 'function' ? getSessionDurationMinutes : getSessionDurationMinutes;
-      return (Array.isArray(appData.sessionsHistory)?appData.sessionsHistory:[]).map(s=>({
+      return getUnifiedSessionHistoryV929().map(s=>({
         ...s, discipline:trophySportOf(s), distance:getSessionDistanceKm(s), duration:durFn(s)
       }));
     }
@@ -11727,7 +11733,7 @@ function isSessionInBilanPeriod(s, period) {
 
 function computePeriodStats(period) {
   const res = { natation: 0, velo: 0, course: 0, marche: 0, hiitAutres: 0, competition: 0 };
-  const hist = Array.isArray(appData?.sessionsHistory) ? appData.sessionsHistory : [];
+  const hist = getUnifiedSessionHistoryV929();
   hist.forEach((s) => {
     if (!s || !isSessionInBilanPeriod(s, period)) return;
     let key = normalizeBilanSportKey(s.sport || s.discipline || s.sport_type || s.type);
@@ -11860,7 +11866,7 @@ const raceBilan = document.getElementById(
 
 if (raceBilan) {
 
-    const races = (appData.sessionsHistory || [])
+    const races = getUnifiedSessionHistoryV929()
         .filter(s =>
             dopamineIsOfficialCompetition(s) &&
             isSessionInBilanPeriod(s, period)
@@ -30030,5 +30036,6 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
 }
 </style>
 
+<script src="/src/dopamine-activity-fusion-v929.js"></script>
 </body>
 </html>
