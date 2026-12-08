@@ -4,7 +4,7 @@
 <!-- A LA DOPAMINE V9.4.4: Fichier Garmin reutilisable en memoire et complement verifie apres lecture Supabase. -->
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>À LA DOPAMINE — V9.27 · Segments jumelés</title>
+  <title>À LA DOPAMINE — V9.27.2 · Correctifs activités et segments</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22%3E%3Crect width=%22128%22 height=%22128%22 rx=%2224%22 fill=%22%230b1422%22/%3E%3Cpath d=%22M68 13 29 70h27l-5 45 48-65H70z%22 fill=%22%23f97316%22 stroke=%22%23ffd08a%22 stroke-width=%223%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
   <script id="dopamine-source-isolation">
@@ -4621,18 +4621,53 @@ Progression indicative avec semaines allégées et affûtage. Les volumes sont p
     }
     function togglePlanDetails(index){const el=document.getElementById(`plan-details-${index}`);if(el)el.style.display=el.style.display==='none'?'block':'none';}
     function applyPlanToCalendar(index){const group=getGeneratedPlanGroups()[index];if(!group)return;const date=group.sessions[0]?.date;if(date){const p=date.split('-').map(Number);calendarDisplayDate=new Date(p[0],p[1]-1,p[2]);calendarSelectedDate=date;setCalendarMode('month');showDayDetails(date);}closeMyPlans();document.getElementById('home-calendar')?.scrollIntoView({behavior:'smooth'});}
-    function deleteGeneratedPlan(index){
-  const group=getGeneratedPlanGroups()[index];if(!group)return;
-  if(!confirm(`Supprimer les ${group.sessions.length} séances planifiées de ce plan ? Les activités déjà réalisées restent intactes.`))return;
-  const before=[...(appData.plannedSessions||[])],ids=new Set(group.sessions.map(s=>String(s.id)));
-  appData.plannedSessions=before.filter(s=>!ids.has(String(s.id)));
-  try{
-    const saved=saveAppData();
-    if(saved===false || (!saved?.localSaved && !saved?.cloudQueued)){appData.plannedSessions=before;alert('La sauvegarde a échoué. Le plan a été conservé.');return;}
-    if(saved?.cloudQueued)showDopamineSaveToast?.('Suppression du plan enregistrée localement ; synchronisation Supabase en cours.');
-    renderHomeCalendar();renderMyPlans();
-  }catch(error){appData.plannedSessions=before;alert('Le plan n’a pas été supprimé : '+String(error?.message||'erreur de sauvegarde').slice(0,160));}
-}
+    function deleteGeneratedPlan(index) {
+      const group = getGeneratedPlanGroups()[index];
+      if (!group || !group.sessions.length) return;
+      if (!confirm(`Supprimer les ${group.sessions.length} séances planifiées de ce plan ? Les activités déjà réalisées restent intactes.`)) return;
+
+      // Les références sont propres au groupe sélectionné : pas de suppression
+      // accidentelle d'un autre plan ayant éventuellement le même id de séance.
+      const before = Array.isArray(appData.plannedSessions) ? [...appData.plannedSessions] : [];
+      const selected = new Set(group.sessions);
+      appData.plannedSessions = before.filter(session => !selected.has(session));
+
+      let receipt;
+      try {
+        receipt = saveAppData();
+      } catch (error) {
+        appData.plannedSessions = before;
+        console.error('Suppression plan non enregistrée :', error);
+        alert('Le plan a été conservé : ' + String(error?.message || 'sauvegarde indisponible').slice(0, 160));
+        return;
+      }
+
+      // V9.27.1 : saveAppData() retourne true (pas { localSaved, cloudQueued }).
+      // Le reçu détaillé est publié dans window.lastDopamineSaveStatus.
+      const status = window.lastDopamineSaveStatus || {};
+      if (receipt?.reloadRequired || receipt === false || status.localSaved !== true) {
+        appData.plannedSessions = before;
+        alert(receipt?.reloadRequired
+          ? 'Recharge le site avant de supprimer ce plan (restauration en cours).'
+          : 'La sauvegarde locale est indisponible. Le plan a été conservé. Exporte tes données JSON avant de réessayer.');
+        return;
+      }
+
+      // La suppression a été écrite sur cet appareil, mais le cloud est asynchrone.
+      // Ne jamais annoncer une synchronisation Supabase réussie avant confirmation.
+      try {
+        renderHomeCalendar();
+        renderMyPlans();
+      } catch (error) {
+        console.error('Plan supprimé, erreur de rafraîchissement du calendrier :', error);
+        alert('Le plan a été supprimé localement, mais l’affichage doit être actualisé.');
+      }
+      if (activeUserId && supabaseClient) {
+        showDopamineSaveToast('Plan supprimé sur cet appareil. Synchronisation Supabase à confirmer.', 'warning');
+      } else {
+        showDopamineSaveToast('Plan supprimé et enregistré sur cet appareil.');
+      }
+    }
     function editGeneratedPlanSession(id){const item=(appData.plannedSessions||[]).find(s=>String(s.id)===String(id));if(!item)return;const date=prompt('Date de la séance (AAAA-MM-JJ) :',item.date||'');if(date===null)return;if(!isValidLocalDateISO(date)){alert('Date invalide.');return;}const title=prompt('Titre de la séance :',item.title||'');if(title===null)return;item.date=date;item.title=title;saveAppData();renderHomeCalendar();renderMyPlans();}
 
     function openPlanModal() {
@@ -8697,7 +8732,7 @@ function populateDopamineSheetDetails(session) {
             const hi=values.length?values[Math.floor((values.length-1)*.98)]:0;
             const pad=Math.max(1,(hi-lo)*.15);
             const isPaceAxis=def.axis==='yPace'&&!isBikeActivity;
-            const min=def.axis==='yHr'?Math.max(50,Math.min(70,Math.floor(lo/10)*10-10)):isPaceAxis?Math.max(1,lo-pad):Number.isFinite(lo)?lo-pad:0;
+            const min=def.axis==='yHr'?Math.max(40,Math.floor((lo-pad)/10)*10):isPaceAxis?Math.max(1,lo-pad):Number.isFinite(lo)?lo-pad:0;
             const max=isPaceAxis?Math.min(isWalking?90:45,hi+pad):def.axis==='yHr'?Math.min(245,Math.ceil((hi+12)/10)*10):Number.isFinite(hi)?hi+pad:10;
             axes[def.axis]={type:'linear',display:true,position:def.axis==='yPace'||def.axis==='yAlt'||def.axis==='yTemp'?'left':'right',
               grid:{drawOnChartArea:def.axis==='yPace'},reverse:isPaceAxis,min:Math.min(min,max-1),max:Math.max(max,min+1),
@@ -12834,6 +12869,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <button type="button" id="v923-select-end" class="v923-button" aria-pressed="false">Choisir l’arrivée sur la carte</button>
           <button type="button" id="v923-whole-route" class="v923-button">Parcours entier</button>
         </div>
+        <div class="v928-independent-note">Créer un segment ne modifie ni cette activité, ni ses kilomètres, ni ses XP. Les deux sens sont envoyés ensemble, mais modérés séparément.</div>
         <div class="v926-range-labels">
           <label for="v923-start"><span class="v926-dot v926-dot-green"></span> Départ · point <output id="v923-start-output">1</output></label>
           <label for="v923-end"><span class="v926-dot v926-dot-red"></span> Arrivée · point <output id="v923-end-output">2</output></label>
@@ -26100,8 +26136,8 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
       results.push({km,seconds:dt,hr:hr.length?hr.reduce((a,b)=>a+b,0)/hr.length:null,cad:cadenceMeasured.length?cadenceMeasured.reduce((a,b)=>a+b,0)/cadenceMeasured.length:null,watts:watts.length?watts.reduce((a,b)=>a+b,0)/watts.length:null,gain:alts.length?gain:null});last=c;
     }
     if(results.length){
-      const sum=results.reduce((a,r)=>a+r.seconds,0),mean=k=>{const a=results.map(r=>r[k]).filter(finite);return a.length?a.reduce((x,y)=>x+y,0)/a.length:null;};
-      const dplus=results.map(r=>r.gain).filter(finite);const speed=results.length*3600/sum;
+      const sum=results.reduce((a,r)=>a+r.seconds,0),mean=k=>{const a=results.map(r=>r[k]).filter(v=>finite(v));return a.length?a.reduce((x,y)=>x+y,0)/a.length:null;};
+      const dplus=results.map(r=>r.gain).filter(v=>finite(v));const speed=results.length*3600/sum;
       const totalLine=n('tr',null,'v927-splits-total');
       const cells=['T · M',time(sum),sport==='velo'?'—':pace(sum/results.length),...(showVap?[finite(v927Vap?.paceSeconds)?win.DopamineVAPV926.format(v927Vap.paceSeconds):'—']:[]),fmt(speed,1)+' km/h',dplus.length?fmt(dplus.reduce((a,b)=>a+b,0),0)+' m':'—',finite(mean('hr'))?fmt(mean('hr'),0)+' bpm':'—',finite(mean('cad'))?fmt(mean('cad'),0)+(sport==='velo'?' tr/min':' pas/min'):'—',finite(mean('watts'))?fmt(mean('watts'),0)+' W':'—'];
       for(const value of cells)totalLine.append(n('td',value));body.append(totalLine);
@@ -26161,20 +26197,64 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
     }
     if(win.adDopamineActivityChart){try{win.adDopamineActivityChart.destroy();}catch(_){ }win.adDopamineActivityChart=null;}
     if(empty)empty.style.display='none';
+    let fullScaleCheck=doc.getElementById('v928-axis-full-scale');
+    if(!fullScaleCheck){
+      const label=n('label',null,'v928-axis-label');
+      fullScaleCheck=n('input');fullScaleCheck.type='checkbox';fullScaleCheck.id='v928-axis-full-scale';
+      label.append(fullScaleCheck,n('span','\u00c9chelle compl\u00e8te (voir les extr\u00eames)'));toggles.append(label);
+    }
+    let axisNote=doc.getElementById('v928-axis-note');
+    if(!axisNote){axisNote=n('p',null,'');axisNote.id='v928-axis-note';
+      const container=doc.getElementById('ad-chart-averages');
+      if(container)container.insertAdjacentElement('afterend',axisNote);
+      else canvas.insertAdjacentElement('afterend',axisNote);
+    }
+    // Too many unrelated axes hide the useful variations. Start with three,
+    // keeping every sensor selectable for a more detailed comparison.
+    const initiallyChecked=Array.from(toggles.querySelectorAll('input[data-stream]:checked:not(:disabled)'));
+    if(initiallyChecked.length>3){
+      const favorites=sport==='velo'?['watts','heartrate','cadence']:['pace','heartrate','altitude'];
+      const pick=favorites.filter(k=>available.some(d=>d.key===k));
+      for(const field of initiallyChecked)field.checked=pick.includes(field.dataset.stream);
+    }
+    const quantile=(arr,f)=>arr[Math.max(0,Math.min(arr.length-1,Math.floor((arr.length-1)*f)))];
+    const bounds=(def)=>{
+      const readings=rows.map((r,i)=>({t:Number(r[0]),value:def.read(r,i)})).filter(p=>finite(p.value));
+      if(!readings.length)return {min:0,max:10};
+      const full=readings.map(p=>p.value).sort((a,b)=>a-b);
+      const delayed=readings.filter(p=>p.t>=60 && (def.key!=='watts'&&def.key!=='cadence'||p.value>0));
+      const valid=delayed.length>=Math.max(10,readings.length*.2)?delayed.map(p=>p.value).sort((a,b)=>a-b):full.filter(v=>(def.key!=='watts'&&def.key!=='cadence')||v>0);
+      const sorted=valid.length?valid:full;
+      const entire=fullScaleCheck.checked;
+      const low=entire?full[0]:quantile(sorted,.03),high=entire?full[full.length-1]:quantile(sorted,.97);
+      const isPace=(def.key==='pace'||def.key==='vap')&&sport!=='velo';
+      const steps={heartrate:5,watts:20,cadence:5,altitude:3,pace:isPace?.25:2,vap:.25,temp:1};
+      const step=steps[def.key]||1, span=Math.max(step*2,high-low),pad=Math.max(step,span*.08);
+      let min=Math.floor((low-pad)/step)*step,max=Math.ceil((high+pad)/step)*step;
+      if(isPace)min=Math.max(.5,min);
+      if(def.key==='heartrate')min=Math.max(30,min);
+      if(def.key==='watts'||def.key==='cadence')min=Math.max(0,min);
+      if(max<=min)max=min+step*4;
+      return {min,max};
+    };
     const plot=()=>{
       if(chart){chart.destroy();chart=null;}
       const selected=available.filter(d=>toggles.querySelector('input[data-stream="'+d.key+'"]')?.checked);
       if(!selected.length){empty.style.display='grid';empty.textContent='Sélectionne une mesure pour afficher une courbe.';return;}
       empty.style.display='none';const axes={x:{type:'linear',display:true,title:{display:true,text:'Temps écoulé (min)',color:'#a9bdc8'},ticks:{color:'#a9bdc8',maxTicksLimit:8}}};
-      for(const d of selected){const measures=rows.map((r,i)=>d.read(r,i)).filter(x=>finite(x));if(!measures.length)continue;const low=Math.min(...measures),high=Math.max(...measures),pad=Math.max(1,(high-low)*.08);
-        const isPace=(d.key==='pace'||d.key==='vap')&&sport!=='velo';const min=d.key==='heartrate'?Math.min(70,Math.floor(low/10)*10-10):Math.max(isPace?1:0,low-pad);
-        axes[d.axis]={type:'linear',display:true,position:d.key==='heartrate'||d.key==='watts'||d.key==='cadence'?'right':'left',min,max:high+pad,reverse:isPace,grid:{drawOnChartArea:d.key===selected[0].key},ticks:{color:'#a9bdc8',maxTicksLimit:6},title:{display:true,text:d.unit,color:chartColors[d.key]||'#7dd3fc'}};
+      for(const d of selected){
+        const {min,max}=bounds(d);const isPace=(d.key==='pace'||d.key==='vap')&&sport!=='velo';
+        axes[d.axis]={type:'linear',display:true,position:d.key==='heartrate'||d.key==='watts'||d.key==='cadence'?'right':'left',min,max,reverse:isPace,grid:{drawOnChartArea:d.key===selected[0].key},ticks:{color:'#a9bdc8',maxTicksLimit:5},title:{display:true,text:d.unit,color:chartColors[d.key]||'#7dd3fc'}};
       }
+      axisNote.textContent=fullScaleCheck.checked
+        ?'\u00c9chelle compl\u00e8te : tous les extr\u00eames mesur\u00e9s, y compris les d\u00e9parts et arr\u00eats, d\u00e9terminent les bornes.'
+        :'\u00c9chelle adapt\u00e9e : bornes calcul\u00e9es sur l\u2019effort utile (apr\u00e8s 60 s, percentiles 3\u201397 et marge de 8 %). La courbe et les donn\u00e9es d\u2019origine sont conserv\u00e9es ; coche \u00c9chelle compl\u00e8te pour examiner les extr\u00eames.';
       const datasets=selected.map(d=>({label:d.label,yAxisID:d.axis,borderColor:chartColors[d.key]||'#7dd3fc',pointRadius:0,borderWidth:2,spanGaps:false,data:sampled.map(({r,i})=>({x:r[0]/60,y:finite(d.read(r,i))?d.read(r,i):null}))}));
       chart=new win.Chart(canvas,{type:'line',data:{datasets},options:{responsive:true,maintainAspectRatio:false,parsing:false,animation:false,interaction:{mode:'nearest',intersect:false},plugins:{legend:{labels:{color:'#dce7f1'}},tooltip:{callbacks:{label:c=>c.dataset.label+' : '+(c.parsed.y==null?'—':(c.dataset.yAxisID==='yPace'||c.dataset.yAxisID==='yVap')&&sport!=='velo'?time(c.parsed.y*60)+'/km':fmt(c.parsed.y,1))}}},scales:axes}});
       win.adDopamineActivityChart=chart;
     };
     for(const el of toggles.querySelectorAll('input[data-stream]')){el.onchange=null;el.addEventListener('change',plot);chartEvents.push([el,plot]);}
+    fullScaleCheck.onchange=plot;
     const averages=doc.getElementById('ad-chart-averages');if(averages){averages.replaceChildren();for(const d of available){const values=rows.map((r,i)=>d.read(r,i)).filter(x=>finite(x));if(!values.length)continue;const first=rows.find(p=>finite(p[1],0)),last=[...rows].reverse().find(p=>finite(p[1],0));const dist=first&&last?last[1]-first[1]:0,elapsed=rows.at(-1)[0]-rows[0][0];let average=values.reduce((a,b)=>a+b,0)/values.length;if(d.key==='pace'&&dist>0&&elapsed>0)average=sport==='velo'?(dist/elapsed)*3.6:elapsed/(dist/1000)/60;const stat=n('span',null,'ad-chart-average');stat.append(n('span',d.label+' '+(d.key==='pace'?'globale (temps écoulé)':'moy. des relevés')+' : '),n('strong',((d.key==='pace'||d.key==='vap')&&sport!=='velo'?time(average*60):fmt(average,1))+' '+d.unit));averages.append(stat);}averages.append(n('span','Calcul local à partir des mesures FIT · allure ponctuelle indicative · temps écoulé, pauses comprises.','ad-chart-average'));}
     plot();
   }
@@ -28949,8 +29029,8 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
        const gain=altitudes[i]-altitudes[lastIndex];if(Math.abs(gain)<8){ascent+=Math.max(0,gain);descent+=Math.max(0,-gain);readings++;}lastIndex=i;
      }
    }
-   $('v926-selection-ascent').textContent=readings?'D+ FIT indicatif : '+Math.round(ascent)+' m':'D+ : à confirmer (IGN/FIT)';
-   $('v926-selection-descent').textContent=readings?'D− FIT indicatif : '+Math.round(descent)+' m':'D− : à confirmer';
+   $('v926-selection-ascent').textContent=readings?'D+ FIT indicatif ('+(v927Direction==='A_B'?'A vers B':'B vers A')+') : '+Math.round(v927Direction==='A_B'?ascent:descent)+' m':'D+ : à confirmer (IGN/FIT)';
+   $('v926-selection-descent').textContent=readings?'D− FIT indicatif ('+(v927Direction==='A_B'?'A vers B':'B vers A')+') : '+Math.round(v927Direction==='A_B'?descent:ascent)+' m':'D− : à confirmer';
    const sport=String(source.sport||'');
    v927Current={start,end,distanceM:total,ascent:readings?ascent:null,descent:readings?descent:null,
      elevationStart:Number.isFinite(altitudes?.[start-1])?altitudes[start-1]:null,
@@ -29019,7 +29099,7 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
      full=win.L.polyline(record.points,{color:'#38bdf8',opacity:.8,weight:3}).addTo(map);
      map.fitBounds(full.getBounds(),{padding:[24,24],maxZoom:15,animate:false});
      const len=record.points.length;
-     $('v923-start').max=String(len-1);$('v923-start').value='1';
+     $('v923-start').min='1';$('v923-start').max=String(len-1);$('v923-start').value='1';
      $('v923-end').min='2';$('v923-end').max=String(len);$('v923-end').value=String(len);
      $('v923-preview-controls').hidden=false;choose('start');
      map.on('click',ev=>{if(!valid(id,uid))return;const idx=closest(ev.latlng);if(idx===null){status('Clique plus près du tracé pour choisir le point.',true);return;}setIndex(mode,idx);if(mode==='start')choose('end');});
@@ -29294,11 +29374,8 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
  const view=()=>root.DopamineActivitySegmentV923;
  const norm=str=>String(str||'').trim().replace(/\s+/g,' ');
  function neutralName(session,direction){
-   let title=norm(session?.title||'');
-   if(!title||/^(s[eé]ance|sortie|course|v[eé]lo|activit[eé]|running)\b/i.test(title))title='Mon parcours';
-   title=title.replace(/^(la |le |l['’])?(mont[eé]e|descente)\s+(de |du |des |d['’])?/i,'').trim();
-   if(!title)title='Mon parcours';
-   return (title.length>68?title.slice(0,68):title)+' · sens '+(direction==='A_B'?'A vers B':'B vers A');
+   // The workout's personal title is not a geographical segment name.
+   return direction==='A_B'?'Segment A vers B \u2014 lieu \u00e0 pr\u00e9ciser':'Segment B vers A \u2014 lieu \u00e0 pr\u00e9ciser';
  }
  function reverseWord(value){
    const s=norm(value);
@@ -29308,34 +29385,33 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
    return null;
  }
  function climbing(d){
-   if(!d||!Number.isFinite(d.elevationStart)||!Number.isFinite(d.elevationEnd))return null;
-   const delta=d.elevationEnd-d.elevationStart,threshold=Math.max(15,d.distanceM*0.015);
-   return Math.abs(delta)>=threshold?Math.sign(delta):0;
+   if(!d)return null;
+   const plus=Number(d.ascent),minus=Number(d.descent),length=Number(d.distanceM)||0;
+   const delta=Number(d.elevationEnd)-Number(d.elevationStart);
+   const threshold=Math.max(10,Math.min(20,length*.018));
+   // Relative net gain is considered only when it is supported by FIT elevation.
+   if(Number.isFinite(plus)&&Number.isFinite(minus)&&plus>=0&&minus>=0&&Math.abs(plus-minus)>=threshold)return Math.sign(plus-minus);
+   if(Number.isFinite(d.elevationStart)&&Number.isFinite(d.elevationEnd)&&Math.abs(delta)>=threshold)return Math.sign(delta);
+   return Number.isFinite(plus)&&Number.isFinite(minus)||Number.isFinite(delta)?0:null;
  }
  function fitNames(d,s,force=false){
    if(!inputA||!inputB)return;
-   if(force){dirty={A_B:false,B_A:false};}
-   const sign=climbing(d),base=norm(s?.title)||'Mon parcours';
-   const hasX=/mont[eé]e|descente/i.test(base);
-   let ab=neutralName(s,'A_B'),ba=neutralName(s,'B_A');
-   if(hasX&&sign!==0&&sign!==null){
-     ab=base.slice(0,100);ba=reverseWord(base)||ba;
-   }else if(sign===1||sign===-1){
-     const local=neutralName(s,'A_B').replace(/ · sens A vers B$/,'').replace(/^(la |le |l['’])?(mont[eé]e|descente)\s+(de |du |des |d['’])?/i,'').trim();
-     ab=(sign>0?'La montée de ':'La descente de ')+local;
-     ba=(sign>0?'La descente de ':'La montée de ')+local;
-   }
-   if(!dirty.A_B)inputA.value=ab.slice(0,100);
-   if(!dirty.B_A)inputB.value=ba.slice(0,100);
+   if(force)dirty={A_B:false,B_A:false};
+   const sign=climbing(d);
+   const placeholder='[nom du lieu]';
+   const ab=sign===1?'La mont\u00e9e de '+placeholder:sign===-1?'La descente de '+placeholder:neutralName(s,'A_B');
+   const ba=sign===1?'La descente de '+placeholder:sign===-1?'La mont\u00e9e de '+placeholder:neutralName(s,'B_A');
+   if(!dirty.A_B)inputA.value=ab;
+   if(!dirty.B_A)inputB.value=ba;
    const warnA=$('v927-warn-a'),warnB=$('v927-warn-b');
    if(warnA&&warnB){
-     const wrongA=(sign===1&&/descente/i.test(inputA.value))||(sign===-1&&/mont[eé]e/i.test(inputA.value));
-     const wrongB=(sign===1&&/mont[eé]e/i.test(inputB.value))||(sign===-1&&/descente/i.test(inputB.value));
-     warnA.textContent=wrongA?'Nom à vérifier : ce sens gagne globalement de l’altitude.':'';
-     warnB.textContent=wrongB?'Nom à vérifier : ce sens perd globalement de l’altitude.':'';
+     const wrongA=(sign===1&&/descente/i.test(inputA.value))||(sign===-1&&/mont[e\u00e9]e/i.test(inputA.value));
+     const wrongB=(sign===1&&/mont[e\u00e9]e/i.test(inputB.value))||(sign===-1&&/descente/i.test(inputB.value));
+     warnA.textContent=wrongA?'Le relief est davantage montant dans ce sens : v\u00e9rifie le nom.':'';
+     warnB.textContent=wrongB?'Le relief est davantage descendant dans ce sens : v\u00e9rifie le nom.':'';
      if(sign===0||sign===null){
-       if(/mont[eé]e|descente/i.test(inputA.value))warnA.textContent='Relief insuffisamment contrasté pour confirmer montée/descente.';
-       if(/mont[eé]e|descente/i.test(inputB.value))warnB.textContent='Relief insuffisamment contrasté pour confirmer montée/descente.';
+       if(/mont[e\u00e9]e|descente/i.test(inputA.value))warnA.textContent='Le relief ne suffit pas pour garantir le mot mont\u00e9e ou descente.';
+       if(/mont[e\u00e9]e|descente/i.test(inputB.value))warnB.textContent='Le relief ne suffit pas pour garantir le mot mont\u00e9e ou descente.';
      }
    }
  }
@@ -29420,17 +29496,16 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
    const start=selection.start,end=selection.end,key=sessionId()+'|'+start+'|'+end;
    if(submit.disabled)return;
    const a=norm(inputA.value),b=norm(inputB.value);
-   if(a.length<3||b.length<3||a.length>100||b.length>100||a.toLocaleLowerCase('fr')===b.toLocaleLowerCase('fr')){textStatus('Renseigne deux noms distincts de 3 à 100 caractères.','error');return;}
+   if(a.length<3||b.length<3||a.length>100||b.length>100||a.toLocaleLowerCase('fr')===b.toLocaleLowerCase('fr')||/\[nom du lieu\]|lieu \u00e0 pr\u00e9ciser/i.test(a)||/\[nom du lieu\]|lieu \u00e0 pr\u00e9ciser/i.test(b)){textStatus('Renseigne un lieu r\u00e9el dans chacun des deux noms ; pas seulement le titre de la s\u00e9ance.','error');return;}
    if(!checkA.checked||!checkB.checked){textStatus('Confirme la sécurité de chaque direction avant la soumission.','error');return;}
    const map=$('v923-segment-map');if(!map?.querySelector('.leaflet-tile-loaded')){textStatus('Fond OpenStreetMap non confirmé. Recharge les tuiles et vérifie le tracé sur la carte avant de soumettre.','error');return;}
    const sid=sessionId(),s=currentSession();
    if(!s||String(s.user_id||'')!==owner()){textStatus('La séance sélectionnée n’appartient pas au compte connecté.','error');return;}
-   if(doc.getElementById('edit-session-modal')?.dataset?.sheetMode!=='inspect'){
-     textStatus('Enregistre ou annule les modifications de la séance puis passe en consultation avant de soumettre.','error');return;
-   }
+   // The paired-segment RPC is independent of the edit form. No session save is called here.
    if(!root.confirm('Tu vas soumettre ENSEMBLE deux segments :\n\nA → B : '+a+'\nB → A : '+b+'\n\nIls resteront privés en attendant deux décisions de modération indépendantes. Confirmer ?'))return;
    const c=client();if(!c?.rpc||!c?.auth){textStatus('Connexion Supabase indisponible. Aucune soumission réalisée.','error');return;}
    busy=true;submit.disabled=true;textStatus('Envoi des deux propositions à Supabase…');
+   let completedMessage='';
    try{
      const auth=await c.auth.getUser();if(auth.error||String(auth.data?.user?.id||'')!==owner())throw Error('Connexion expirée : reconnecte-toi.');
      if(sid!==sessionId()||key!==sessionId()+'|'+(choice()?.start)+'|'+(choice()?.end))throw Error('La portion a changé : vérifie-la de nouveau.');
@@ -29442,12 +29517,13 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
      const response=result.data||{};
      if(!['submitted','already_submitted'].includes(response.status))throw Error('Réponse de soumission inattendue : vérifie la liste privée avant de réessayer.');
      sentKey=key;
-     textStatus((response.status==='already_submitted'?'Cette portion a déjà été soumise. ':'Les deux propositions sont sauvegardées. ')+
-       'ID paire : '+String(response.pairId||'—')+'. Elles restent privées et attendent une modération distincte. Aucun chrono publié.','success');
+     completedMessage=(response.status==='already_submitted'?'Cette portion a déjà été soumise. ':'Les deux propositions sont sauvegardées. ')+
+       'ID paire : '+String(response.pairId||'—')+'. Elles restent privées et attendent une modération distincte. Aucun chrono publié.';
+     textStatus(completedMessage,'success');
      doc.dispatchEvent(new CustomEvent('dopamine:v927-pair-submitted',{detail:{sessionId:sid,pairId:String(response.pairId||'')}}));
      root.showDopamineSaveToast?.('Les deux sens ont été soumis aux modérateurs.','success');
    }catch(error){textStatus('Soumission impossible : '+String(error?.message||'Erreur inconnue').slice(0,240)+'. Aucune nouvelle séance ni XP ajouté.','error');}
-   finally{busy=false;refresh(choice());}
+   finally{busy=false;refresh(choice());if(completedMessage)textStatus(completedMessage,'success');}
  }
  async function updateEffortsPairs(){
    const host=$('ad-segments-body')?.closest('.ad-card');if(!host||!host.isConnected)return;
@@ -29642,11 +29718,25 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
  let token=0;
  function paint(card,type,reverse=false){
    const lines=Array.from(card.querySelectorAll('.dng-zone-line'));
-   if(reverse)for(const l of [...lines].reverse())card.append(l);
+   if(reverse&&card.dataset.v928Reordered!=='yes'){
+     for(const line of [...lines].reverse())card.append(line);
+     card.dataset.v928Reordered='yes';
+   }
    const active=Array.from(card.querySelectorAll('.dng-zone-line'));
    for(const [i,row] of active.entries()){
-     const fill=row.querySelector('.dng-zone-fill');if(fill)fill.style.setProperty('background-color',palettes[type][Math.min(4,Math.floor(i*5/Math.max(1,active.length)))],'important');
-     const span=row.querySelector('.dng-zone-head>span');if(span&&!/^Z\d+\b/.test(span.textContent||''))span.textContent='Plage '+(i+1)+' · '+span.textContent;
+     const fill=row.querySelector('.dng-zone-fill');
+     if(fill)fill.style.setProperty('background-color',palettes[type][Math.min(4,Math.floor(i*5/Math.max(1,active.length)))],'important');
+     const span=row.querySelector('.dng-zone-head>span');
+     if(span){
+       let clean=String(span.textContent||'').trim();
+       // Remove repeated numbered labels, including an isolated "Z1".
+       for(let j=0;j<8;j++){
+         const next=clean.replace(/^(?:Plage\s*\d+|Z\d+)(?:\s*[-\u2013\u2014:\u00b7]\s*|\s*$)/i,'').trim();
+         if(next===clean)break;
+         clean=next;
+       }
+       span.textContent='Z'+(i+1)+(clean?' \u00b7 '+clean:'');
+     }
    }
    card.dataset.zoneType=type;
  }
@@ -29677,13 +29767,40 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
    const tip=$('ad-coach-tip');if(!tip)return;
    const card=tip.closest('.dco-coach-card');if(!card)return;
    const zones=Array.from(doc.querySelectorAll('#dopamine-session-sheet [data-panel="zones"] .dng-zone'));
-   const result=E('div',null,'v927-zone-coach-grid');
-   const blocks=[['hr','Fréquence cardiaque','Temps dans les cinq zones réellement couvertes. Le seuil FCmax reste propre à chaque discipline.'],['pace','Allure / vitesse','Comparer les efforts rapides et lents sans mélanger min/km de course et km/h à vélo.'],['power','Puissance','Lecture de la charge en watts ; une FTP vélo ne remplace jamais un seuil de puissance en course.'],['summary','Synthèse du Coach','Interprétation des zones disponibles, des pauses et des mesures réellement enregistrées.']];
-   const exists=k=>zones.some(z=>z.dataset.zoneType===k);
-   for(const [key,title,description] of blocks){if(key!=='summary'&&!exists(key))continue;
-     const part=E('section');part.append(E('h4',title),E('p',description));result.append(part);
+   const forType=kind=>zones.find(z=>z.dataset.zoneType===kind);
+   function dominant(kind){
+     const zone=forType(kind);if(!zone)return null;
+     const rows=Array.from(zone.querySelectorAll('.dng-zone-line')).map(row=>{
+       const label=row.querySelector('.dng-zone-head>span')?.textContent?.trim()||'';
+       const reading=row.querySelector('.dng-zone-head>strong')?.textContent?.trim()||'';
+       const match=reading.match(/([\d.,]+)\s*%/);
+       return {label,reading,pct:match?Number(match[1].replace(',','.')):NaN};
+     }).filter(r=>Number.isFinite(r.pct));
+     if(!rows.length)return null;
+     return rows.reduce((a,b)=>a.pct>=b.pct?a:b);
    }
-   if(!result.children.length)result.append(E('p','Aucune mesure de zone exploitable pour cette séance.'));
+   const result=E('div',null,'v927-zone-coach-grid');
+   const segments=[
+     ['Fr\u00e9quence cardiaque','hr','Le cardio ne permet pas de d\u00e9duire l\u2019intensit\u00e9 sans le seuil propre \u00e0 cette discipline.'],
+     ['Allure / vitesse','pace','Ces tranches sont descriptives et ne remplacent pas les seuils personnalis\u00e9s.'],
+     ['Puissance','power','Les watts ne se comparent pas directement entre la course et le v\u00e9lo.']
+   ];
+   for(const [title,kind,additional] of segments){
+     const zone=forType(kind);if(!zone)continue;
+     const top=dominant(kind);
+     const part=E('section');part.append(E('h4',title));
+     part.append(E('p',top?'Plage dominante : '+top.label+' \u2014 '+top.reading+'.':'Mesures pr\u00e9sentes mais r\u00e9partition non calculable.'));
+     part.append(E('p',additional));result.append(part);
+   }
+   const summary=E('section');summary.append(E('h4','Synth\u00e8se des zones'));
+   const noted=segments.filter(([title,kind])=>forType(kind)).map(([title])=>title.toLowerCase());
+   const readable=noted.length?'Mesures analys\u00e9es : '+noted.join(', ')+'. ':'Pas assez de relev\u00e9s pour analyser les zones. ';
+   summary.append(E('p',readable+'Les p\u00e9riodes sans relev\u00e9 valide et les pauses sont exclues des pourcentages de couverture.'));
+   const sessionId=String(root.getActiveEditingSessionId?.()||root.currentEditingSessionId||'');
+   const session=root.findDopamineSessionById?.(sessionId)||root.appData?.sessionsHistory?.find(s=>String(s.id)===sessionId);
+   if(session?.rpe!=null&&Number.isFinite(Number(session.rpe)))summary.append(E('p','Effort ressenti : '+session.rpe+'/10. Compare cette perception au temps mesur\u00e9 dans chaque zone.'));
+   summary.append(E('p','Interpr\u00e9tation locale \u00e0 partir des mesures disponibles ; pas de diagnostic ni de recommandation sans donn\u00e9es suffisantes.'));
+   result.append(summary);
    tip.replaceChildren(result);
  }
  function dynamicsCard(stream,sport){
@@ -29774,6 +29891,42 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
 })(window,document);
 
 </script>
+
+
+<style id="dopamine-v9272-user-qa-fixes">
+/* Shared header: original file action above two inline date/time badges. */
+#dopamine-session-sheet .ad-header{align-items:flex-end!important}
+#dopamine-session-sheet .ad-title-wrap{flex:1 1 350px;min-width:190px}
+#dopamine-session-sheet .ad-datetime-wrap{
+ display:grid!important;grid-template-columns:max-content max-content!important;
+ align-items:end!important;justify-content:end!important;justify-items:end!important;
+ gap:6px 7px!important;flex-direction:unset!important;flex-shrink:0
+}
+#dopamine-session-sheet .ad-datetime-wrap>.v927-file-header{
+ grid-column:1/-1;justify-self:end;align-self:end;margin:0 0 2px!important;
+ width:auto!important
+}
+#dopamine-session-sheet .ad-datetime-wrap>.ad-datetime-badge{margin:0;white-space:nowrap;min-width:0}
+#dopamine-session-sheet .ad-datetime-wrap .v927-file-header #dps-sheet-open{
+ width:auto!important;min-height:35px;padding:7px 10px
+}
+/* The segment workflow is independent of saving, deleting or exporting the activity. */
+#edit-session-modal #dopamine-session-sheet:has(.ad-panel[data-panel="segment-creation"].is-active) .ad-footer{display:none!important}
+#dopamine-session-sheet .ad-panel[data-panel="segment-creation"] .v928-independent-note{
+ border-left:3px solid #34d399;background:#12332c;color:#d9fff1;
+ border-radius:8px;padding:9px 13px;font-size:12px;line-height:1.55;margin-bottom:12px
+}
+/* More vertical map space without changing its existing width. */
+#dopamine-session-sheet #v923-segment-map{height:540px!important;min-height:380px!important}
+#dopamine-session-sheet .v928-axis-label{display:inline-flex!important;align-items:center;gap:5px;font-size:12px;border:1px solid #385f76;border-radius:8px;padding:7px 9px;margin:3px 4px;background:#152838;color:#dfedfa}
+#dopamine-session-sheet #v928-axis-note{font-size:12px;color:#c7e4f2;margin:8px 0;line-height:1.5}
+@media(max-width:700px){
+ #dopamine-session-sheet .ad-header{align-items:flex-start!important}
+ #dopamine-session-sheet .ad-title-wrap{flex-basis:100%}
+ #dopamine-session-sheet .ad-datetime-wrap{margin-left:auto}
+ #dopamine-session-sheet #v923-segment-map{height:340px!important;min-height:300px!important}
+}
+</style>
 
 </body>
 </html>
