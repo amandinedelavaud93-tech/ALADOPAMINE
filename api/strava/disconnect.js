@@ -1,7 +1,7 @@
 
 'use strict';
 
-import B from '../../lib/strava-backend.cjs';
+import B from './_backend.cjs';
 
 export default async function handler(req, res) {
   return B.withRoute(req, res, 'POST', async cfg => {
