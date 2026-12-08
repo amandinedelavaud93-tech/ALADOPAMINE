@@ -5679,7 +5679,8 @@ if (removedManualsCount > 0) {
       if (typeof renderChart === 'function') renderChart();
       if (typeof renderHomeCalendar === 'function') renderHomeCalendar();
       if (typeof saveAppData === 'function') saveAppData();
-      alert(`${importedCount} nouvelle(s) séance(s) importée(s), ${mergedCount} doublon(s) fusionné(s) et ${ambiguousCount} correspondance(s) ambiguë(s) laissée(s) en attente pour éviter un doublon.`);
+      const links=window.DopamineUnifiedSourcesV929?.analyze?.(appData.sessionsHistory)?.links?.length || 0;
+      alert(`${importedCount} ligne(s) Strava importée(s), ${links} rapprochement(s) logique(s) avec des fichiers originaux. Les données Garmin, les séances Strava et les GPS restent conservés séparément ; les totaux sont consolidés.`);
 if (removedManualsCount > 0) {
 alert(`${removedManualsCount} séance(s) manuelle(s) supprimée(s) ou fusionnée(s) car une séance similaire a été synchronisée (Strava ou autre outil).`);}
     } else if (ambiguousCount > 0) {
@@ -9659,13 +9660,14 @@ function dopamineEditClock(id){const s=findDopamineSessionById(id);if(!s)return;
         const safeId = escapeHTML(s.id ?? '');
         const escapedIdArg = String(s.id ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
         const safeTitle = escapeHTML(s.title || 'Séance');
+        const linkedSources = window.DopamineUnifiedSourcesV929?.renderSourceLabel?.(s,appData.sessionsHistory||[]) || '';
         container.innerHTML += `
  <div class="history-card ${
     dopamineIsOfficialCompetition(s)
         ? 'dopamine-race-outline'
         : ''
 }" data-session-id="${safeId}">
-            <div style="min-width:0;flex:1;"><button type="button" onclick="event.stopPropagation(); if(typeof inspectDopamineSession==='function'){inspectDopamineSession('${escapedIdArg}');}else if(typeof openEditSession==='function'){openEditSession('${escapedIdArg}');}" style="background:none;border:none;padding:0;margin:0;font:inherit;font-weight:700;color:var(--text-main);cursor:pointer;text-align:left;text-decoration:underline;" title="Consulter cette activité">${safeTitle}</button>${isSessionMissingUsefulInfo(s) ? '<div style="display:inline-block;margin-left:6px;padding:2px 6px;border-radius:6px;background:rgba(249,115,22,.15);color:#fb923c;font-size:.62rem;font-weight:700;">À compléter</div>' : ''}<div style="font-size:0.65rem; color:var(--text-sub);">${escapeHTML(s.date)} • ${escapeHTML(dopamineActivityClock(s).slice(0,5)||'Heure non renseignée')} • ${escapeHTML(s.duration)}</div>${window.DopamineSourceLabels?.badge(s)||''}${metricLine ? `<div style="font-size:0.68rem;color:var(--bike-orange);margin-top:4px;">${escapeHTML(metricLine)}</div>` : ''}${feedback ? `<div style="font-size:0.72rem;color:var(--text-sub);margin-top:5px;overflow-wrap:anywhere;">${feedback}</div>` : ''}</div>
+            <div style="min-width:0;flex:1;"><button type="button" onclick="event.stopPropagation(); if(typeof inspectDopamineSession==='function'){inspectDopamineSession('${escapedIdArg}');}else if(typeof openEditSession==='function'){openEditSession('${escapedIdArg}');}" style="background:none;border:none;padding:0;margin:0;font:inherit;font-weight:700;color:var(--text-main);cursor:pointer;text-align:left;text-decoration:underline;" title="Consulter cette activité">${safeTitle}</button>${isSessionMissingUsefulInfo(s) ? '<div style="display:inline-block;margin-left:6px;padding:2px 6px;border-radius:6px;background:rgba(249,115,22,.15);color:#fb923c;font-size:.62rem;font-weight:700;">À compléter</div>' : ''}<div style="font-size:0.65rem; color:var(--text-sub);">${escapeHTML(s.date)} • ${escapeHTML(dopamineActivityClock(s).slice(0,5)||'Heure non renseignée')} • ${escapeHTML(s.duration)}</div>${window.DopamineSourceLabels?.badge(s)||''}${linkedSources?'<div style="font-size:.68rem;color:#68dfc1">Sources liées : '+escapeHTML(linkedSources)+' · Garmin prioritaire</div>':''}${metricLine ? `<div style="font-size:0.68rem;color:var(--bike-orange);margin-top:4px;">${escapeHTML(metricLine)}</div>` : ''}${feedback ? `<div style="font-size:0.72rem;color:var(--text-sub);margin-top:5px;overflow-wrap:anywhere;">${feedback}</div>` : ''}</div>
             <div style="display:flex; align-items:center; gap:8px;">
               <div style="text-align:right;"><strong style="color:var(--bike-orange);">${escapeHTML(s.distance)}</strong><div style="font-size:0.65rem; color:var(--xp-gold);">+${escapeHTML(s.xp)} XP</div></div>
               <button type="button" class="medal-tab" title="Modifier cette activité" aria-label="Modifier cette activité" onclick="event.stopPropagation(); openEditSession('${escapedIdArg}')"><i class="fa-solid fa-pen"></i></button><button type="button" class="btn-delete-session" onclick="event.stopPropagation(); deleteSession('${escapedIdArg}')"><i class="fa-solid fa-trash"></i></button>
@@ -10610,9 +10612,10 @@ async function refreshFriendHub(){
         dopamineFeedState={user,context:ctx,request,loading:true,sessions:[],
           autoPublish:prefRes.data?.auto_publish===true,
           extraProfiles:authors,
-          posts:posts.map(p=>({...p,author:authors[String(p.user_id)]||{username:'Sportif'},
+          posts:(window.DopamineUnifiedSourcesV929?.groupFeedPosts?.(posts.map(p=>({...p,author:authors[String(p.user_id)]||{username:'Sportif'},
             likes:likes.filter(l=>String(l.post_id)===String(p.id)),
-            comments:comments.filter(c=>String(c.post_id)===String(p.id))}))};
+            comments:comments.filter(c=>String(c.post_id)===String(p.id))})),ctx.data.sessionsHistory||[],ctx.owner)
+            || posts.map(p=>({...p,author:authors[String(p.user_id)]||{username:'Sportif'},likes:likes.filter(l=>String(l.post_id)===String(p.id)),comments:comments.filter(c=>String(c.post_id)===String(p.id))}))) };
         renderDopamineFeed();
       }catch(error){
         if(!ctx||S.sameAccount(ctx))content.innerHTML='<div class="df-error">'+dopamineEscape(error.message||'Fil indisponible.')+'</div><button class="df-btn" type="button" onclick="refreshDopamineFeed()">Réessayer</button>';
@@ -10631,7 +10634,7 @@ async function refreshFriendHub(){
         <div class="df-muted" style="margin-top:8px;line-height:1.55">
           Désactivé par défaut. Réservé aux profils publics vérifiés par Dopamine.
           Uniquement les nouvelles séances publiques saisies manuellement ou issues d'un fichier Garmin original, sans GPS ni notes privées.
-          Les 743 séances historiques ne sont pas publiées rétroactivement.
+          Les séances historiques ne sont pas publiées rétroactivement.
           Désactiver rend privées les anciennes publications communautaires, même en cas de réactivation ultérieure. Tes séances restent enregistrées.
         </div>
       </section>`;
@@ -10649,6 +10652,8 @@ async function refreshFriendHub(){
         }).join('');
         const mine=String(post.user_id)===String(state.user?.id);
         const title=dopamineEscape(post.title||dopamineSportLabel(post.sport));
+        const sourceLabel=post._fused?'Garmin / Strava : une seule activité, publications et interactions conservées':
+          post._sourceKinds?.length>1?'Sources liées : '+post._sourceKinds.map(v=>v.replace('_original','').replace('_api','')).join(' + '):'';
         const titleHtml=mine?`<button type="button" class="df-post-title" style="background:none;border:0;padding:0;color:inherit;cursor:pointer;text-align:left" onclick="openDopamineSessionFromPost('${dopamineEscape(post.session_id)}')">${title}</button>`
           :`<div class="df-post-title">${title}</div>`;
         return `<article class="df-post">
@@ -10656,9 +10661,10 @@ async function refreshFriendHub(){
           <div class="df-post-top">${avatar?`<img class="df-avatar" src="${dopamineEscape(avatar)}" alt="">`:'<div class="df-avatar" style="display:grid;place-items:center"><i class="fa-solid fa-user"></i></div>'}
             <div><button type="button" class="df-author" style="background:none;border:0;padding:0;color:inherit;font:inherit;font-weight:800;cursor:pointer;text-align:left" onclick="openDopamineAthleteProfileFromFeed('${dopamineEscape(post.user_id)}')">${dopamineEscape(author.username||'Sportif')}</button>
             <div class="df-muted">${dopamineEscape(date)} · ${post.audience==='private'?'Privée (toi seul)':'Communauté'}</div></div></div>
-          ${titleHtml}<div class="df-muted">${dopamineEscape(dopamineSportLabel(post.sport))}</div>
+          ${titleHtml}<div class="df-muted">${dopamineEscape(dopamineSportLabel(post.sport))}${sourceLabel?' · '+dopamineEscape(sourceLabel):''}</div>
           ${stats?`<div class="df-stats">${stats}</div>`:''}
           ${post.comment?`<div class="df-post-comment">${dopamineEscape(post.comment)}</div>`:''}
+          ${(post._mergedPublicationComments||[]).map(c=>`<div class="df-post-comment">${dopamineEscape(c)}</div>`).join('')}
           ${photo?`<img class="df-post-photo" src="${dopamineEscape(photo)}" alt="Photo de séance" loading="lazy">`:''}
           <div class="df-post-actions"><button class="df-btn" type="button" onclick="toggleDopamineLike('${dopamineEscape(post.id)}')"><i class="fa-${liked?'solid':'regular'} fa-heart" style="color:${liked?'#ef4444':'inherit'}"></i> ${liked?'Je n’aime plus':'J’aime'} · ${post.likes.length}</button>
             <span class="df-muted">${post.comments.length} commentaire(s)</span></div>
@@ -10742,7 +10748,8 @@ async function refreshFriendHub(){
       } catch (err) { alert('Impossible de charger ce profil : ' + (err.message || 'erreur')); }
     }
     function openDopamineSessionFromPost(sessionId) {
-      const session = (appData.sessionsHistory || []).find(s => String(s.supabaseId || s.id) === String(sessionId) || String(s.id) === String(sessionId));
+      const canonical=window.DopamineUnifiedSourcesV929?.resolution?.(appData.sessionsHistory||[])?.key?.(sessionId)||String(sessionId);
+      const session = (appData.sessionsHistory || []).find(s => String(s.supabaseId || s.id) === String(canonical) || String(s.id) === String(canonical));
       if (session) { openEditSession(session.id); return; }
       alert('Cette séance est visible dans le fil, mais son détail local n’est pas chargé. Recharge tes séances depuis Supabase.');
     }
@@ -10770,9 +10777,21 @@ async function refreshFriendHub(){
       const S=window.DopamineSourceIsolation;let ctx;
       try{
         ctx=S.capture();await sourceIsolationVerifyFeedPost(ctx,postId);
-        const lookup=await ctx.client.from('feed_likes').select('id').eq('post_id',postId).eq('user_id',ctx.owner);S.assert(ctx);if(lookup.error)throw new Error('Cette interaction ne peut pas être vérifiée.');
-        const result=lookup.data?.length?await ctx.client.from('feed_likes').delete().eq('post_id',postId).eq('user_id',ctx.owner):await ctx.client.from('feed_likes').insert({post_id:postId,user_id:ctx.owner});S.assert(ctx);
-        if(result.error)throw new Error('La modification n’a pas été enregistrée.');await refreshDopamineFeed();
+        const grouped=dopamineFeedState.posts.find(p=>String(p.id)===String(postId));
+        const affected=(grouped?grouped._rawLikes||grouped.likes||[]:[]).filter(l=>String(l.user_id)===ctx.owner);
+        if(affected.length){
+          // Un seul clic retire uniquement les propres likes sur les publications liees.
+          for(const targetId of [...new Set(affected.map(l=>String(l.post_id)))]){
+            const result=await ctx.client.from('feed_likes').delete().eq('post_id',targetId).eq('user_id',ctx.owner);
+            S.assert(ctx);if(result.error)throw new Error('Impossible de retirer le like sur une publication liée.');
+          }
+        }else{
+          const lookup=await ctx.client.from('feed_likes').select('id').eq('post_id',postId).eq('user_id',ctx.owner);S.assert(ctx);
+          if(lookup.error)throw new Error('Cette interaction ne peut pas être vérifiée.');
+          const result=lookup.data?.length?await ctx.client.from('feed_likes').delete().eq('post_id',postId).eq('user_id',ctx.owner):await ctx.client.from('feed_likes').insert({post_id:postId,user_id:ctx.owner});
+          S.assert(ctx);if(result.error)throw new Error('La modification n’a pas été enregistrée.');
+        }
+        await refreshDopamineFeed();
       }catch(error){if(!ctx||S.sameAccount(ctx))alert(error.message||'Interaction indisponible.');}
     }
     async function addDopamineComment(event,postId) {
