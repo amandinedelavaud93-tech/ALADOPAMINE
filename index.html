@@ -2536,6 +2536,13 @@ header .nav-actions {gap:5px!important;min-width:0;}
  #view-gps .dcs-v917-counter{flex-basis:40px}
 }
 </style>
+
+<style id="dopamine-v922-garmin-chooser-style">
+#das-activity-source .das-probable{border:2px solid #2dd4bf!important;background:rgba(13,148,136,.12)!important;}
+#das-activity-source .das-match-hint{color:#7eead6!important;font-weight:650;font-size:.78rem;line-height:1.45;}
+#das-activity-source .das-from-garmin{scroll-margin-top:100px;}
+#das-activity-source .das-activity button{min-height:40px;}
+</style>
 </head>
 <body>
 
@@ -17069,8 +17076,8 @@ dialog.dn89-panel.dn-center.dn-inbox{
     if(!object(value))throw failure('invalid_metadata','Les informations d’origine de ce parcours sont invalides.');
     rejectStrava(value);
     if(Object.keys(value).length===0)return {};
-    if(value.schemaVersion!==1||!['activity_file','personal_gpx'].includes(value.kind)||!FORMATS.has(value.importFormat))throw failure('invalid_metadata','Les informations d’origine de ce parcours ne sont pas reconnues.');
-    if(value.kind==='personal_gpx'&&value.importFormat!=='gpx')throw failure('invalid_metadata','Ce parcours ne correspond pas à un GPX personnel.');
+    if(value.schemaVersion!==1||!['activity_file','personal_gpx','personal_file'].includes(value.kind)||!FORMATS.has(value.importFormat))throw failure('invalid_metadata','Les informations d’origine de ce parcours ne sont pas reconnues.');
+    if((value.kind==='personal_gpx'&&value.importFormat!=='gpx')||(value.kind==='personal_file'&&!['fit','tcx'].includes(value.importFormat)))throw failure('invalid_metadata','Ce parcours ne correspond pas à un format de fichier personnel autorisé.');
     const out={schemaVersion:1,kind:value.kind,importFormat:value.importFormat};
     if(value.kind==='activity_file')out.activityId=String(requireId(value.activityId));
     if(own(value,'fileSha256')){
@@ -17496,11 +17503,11 @@ dialog.dn89-panel.dn-center.dn-inbox{
           <div class="dns-step"><span>1</span><h3>Choisir mon tracé</h3></div>
           <div class="das-source-choice" role="group" aria-label="Source du tracé">
             <button type="button" class="dns-button" id="das-source-activity" aria-pressed="false"><strong>Depuis une de mes activités</strong><span>GPS déjà conservé dans mon compte</span></button>
-            <button type="button" class="dns-button" id="das-source-file" aria-pressed="true"><strong>Importer un GPX personnel</strong><span>Choisir un fichier sur cet ordinateur</span></button>
+            <button type="button" class="dns-button" id="das-source-file" aria-pressed="true"><strong>Importer un FIT, GPX ou TCX personnel</strong><span>Choisir le fichier original sur cet ordinateur</span></button>
           </div>
           <div id="das-file-source">
-          <label for="dns-file" class="dns-upload"><strong>Importer un GPX personnel</strong><small>Depuis ta montre, ton compteur ou un parcours que tu as dessiné.</small><input id="dns-file" type="file" accept=".gpx,application/gpx+xml,application/xml" required><small>5 Mo maximum · un tracé continu · 10 000 points maximum</small></label>
-          <details class="dns-file-help"><summary>Où trouver mon GPX ?</summary><p>Utilise le fichier de ta montre ou de ton compteur, ou celui de son service fabricant.</p><p>Pour une sortie enregistrée par ta Garmin : site Garmin Connect → Activités → ta sortie → engrenage → Exporter en GPX. Aucun nouveau logiciel nécessaire.</p><a href="https://support.garmin.com/fr-FR/?faq=W1TvTPW8JZ6LfJSfK512Q8" target="_blank" rel="noopener noreferrer">Voir l’aide Garmin</a></details>
+          <label for="dns-file" class="dns-upload"><strong>Importer un FIT, GPX ou TCX personnel</strong><small>Fichier original de ta montre ou de Garmin Connect, sans passage par Strava.</small><input id="dns-file" type="file" accept=".fit,.gpx,.tcx" required><small>8 Mo maximum (GPX : 5 Mo) · tracé continu · 10 000 points maximum</small></label>
+          <details class="dns-file-help"><summary>Où trouver mon fichier Garmin FIT, GPX ou TCX ?</summary><p>Utilise le fichier de ta montre ou de ton compteur, ou celui de son service fabricant.</p><p>Pour une sortie enregistrée par ta Garmin : site Garmin Connect → Activités → ta sortie → engrenage → Exporter le fichier original (FIT), ou exporter en GPX. Aucun nouveau logiciel nécessaire.</p><a href="https://support.garmin.com/fr-FR/?faq=W1TvTPW8JZ6LfJSfK512Q8" target="_blank" rel="noopener noreferrer">Voir l’aide Garmin</a></details>
           </div><div id="das-activity-source" hidden></div><p id="dns-file-info" class="dns-muted"></p>
           <label class="dns-check"><input id="dns-rights" type="checkbox" required><span>Ce tracé vient de mon fichier personnel, de mon appareil ou de mon propre parcours. Il ne provient pas de Strava et je suis autorisé à créer cette portion.</span></label>
           <div class="dns-step"><span>2</span><h3>Définir mon segment</h3></div>
@@ -17596,10 +17603,27 @@ dialog.dn89-panel.dn-center.dn-inbox{
     checkAccount();activitySequence++;traceSource='file';sourceMetadata={};$('dns-file').required=true;const token=++fileSequence,uid=account();draftOwner=uid;revision++;pendingPayload=null;
     points=[];projected=[];$('dns-range').hidden=true;$('dns-map-actions').hidden=true;$('dns-rights').checked=false;renderPreview();
     try{
-      const file=$('dns-file').files?.[0];if(!file){status('Choisis un fichier GPX.');return;}
-      if(file.size>C.MAX_BYTES)throw new Error('Le fichier GPX dépasse 5 Mo.');
-      const text=await file.text();if(!syncCreationMode()||token!==fileSequence||account()!==uid)return;
-      const parsed=C.parseGpx(text);if(!window.DopamineActivityTracks?.sourceMetadataFromGpx)throw new Error('Le lecteur de provenance du tracé est indisponible. Recharge la nouvelle version.');sourceMetadata=window.DopamineActivityTracks.sourceMetadataFromGpx(text);points=parsed.points;projected=C.project(points);
+      const file=$('dns-file').files?.[0];if(!file){status('Choisis un FIT, GPX ou TCX personnel.');return;}
+      if(file.size>8*1024*1024)throw new Error('Ce fichier dépasse 8 Mo.');
+      const ext=String(file.name).split('.').pop().toLowerCase();if(!['fit','gpx','tcx'].includes(ext))throw new Error('Choisis un fichier FIT, GPX ou TCX original.');
+      const contents=ext==='fit'?await file.arrayBuffer():await file.text();if(!syncCreationMode()||token!==fileSequence||account()!==uid)return;
+      let parsed;
+      if(ext==='gpx'){
+        parsed=C.parseGpx(contents);
+        if(!window.DopamineActivityTracks?.sourceMetadataFromGpx)throw new Error('Le lecteur de provenance du tracé est indisponible.');
+        sourceMetadata=window.DopamineActivityTracks.sourceMetadataFromGpx(contents);
+      }else{
+        const reader=window.DopamineDirectImportCore;
+        if(!reader?.parse||!reader?.fingerprint)throw new Error('Le lecteur FIT/TCX manque dans cet index.');
+        const imported=reader.parse(contents,file.name);
+        if(!Array.isArray(imported.tracePoints)||imported.tracePoints.length<2)throw new Error('Ce fichier ne contient pas une trace GPS continue. Vérifie que cette sortie extérieure a bien été enregistrée avec le GPS.');
+        if(imported.tracePoints.length>10000)throw new Error('Cette trace comporte plus de 10 000 points : choisis une portion plus courte.');
+        parsed={points:C.validatePoints(imported.tracePoints),name:imported.name};
+        sourceMetadata={schemaVersion:1,kind:'personal_file',importFormat:ext,fileSha256:await reader.fingerprint(contents)};
+        if(imported.deviceAttribution?.manufacturer==='Garmin')sourceMetadata.deviceAttribution=imported.deviceAttribution;
+      }
+      if(!syncCreationMode()||token!==fileSequence||account()!==uid)return;
+      points=parsed.points;projected=C.project(points);
       if(!$('dns-name').value.trim())$('dns-name').value=parsed.name||file.name.replace(/\.gpx$/i,'').slice(0,100);
       $('dns-start').max=$('dns-start-slider').max=points.length-1;$('dns-start').value=$('dns-start-slider').value=1;
       $('dns-end').max=$('dns-end-slider').max=points.length;$('dns-end').value=$('dns-end-slider').value=points.length;
@@ -17750,6 +17774,15 @@ dialog.dn89-panel.dn-center.dn-inbox{
           return streams.openForActivity(String(activityId));
         }
       });
+      if(['course','velo'].includes(record.sport)){
+        const handoff=button('Soumettre cette portion à la validation communautaire',async()=>{
+          if(!same(uid)||selectedRecord?.id!==record.id||detailDialog!==d)return;
+          const start=window.DopamineCommunitySegments?.fromPrivateSegment;
+          if(typeof start!=='function'){status('Le formulaire communautaire n’est pas chargé. Recharge la nouvelle version.','error');return;}
+          closeDetail();await start(record.id);
+        },'dns-button dns-primary');
+        d.append(handoff,node('p','Étape volontaire : tu vérifieras le tracé sur OpenStreetMap et confirmeras sécurité et confidentialité avant l’envoi à la modération. Aucun classement ni XP n’est créé ici.','dns-muted'));
+      }
       d.append(button('Exporter ce segment en GPX',()=>{
         if(!same(uid)||selectedRecord?.id!==record.id)return;
         window.DopaminePrivateGpx.openSegment(record,{isCurrent:()=>same(uid)&&selectedRecord===record&&detailDialog===d,opener:document.activeElement});
@@ -18335,6 +18368,12 @@ window.DopamineFitReader=Object.freeze({readFitMessages,readFitUnsignedField,rea
   }
   const enumValue = (m, id) => unsigned(m, id, 0, 1);
   const u8 = (m, id) => unsigned(m, id, 2, 1);
+  function s8(m, id) {
+    const f=field(m,id);
+    if(!f || (f.baseType&31)!==1 || f.size!==1) return null;
+    const n=new DataView(f.bytes.buffer,f.bytes.byteOffset,1).getInt8(0);
+    return n===127?null:n;
+  }
   const u16 = (m, id) => unsigned(m, id, 0x84, 2);
   const u32 = (m, id) => unsigned(m, id, 0x86, 4);
   function signed32(message, id) {
@@ -18377,7 +18416,7 @@ window.DopamineFitReader=Object.freeze({readFitMessages,readFitUnsignedField,rea
       const messages={input_limit:'Le fichier dépasse la limite de 8 Mo, de 50 000 relevés ou de 200 000 messages FIT.',invalid_crc:'Le contrôle d’intégrité du fichier FIT a échoué. Réexporte le fichier original ; aucun import n’a été effectué.',invalid_header:'Ce fichier FIT est incomplet ou n’est pas un fichier FIT unique. Si tu as téléchargé un ZIP, utilise « Extraire tout » puis choisis le fichier .fit.',invalid_structure:'Le fichier FIT contient une structure invalide ou non prise en charge. Réexporte le fichier original.'};
       throw new Error(messages[error.code] || 'Ce fichier FIT ne peut pas être lu. Choisis le fichier original d’une activité.');
     }
-    const all=decoded.messages, of=n=>all.filter(m=>m.globalMessageNumber===n), ids=of(0), sessions=of(18), activities=of(34), records=of(20);
+    const all=decoded.messages, of=n=>all.filter(m=>m.globalMessageNumber===n), ids=of(0), sessions=of(18), activities=of(34), records=of(20), laps=of(19);
     if (ids.length !== 1 || enumValue(ids[0],0) !== 4) throw new Error('Choisis un fichier FIT d’activité réalisée. Les parcours, séances planifiées et données de santé ne s’importent pas ici.');
     if (sessions.length !== 1 || activities.some(m=>(u16(m,1)??1)>1)) throw new Error('Ce fichier FIT contient plusieurs disciplines ou aucun résumé unique. Exporte une activité simple ; les fichiers triathlon/multisports ne sont pas encore pris en charge.');
     if (all.some(m=>(m.globalMessageNumber===0 && (u16(m,1)===265 || /strava/i.test(label(m,8)))) || (m.globalMessageNumber===23 && (u16(m,2)===265 || /strava/i.test(label(m,27)))) || (m.globalMessageNumber===207 && u16(m,2)===265))) throw new Error('Ce fichier est identifié comme provenant de Strava. Utilise le fichier d’origine de ton appareil ou de son fabricant.');
@@ -18398,7 +18437,7 @@ window.DopamineFitReader=Object.freeze({readFitMessages,readFitUnsignedField,rea
       if(at!==null&&previous!==null&&at<previous)throw new Error('Les heures du fichier FIT ne suivent pas l’ordre de la sortie.');
       if(at!==null)previous=at;
       const cadence=u8(r,4),fraction=scaled(u8(r,53),128);
-      points.push({lat,lon,time:at,alt:inRange(scaled(u32(r,78)??u16(r,2),5,-500),-500,12000),hr:inRange(u8(r,3),25,250),cad:inRange(cadence===null?scaled(u16(r,52),256):cadence+(fraction??0),0,300),watts:inRange(u16(r,7),0,3000),speed:inRange(scaled(u32(r,73)??u16(r,6),1000),0,80),distance:inRange(scaled(u32(r,5),100),0,1000000)});
+      points.push({lat,lon,time:at,alt:inRange(scaled(u32(r,78)??u16(r,2),5,-500),-500,12000),hr:inRange(u8(r,3),25,250),cad:inRange(cadence===null?scaled(u16(r,52),256):cadence+(fraction??0),0,300),watts:inRange(u16(r,7),0,3000),temp:inRange(s8(r,13),-50,80),speed:inRange(scaled(u32(r,73)??u16(r,6),1000),0,80),distance:inRange(scaled(u32(r,5),100),0,1000000)});
     }
     const groups=[]; let group=[];
     for(const p of points){if(p.lat===null){if(group.length)groups.push(group);group=[];}else group.push(p);}
@@ -18426,9 +18465,15 @@ window.DopamineFitReader=Object.freeze({readFitMessages,readFitUnsignedField,rea
     }
     const avgHr=inRange(u8(session,16),25,250),avgCad=inRange(u8(session,18),0,300),cadFraction=scaled(u8(session,92),128),avgWatts=inRange(u16(session,20),0,3000);
     const maxSpeed=inRange(scaled(u32(session,125)??u16(session,15),1000),0,80)??maximum(points.map(p=>p.speed));
-    const metrics={averageBpm:round(avgHr??average(points.map(p=>p.hr))),maxHr:inRange(u8(session,17),25,250)??maximum(points.map(p=>p.hr)),averageCadence:round(avgCad===null?average(points.map(p=>p.cad)):avgCad+(cadFraction??0)),averageWatts:round(avgWatts??average(points.map(p=>p.watts))),maxSpeedKmh:round(scaled(maxSpeed,1/3.6)),calories:inRange(u16(session,11),0,50000)};
-    warnings.push('La séance conserve son résumé et, si tu le souhaites, son GPS. Après synchronisation, utilise « Compléter avec ce même FIT » pour enregistrer séparément les relevés horodatés. Les tours et champs propriétaires restent à développer.');
-    return {format:'fit',name:(label(session,110)||String(fileName).replace(/\.fit$/i,'')||'Mon activité importée').slice(0,200),sport:mapSport(sportCode),groups,points,startMs,local:C.localParts(startMs),durationSeconds,durationMethod:timer!==null&&timer>0?'Durée active enregistrée dans le FIT, pauses exclues':'Durée écoulée fournie par le FIT',distanceMeters,distanceMethod:recordedDistance!==null?'Distance du résumé FIT':lastRecordDistance!==null?'Distance cumulée enregistrée dans le FIT':distanceMeters!==null?'Distance calculée sur les portions GPS disponibles':'Distance absente du fichier',elevationM:elevationM===null?null:Math.round(elevationM),elevationMethod:ascent!==null?'Dénivelé fourni par le résumé FIT':'Dénivelé estimé sur les altitudes disponibles',metrics,sensorMethod:'Résumé fourni par l’appareil en priorité ; sinon moyenne simple des relevés disponibles. La cadence est conservée dans son unité FIT (cycles/min), sans conversion automatique en pas/min.',tracePoints:singleTrace?groups[0].map(p=>[p.lat,p.lon]):[],warnings,fitSportCode:sportCode,fitRecordCount:points.length,deviceAttribution};
+    const metrics={averageBpm:round(avgHr??average(points.map(p=>p.hr))),maxHr:inRange(u8(session,17),25,250)??maximum(points.map(p=>p.hr)),averageCadence:round(avgCad===null?average(points.map(p=>p.cad)):avgCad+(cadFraction??0)),maxCadence:inRange(u8(session,19),0,300)??maximum(points.map(p=>p.cad)),averageWatts:round(avgWatts??average(points.map(p=>p.watts))),maxWatts:inRange(u16(session,21),0,3000)??maximum(points.map(p=>p.watts)),maxSpeedKmh:round(scaled(maxSpeed,1/3.6)),calories:inRange(u16(session,11),0,50000),temperatureC:round(average(points.map(p=>p.temp)))};
+    const fitLaps=laps.slice(0,400).map((lap,i)=>({
+      number:i+1,elapsed:inRange(scaled(u32(lap,7),1000),0,86400),timer:inRange(scaled(u32(lap,8),1000),0,86400),
+      distance:inRange(scaled(u32(lap,9),100),0,1000000),ascent:inRange(u16(lap,21),0,20000),
+      descent:inRange(u16(lap,22),0,20000),hr:inRange(u8(lap,15),25,250),maxHr:inRange(u8(lap,16),25,250),
+      cadence:inRange(u8(lap,17),0,300),watts:inRange(u16(lap,19),0,3000),maxWatts:inRange(u16(lap,20),0,3000)
+    })).filter(l=>l.elapsed!==null||l.timer!==null||l.distance!==null);
+    warnings.push('Le FIT peut contenir des mesures et des tours supplémentaires. Ils seront conservés avec les relevés détaillés seulement si tu autorises leur sauvegarde. Certains champs propres au fabricant peuvent être absents.');
+    return {format:'fit',name:(label(session,110)||String(fileName).replace(/\.fit$/i,'')||'Mon activité importée').slice(0,200),sport:mapSport(sportCode),groups,points,startMs,local:C.localParts(startMs),durationSeconds,durationMethod:timer!==null&&timer>0?'Durée active enregistrée dans le FIT, pauses exclues':'Durée écoulée fournie par le FIT',distanceMeters,distanceMethod:recordedDistance!==null?'Distance du résumé FIT':lastRecordDistance!==null?'Distance cumulée enregistrée dans le FIT':distanceMeters!==null?'Distance calculée sur les portions GPS disponibles':'Distance absente du fichier',elevationM:elevationM===null?null:Math.round(elevationM),elevationMethod:ascent!==null?'Dénivelé fourni par le résumé FIT':'Dénivelé estimé sur les altitudes disponibles',metrics,sensorMethod:'Résumé fourni par l’appareil en priorité ; sinon moyenne simple des relevés disponibles. La cadence est conservée dans son unité FIT (cycles/min), sans conversion automatique en pas/min.',tracePoints:singleTrace?groups[0].map(p=>[p.lat,p.lon]):[],warnings,fitSportCode:sportCode,fitSubSportCode:enumValue(session,6),fitLaps,fitRecordCount:points.length,deviceAttribution};
   }
   window.DopamineFitImport=Object.freeze({parse,mapSport,version:'1',decoder:'fit-file-parser 6.2.10 (MIT)'});
 })();
@@ -18634,7 +18679,8 @@ window.DopamineFitReader=Object.freeze({readFitMessages,readFitUnsignedField,rea
       provenance: {kind:'original_device_file', originalDeviceFile:true, format:parsed.format, fileSha256:hash, confirmedAt:now, schemaVersion:1},
       importMetrics: {distanceMethod:parsed.distanceMethod,durationMethod:parsed.durationMethod,sensorMethod:parsed.sensorMethod},
       averageBpm: parsed.metrics.averageBpm, maxHr: parsed.metrics.maxHr,
-      averageCadence: parsed.metrics.averageCadence, averageWatts: parsed.metrics.averageWatts,
+      averageCadence: parsed.metrics.averageCadence, maxCadence: parsed.metrics.maxCadence??null, averageWatts: parsed.metrics.averageWatts, maxWatts: parsed.metrics.maxWatts??null,
+      temperatureC:parsed.metrics.temperatureC??null, fitSportCode:parsed.fitSportCode??null, fitSubSportCode:parsed.fitSubSportCode??null, fitLapCount:parsed.fitLaps?.length??null,
       maxSpeedKmh: parsed.metrics.maxSpeedKmh, calories: parsed.metrics.calories,
       routePolyline: values.keepGps ? C.encodePolyline(parsed.tracePoints) : null,
       routePointCount: values.keepGps ? parsed.tracePoints.length : 0,
@@ -20296,7 +20342,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
   const PAGE_SIZE = 8;
   let observedOwner = account(), sequence = 0, selectionSequence = 0, boundClient = null;
   let sheetContext = null;
-  let mode = 'file', entries = [], excluded = {}, listOwner = '', listData = null, page = 0, query = '', loading = false, choosing = false, guide = false;
+  let mode = 'file', entries = [], excluded = {}, listOwner = '', listData = null, page = 0, query = '', loading = false, choosing = false, guide = false, garminHint = null;
   const node = (tag, text, cls) => {const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e;};
   const button = (text, fn, cls='dns-button') => {const e=node('button',text,cls);e.type='button';e.addEventListener('click',fn);return e;};
   const clean = value => String(value ?? '').replace(/[\u0000-\u001f\u007f]+/g,' ').replace(/\s+/g,' ').trim();
@@ -20304,7 +20350,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
   const current = ctx => ctx.owner === account() && ctx.owner === observedOwner && ctx.client === client() && ctx.data === data();
   function notice(text, kind='info') {const e=$('das-status');if(e){e.textContent=text;e.dataset.kind=kind;}}
   function reset() {
-    sequence++;selectionSequence++;entries=[];excluded={};listOwner='';listData=null;page=0;query='';loading=false;choosing=false;guide=false;sheetContext=null;$('das-sheet-launch')?.remove();
+    sequence++;selectionSequence++;entries=[];excluded={};listOwner='';listData=null;page=0;query='';loading=false;choosing=false;guide=false;garminHint=null;sheetContext=null;$('das-sheet-launch')?.remove();
     if($('das-search'))$('das-search').value='';
     if($('das-guide-loaded'))$('das-guide-loaded').hidden=true;
     render();
@@ -20334,9 +20380,21 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
       if(!id||seen.has(id))continue;seen.add(id);
       const sport=clean(eligibility.sport || session.discipline || session.sport);
       const attribution=eligibility.attribution?.manufacturer==='Garmin'?'Données Garmin'+(eligibility.attribution.deviceModel?' · '+clean(eligibility.attribution.deviceModel):''):'';
-      out.push({id,title:clean(session.title||eligibility.label||'Mon activité importée').slice(0,200),date:clean(session.date).slice(0,10),sport,format:clean(session.importFormat||session.provenance?.format).toUpperCase(),attribution,requiresFetch:eligibility.requiresFetch===true});
+      out.push({id,title:clean(session.title||eligibility.label||'Mon activité importée').slice(0,200),date:clean(session.date).slice(0,10),sport,format:clean(session.importFormat||session.provenance?.format).toUpperCase(),attribution,requiresFetch:eligibility.requiresFetch===true,distanceKm:Number.isFinite(Number(session.distanceKm))&&Number(session.distanceKm)>0?Number(session.distanceKm):null});
     }
     return {entries:out.sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id)),excluded};
+  }
+  function garminMatchScore(entry){
+    if(!garminHint)return 0;
+    let score=0;
+    if(entry.sport===garminHint.sport)score+=25;else return -100;
+    if(entry.date&&entry.date===garminHint.date)score+=40;
+    const a=entry.distanceKm,b=garminHint.distanceKm;
+    if(a!=null&&b!=null&&Number.isFinite(b)){
+      const diff=Math.abs(a-b);if(diff<=Math.max(.15,b*.025))score+=30;
+      else if(diff<=Math.max(.5,b*.06))score+=10;
+    }
+    return score;
   }
   function formatDate(value){if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return 'Date non renseignée';const [y,m,d]=value.split('-');return `${d}/${m}/${y}`;}
   function render() {
@@ -20348,11 +20406,12 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     if(loading){list.append(node('p','Vérification de ta connexion et de tes activités…','das-empty'));return;}
     if(listOwner!==account()||listData!==data()){list.append(node('p','Clique sur Actualiser mes activités pour retrouver les fichiers personnels dont tu as conservé la trace GPS.','das-empty'));return;}
     const filtered=entries.filter(e=>normal([e.title,e.date,sports[e.sport]||e.sport,e.format].join(' ')).includes(normal(query)));
-    $('das-count').textContent=`${filtered.length} activité${filtered.length>1?'s':''} avec un tracé à vérifier`;
+    if(garminHint)filtered.sort((a,b)=>garminMatchScore(b)-garminMatchScore(a)||b.date.localeCompare(a.date)||b.id.localeCompare(a.id));
+    $('das-count').textContent=`${filtered.length} activité${filtered.length>1?'s':''} avec un tracé à vérifier`+(garminHint?' · rapprochement à confirmer manuellement':'');
     if(excluded.point_limit)list.append(node('p',`${excluded.point_limit} trace${excluded.point_limit>1?'s':''} GPS conservée${excluded.point_limit>1?'s':''} dépasse${excluded.point_limit>1?'nt':''} la limite du créateur (10 000 points). Elle${excluded.point_limit>1?'s restent':' reste'} dans ton compte. Utilise une autre sortie ou le GPX personnel d’une portion plus courte pour créer un segment.`,'das-empty-help'));
-    if(excluded.unsupported_segment_sport)list.append(node('p','Les segments sont actuellement disponibles pour la course à pied, le vélo, la marche et la natation. Les autres activités gardent leur discipline et leur GPS dans ton compte.','das-empty-help'));
+    if(excluded.unsupported_segment_sport)list.append(node('p','Les segments communautaires concernent la course et le vélo en extérieur. Les activités de marche ou natation conservent leurs données privées.','das-empty-help'));
     if(!filtered.length){
-      list.append(node('p',entries.length?'Aucune activité ne correspond à cette recherche.':excluded.point_limit||excluded.unsupported_segment_sport?'Aucune trace compatible avec le créateur n’est disponible dans cette liste.':'Aucune activité personnelle avec GPS conservé et origine confirmée n’est disponible dans cette liste.','das-empty'));
+      list.append(node('p',entries.length?'Aucune activité ne correspond à cette recherche.':excluded.point_limit||excluded.unsupported_segment_sport?'Aucune trace compatible avec le créateur n’est disponible dans cette liste.':'Aucune trace FIT privée utilisable dans cette liste. Vérifie si la séance a été importée avec l’option GPS, si ses compléments sont synchronisés et si tu es connecté au bon compte.','das-empty'));
       if(!entries.length&&!excluded.point_limit&&!excluded.unsupported_segment_sport)list.append(node('p','Lors de l’import d’une sortie FIT, GPX ou TCX, coche « Conserver la trace GPS dans mon compte pour retrouver mon parcours et créer des segments », enregistre, puis attends « Synchronisé ». Reviens ici et actualise. Une séance intérieure ou un import sans GPS ne fournit pas de parcours.','das-empty-help'));
       return;
     }
@@ -20362,6 +20421,8 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
       const title=node('h4',entry.title);title.title=entry.title;
       info.append(title,node('p',`${formatDate(entry.date)} · ${sports[entry.sport]||entry.sport||'Sport à préciser'} · ${entry.format||'Fichier personnel'}`,'das-activity-meta'));
       if(entry.attribution)info.append(node('p',entry.attribution,'das-activity-meta'));
+      if(entry.distanceKm!=null)info.append(node('p',entry.distanceKm.toLocaleString('fr-FR',{maximumFractionDigits:2})+' km · GPS privé conservé','das-activity-meta'));
+      if(garminHint&&garminMatchScore(entry)>=80){row.classList.add('das-probable');info.append(node('p','Date, sport et distance proches de la sortie Garmin : confirme que c’est bien la même séance.','das-match-hint'));}
       const choose=button('Utiliser ce tracé',()=>selectActivity(entry.id),'dns-button das-use');choose.dataset.dasActivity=entry.id;choose.disabled=choosing;
       row.append(info,choose);list.append(row);
     }
@@ -20381,7 +20442,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
         if(token!==sequence||!current(ctx))return false;
       }
       const result=compatibleEntries(ctx.data?.sessionsHistory,ctx.owner);entries=result.entries;excluded=result.excluded;listOwner=ctx.owner;listData=ctx.data;
-      notice('Le tracé choisi sera relu dans ton compte avant d’ouvrir le brouillon.');return true;
+      notice(garminHint?'Compare la date, la discipline et la distance, puis clique sur « Utiliser ce tracé ». Aucune fusion automatique, aucun XP en plus.':'Le tracé choisi sera relu dans ton compte avant d’ouvrir le brouillon.');return true;
     }catch(error){if(token===sequence&&current(ctx))notice(error?.message||'La liste n’a pas pu être actualisée.','error');return false;}
     finally{if(token===sequence&&current(ctx)){loading=false;render();}}
   }
@@ -20433,6 +20494,18 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     }catch(error){if(token===selectionSequence&&current(ctx))notice(error?.message||'Le tracé n’a pas pu être chargé.','error');return false;}
     finally{if(token===selectionSequence&&current(ctx)){choosing=false;render();}}
   }
+  function openForGarmin(hint){
+    const incoming=hint&&typeof hint==='object'?hint:null;
+    if(!incoming||!['course','velo'].includes(incoming.sport)||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(incoming.date||''))return false;
+    const opened=open();if(opened===false)return false;
+    garminHint={sport:incoming.sport,date:incoming.date,distanceKm:Number.isFinite(incoming.distanceKm)&&incoming.distanceKm>0?incoming.distanceKm:null};
+    $('das-activity-source').classList.add('das-from-garmin');
+    // The activity list may have already been loaded by open(). Re-sort it for the
+    // Garmin hint without selecting/fusing a similar session automatically.
+    render();
+    notice('Garmin Connect et les fichiers FIT n’ont pas toujours le même identifiant : sélectionne toi-même la bonne séance. Aucun fichier ZIP requis si son GPS est déjà enregistré.');
+    return true;
+  }
   async function openActivity(id) {if(!open())return false;return selectActivity(id);}
   function mountSheet(session) {
     const sheet=$('dopamine-session-sheet'),modal=$('edit-session-modal'),header=sheet?.querySelector('.ad-header');
@@ -20477,7 +20550,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
   $('dns-file').addEventListener('change',()=>{$('das-guide-loaded').hidden=true;guide=false;});
   $('dns-reset').addEventListener('click',()=>{$('das-guide-loaded').hidden=true;});
   setInterval(()=>{if(checkAccount())return;if(listData&&listData!==data()){listOwner='';entries=[];listData=null;render();}},800);
-  window.DopamineActivitySegments=Object.freeze({open,openActivity,refresh,chooseSource,selectActivity,mountSheet,version:1});
+  window.DopamineActivitySegments=Object.freeze({open,openActivity,openForGarmin,refresh,chooseSource,selectActivity,mountSheet,version:2});
   bindAuth();render();
 })();
 
@@ -20493,7 +20566,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
   function attribution(v){if(v==null)return null;if(!obj(v)||Object.keys(v).some(k=>!['manufacturer','deviceModel'].includes(k))||v.manufacturer!=='Garmin'||!(v.deviceModel===null||typeof v.deviceModel==='string'&&v.deviceModel.length<=100&&!/[\x00-\x1f\x7f]/.test(v.deviceModel)))throw fail('stream_invalid','L’attribution du fichier est invalide.');return {manufacturer:'Garmin',deviceModel:v.deviceModel};}
   function validate(stream){
     const keys=['schemaVersion','fileSha256','format','startTime','columns','samples','distanceMethod','timeMethod','gpsKept','deviceAttribution'];
-    if(!obj(stream)||Object.keys(stream).length!==keys.length||keys.some(k=>!own(stream,k))||Object.keys(stream).some(k=>!keys.includes(k)))throw fail('stream_invalid','Le format des relevés détaillés est invalide.');
+    if(!obj(stream)||keys.some(k=>!own(stream,k))||Object.keys(stream).some(k=>!keys.includes(k)&&k!=='fitExtras'))throw fail('stream_invalid','Le format des relevés détaillés est invalide.');
     if(stream.schemaVersion!==1||!FORMATS.has(stream.format)||typeof stream.fileSha256!=='string'||!/^[a-f0-9]{64}$/.test(stream.fileSha256)||JSON.stringify(stream.columns)!==JSON.stringify(COLUMNS)||!['device','gps','unavailable'].includes(stream.distanceMethod)||stream.timeMethod!=='elapsed'||typeof stream.gpsKept!=='boolean'||typeof stream.startTime!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(stream.startTime)||!Number.isFinite(Date.parse(stream.startTime))||new Date(stream.startTime).toISOString()!==stream.startTime)throw fail('stream_invalid','Les métadonnées des relevés sont invalides.');
     attribution(stream.deviceAttribution);
     if(!Array.isArray(stream.samples)||stream.samples.length<2||stream.samples.length>MAX_SAMPLES)throw fail('stream_invalid','Il faut entre 2 et 50 000 relevés horodatés.');
@@ -20503,6 +20576,15 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
       const ranges=[[1,0,1000000],[2,-90,90],[3,-180,180],[4,-500,12000],[5,25,250],[6,0,300],[7,0,3000]];
       for(const [k,min,max]of ranges)if(p[k]!==null&&!num(p[k],min,max))throw fail('stream_invalid','Une mesure détaillée est invalide.');
       if((p[2]===null)!==(p[3]===null)||!stream.gpsKept&&(p[2]!==null||p[3]!==null)||stream.distanceMethod==='unavailable'&&p[1]!==null)throw fail('stream_invalid','Les positions ou distances ne correspondent pas aux choix de conservation.');
+    }
+    // Anciennes sauvegardes sans fitExtras restent lisibles. Les nouvelles séries
+    // gardent les 9 colonnes historiques pour éviter de casser zones et records.
+    if(own(stream,'fitExtras')){
+      const x=stream.fitExtras;
+      if(stream.format!=='fit'||!obj(x)||Object.keys(x).some(k=>!['temperatureC','laps','sportCode','subSportCode'].includes(k)))throw fail('stream_invalid','Les données FIT supplémentaires sont invalides.');
+      if(own(x,'temperatureC')&&(!Array.isArray(x.temperatureC)||x.temperatureC.length!==stream.samples.length||x.temperatureC.some(n=>n!==null&&!num(n,-50,80))))throw fail('stream_invalid','La série de température FIT est invalide.');
+      if(own(x,'laps')&&(!Array.isArray(x.laps)||x.laps.length>400||x.laps.some(l=>!obj(l)||Object.keys(l).some(k=>!['number','elapsed','timer','distance','ascent','descent','hr','maxHr','cadence','watts','maxWatts'].includes(k))||!Number.isInteger(l.number)||l.number<1||l.number>400||['elapsed','timer','distance','ascent','descent','hr','maxHr','cadence','watts','maxWatts'].some(k=>l[k]!==null&&l[k]!==undefined&&!num(l[k],k==='hr'||k==='maxHr'?25:0,k==='hr'||k==='maxHr'?250:k==='distance'?1000000:k==='elapsed'||k==='timer'?86400:k==='ascent'||k==='descent'?20000:3000)))))throw fail('stream_invalid','Les tours FIT sont invalides.');
+      for(const k of ['sportCode','subSportCode'])if(own(x,k)&&x[k]!==null&&(!Number.isInteger(x[k])||x[k]<0||x[k]>255))throw fail('stream_invalid','La discipline FIT est invalide.');
     }
     if(new TextEncoder().encode(JSON.stringify(stream)).length>MAX_BYTES)throw fail('stream_limit','Les relevés dépassent la limite de 8 Mo.');
     return stream;
@@ -20532,7 +20614,13 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
       const row=[(p.time-first)/1000,d,keepGps&&gps?p.lat:null,keepGps&&gps?p.lon:null,value(p.alt,-500,12000),value(p.hr,25,250),value(p.cad,0,300),value(p.watts,0,3000),broken?1:0];
       previous=p;previousGroup=group;return row;
     });
-    return validate({schemaVersion:1,fileSha256:hash,format:parsed.format,startTime:new Date(first).toISOString(),columns:[...COLUMNS],samples,distanceMethod,timeMethod:'elapsed',gpsKept:keepGps===true,deviceAttribution:attribution(parsed.deviceAttribution||null)});
+    const fitExtras=parsed.format==='fit'?{
+      temperatureC:points.map(p=>num(p.temp,-50,80)?p.temp:null),
+      laps:Array.isArray(parsed.fitLaps)?parsed.fitLaps.slice(0,400):[],
+      sportCode:Number.isInteger(parsed.fitSportCode)?parsed.fitSportCode:null,
+      subSportCode:Number.isInteger(parsed.fitSubSportCode)?parsed.fitSubSportCode:null
+    }:null;
+    return validate({schemaVersion:1,fileSha256:hash,format:parsed.format,startTime:new Date(first).toISOString(),columns:[...COLUMNS],samples,distanceMethod,timeMethod:'elapsed',gpsKept:keepGps===true,deviceAttribution:attribution(parsed.deviceAttribution||null),...(fitExtras?{fitExtras}:{})});
   }
   function metadata(session,owner){
     if(!obj(session)||String(session.user_id||'')!==String(owner)||session.source!=='direct_import'||!Number.isSafeInteger(Number(session.id))||Number(session.id)<=0)throw fail('activity_origin','Cette fonction concerne une activité personnelle importée sur ton compte.');
@@ -20941,7 +21029,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     <footer class="dgp-foot">
       <details id="dgp-help"><summary>Importer le fichier FIT original ▾</summary>
         <p>Pour compléter une activité, « Comparer / importer » vérifie les séances déjà présentes et évite les doublons. « Enrichir cette séance » conserve la même activité et ses XP.</p>
-        <p>Pour un segment GPS, utilise « Préparer un segment » : récupère le ZIP Garmin, extrais le FIT puis importe-le en cochant « Conserver la trace GPS ». Dans Cartes & Segments, sélectionne « Depuis une de mes activités » pour choisir la portion. Ce parcours est d’abord privé et ne devient pas automatiquement public ni chronométré.</p>
+        <p>Pour préparer un segment, ouvre « Mes activités Garmin », puis « Préparer un segment ». Si tu as déjà importé son FIT original avec le GPS privé, choisis directement la séance correspondante : aucun nouveau ZIP n’est nécessaire. Sinon, importe ton FIT, GPX ou TCX personnel en conservant le GPS, puis sélectionne une portion. Le tracé reste privé jusqu’à ta demande de publication et à la validation du segment.</p>
       </details>
     </footer>`;
   document.body.append(modal);
@@ -21049,39 +21137,47 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     document.body.append(a);a.click();a.remove();
     setTimeout(()=>URL.revokeObjectURL(url),120000);
   }
+  // V9.21 : Garmin Connect et l'import FIT ne portent pas necessairement le meme identifiant.
+  // Rechercher d'abord un parcours personnel deja conserve. Ne JAMAIS fusionner deux
+  // seances ou utiliser la trace d'un autre sportif sur une simple ressemblance.
+  // V9.22: Garmin Connect activity ID may not match the independent FIT session ID.
+  // The athlete explicitly chooses the corresponding saved activity. Never merge by
+  // date/distance alone and never use Strava API GPS as a segment source.
   async function prepareSegment(record,id,button){
     if(busy)return;
-    const category=summarize(record).sport;
-    if(!['run','ride'].includes(category)){
-      status('Les segments communautaires sont réservés aux courses et vélos extérieurs avec GPS.');return;
+    if(!['run','ride'].includes(summarize(record).sport)){
+      status('Les segments communautaires sont réservés aux sorties course/vélo en extérieur.');return;
     }
-    const source=linkedGpsSession(id);
-    if(source&&typeof window.DopamineActivitySegments?.openActivity==='function'){
-      // Uses the already-stored ORIGINAL route, never an API summary, and never creates another session.
-      const sourceId=String(source.supabaseId||source.supabase_id||source.id||'');
-      if(!sourceId){status('Impossible de retrouver la séance enregistrée. Utilise son FIT original.',true);return;}
-      modal.close();
-      try{await window.DopamineActivitySegments.openActivity(sourceId);}catch(err){
-        window.showDopamineSaveToast?.(err?.message||'Ouvre Cartes & Segments pour reprendre le tracé.','warning');
-      }
-      return;
-    }
-    if(!window.confirm('Cette activité Garmin n’a pas encore de tracé GPS personnel conservé dans À LA DOPAMINE. Télécharger son ZIP original et ouvrir l’import FIT ? Le segment ne sera ni publié ni chronométré automatiquement.'))return;
     const startingOwner=owner;
     busy=true;button.disabled=true;
     try{
-      status('Téléchargement de ton ZIP Garmin d’origine…');
-      await downloadOriginalZip(id);
-      if(!modal.open||owner!==startingOwner||startingOwner!==currentUser())return;
-      modal.close();
-      // The import flow asks the user to confirm provenance and GPS retention.
-      if(typeof window.openDopamineDirectImport==='function'){
-        window.openDopamineDirectImport();
-        window.alert('ZIP Garmin téléchargé. Extrais le FIT, sélectionne-le dans cet import, puis coche « Conserver la trace GPS ». Après la synchronisation, va dans Cartes & Segments → Depuis une de mes activités. Aucune séance ni segment n’a encore été ajouté.');
-      }else{
-        window.alert('ZIP Garmin téléchargé. Extrais son FIT, puis importe-le depuis Calendrier → Importer FIT / GPX / TCX avec conservation du GPS.');
+      status('Recherche du GPS FIT déjà conservé dans ton compte…');
+      if(window.DopamineActivityStreams?.refreshRoutes){
+        try{await window.DopamineActivityStreams.refreshRoutes({cancelled:()=>!modal.open||owner!==startingOwner||startingOwner!==currentUser()});}
+        catch(e){if(e?.code==='cancelled')return;console.warn('[Garmin segment] Compléments GPS non confirmés :',e?.code||'indisponibles');}
       }
-    }catch(err){if(modal.open)status(err.message||'Téléchargement du FIT indisponible.',true);}
+      if(!modal.open||owner!==startingOwner||startingOwner!==currentUser())return;
+      const direct=linkedGpsSession(id),select=window.DopamineActivitySegments;
+      if(direct&&typeof select?.openActivity==='function'){
+        const sessionId=String(direct.supabaseId||direct.supabase_id||direct.id||'');
+        if(/^\d{1,16}$/.test(sessionId)){
+          modal.close();const opened=await select.openActivity(sessionId);
+          if(opened!==false)return;
+          // If the linked route was removed since the list was opened, allow an
+          // explicit manual choice; don't silently use a similar workout.
+        }
+      }
+      if(typeof select?.openForGarmin!=='function'){
+        status('Le sélecteur de traces est indisponible : vérifie que le nouvel index V9.22 est déployé.',true);return;
+      }
+      const kind=summarize(record).sport;
+      const hint={garminId:String(id),date:String(record.startTimeLocal||record.startTimeGMT||record.startDate||'').slice(0,10),
+        sport:kind==='run'?'course':'velo',distanceKm:Number.isFinite(Number(record.distance))?Number(record.distance)/1000:null,
+        title:String(record.activityName||record.name||'').slice(0,90)};
+      modal.close();
+      const opened=select.openForGarmin(hint);
+      if(opened===false)window.showDopamineSaveToast?.('Impossible d’ouvrir les traces privées. Vérifie la synchronisation Supabase puis essaie Cartes & Segments → Depuis mes activités Garmin.','warning');
+    }catch(err){if(modal.open)status(err?.message||'Recherche GPS impossible.',true);else window.showDopamineSaveToast?.('Sélection du segment impossible : '+String(err?.message||'Erreur'),'warning');}
     finally{busy=false;button.disabled=false;}
   }
   function initButtons(container,record){
@@ -22433,12 +22529,67 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
   }
   function showEditor(){
     currentOwner();if(!creationMode()){status('Pour soumettre de nouveaux segments, installer et tester la migration de modération V3.','error');return;}state.mode='draw';state.points=[];state.creatingFromAccount=account();state.editingId=null;state.editingFromAccount='';state.insertMode=false;$('dcs-insert-point').setAttribute('aria-pressed','false');
-    $('dcs-form').reset();$('dcs-editor-title').textContent='Créer mon segment';$('dcs-publish').textContent='Soumettre à validation';$('dcs-editor-panel').hidden=false;$('dcs-browse-panel').hidden=true;$('dcs-reviewer-panel').hidden=true;state.moderating=false;
+    personalOrigin=null;$('dcs-form').reset();$('dcs-editor-title').textContent='Créer mon segment';$('dcs-publish').textContent='Soumettre à validation';$('dcs-editor-panel').hidden=false;$('dcs-browse-panel').hidden=true;$('dcs-reviewer-panel').hidden=true;state.moderating=false;
     $('dcs-create-toggle').textContent='Explorer les segments';$('dcs-map-title').textContent='2. Dessiner sur la carte · OpenStreetMap';
     drawMapLayers();renderDraft();status('Clique sur la carte pour placer le départ, puis les points du parcours et l’arrivée.');loadProfileName();
     openMap();
   }
+  // V9.20: translation from an authenticated PRIVATE segment to a MODERATION DRAFT.
+  // Re-fetch the source from Supabase; never trust points passed by a UI button.
+  let personalOrigin=null;
+  function simplifyOriginal(points,sport){
+    if(!Array.isArray(points)||points.length<2||points.length>10000)throw new Error('Parcours privé trop long ou incomplet.');
+    const valid=points.every(p=>Array.isArray(p)&&p.length===2&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&Math.abs(p[0])<=90&&Math.abs(p[1])<=180);
+    if(!valid)throw new Error('Coordonnées privées non valides.');
+    // Douglas-Peucker avec distance locale en mètres, en conservant les virages.
+    const errorAt=(p,a,b)=>{const cos=Math.cos(p[0]*Math.PI/180),ax=(a[1]-p[1])*111195*cos,ay=(a[0]-p[0])*111195,bx=(b[1]-p[1])*111195*cos,by=(b[0]-p[0])*111195,den=bx*bx+by*by,t=den?Math.max(0,Math.min(1,-(ax*bx+ay*by)/den)):0;return Math.hypot(ax+t*bx,ay+t*by);};
+    function simplify(epsilon){const keep=new Set([0,points.length-1]),stack=[[0,points.length-1]];while(stack.length){const [a,b]=stack.pop();let maximum=0,best=-1;for(let i=a+1;i<b;i++){const d=errorAt(points[i],points[a],points[b]);if(d>maximum){maximum=d;best=i;}}if(maximum>epsilon&&best>0){keep.add(best);stack.push([a,best],[best,b]);}}return [...keep].sort((a,b)=>a-b);}
+    for(const tolerance of [2,3,5,7,10,12,16,20,25]){
+      const anchors=simplify(tolerance),res=[];let last=-1;
+      for(let j=0;j<anchors.length-1;j++){
+        const a=anchors[j],b=anchors[j+1];if(j===0)res.push(points[a]);
+        let current=a;
+        for(let i=a+1;i<=b;i++){
+          const gap=geoDistance(points[current],points[i]);
+          if(gap>legLimits[sport]*.7 && i-1>current && geoDistance(points[current],points[i-1])>=3){res.push(points[i-1]);current=i-1;}
+        }
+        if(geoDistance(res[res.length-1],points[b])>=3){res.push(points[b]);current=b;}
+      }
+      if(res.length<=MAX_POINTS&&validPoints(res)&&oversizedLegIndex(res,sport)<0&&tinyLegIndex(res)<0)return res;
+    }
+    throw new Error('Le tracé est trop complexe pour 500 points sans perdre la précision. Sélectionne une portion plus courte dans le segment privé.');
+  }
+  async function fromPrivateSegment(nativeId){
+    const owner=account(),c=db();if(!owner||!c){status('Connecte-toi pour préparer un segment.','error');return false;}
+    try{
+      await verifyUser(owner);const r=await c.from('dopamine_native_segments').select('id,user_id,name,sport,points,source_metadata').eq('id',nativeId).eq('user_id',owner).maybeSingle();
+      if(account()!==owner)return false;if(r.error)throw r.error;
+      const original=r.data;if(!original||String(original.user_id)!==owner||!['course','velo'].includes(original.sport))throw new Error('Choisis un segment personnel de course ou de vélo extérieur.');
+      const metadata=global.DopamineActivityTracks?.normalizeSourceMetadata(original.source_metadata);
+      if(!metadata?.kind||!['fit','gpx','tcx'].includes(metadata.importFormat))throw new Error('L’origine du fichier personnel n’est pas vérifiée.');
+      global.DopamineActivityTracks.rejectStrava(original);
+      const simplified=simplifyOriginal(original.points,original.sport),length=distance(simplified),[min,max]=bounds[original.sport];
+      if(length<min||length>max)throw new Error('Cette portion ne respecte pas les distances autorisées ou perd trop de distance après simplification. Choisis une autre portion.');
+      if(!isPageVisible()&&typeof global.showPage==='function')global.showPage('gps');
+      if(state.mode==='draw'&&state.points.length&&!global.confirm('Remplacer le brouillon public en cours par cette portion personnelle ?'))return false;
+      if(state.moderationInstalled===null)await loadCapabilities();
+      if(!creationMode())throw new Error('Les contrôles de modération Supabase ne sont pas encore accessibles : impossible de soumettre. Le segment privé reste conservé.');
+      showEditor();
+      // Synchronise la navigation V9.17/19 : sans cela, le formulaire reste masqué
+      // lorsque l’utilisateur était dans « Mes segments ».
+      global.DopamineSegmentsV99?.create?.();
+      state.points=simplified;
+      personalOrigin={kind:'personal_original',nativeId:String(original.id),importFormat:metadata.importFormat,owner};
+      $('dcs-sport').value=original.sport;$('dcs-title').value=String(original.name||'').trim().slice(0,100);
+      $('dcs-consent').checked=false;$('dcs-privacy-check').checked=false;
+      renderDraft();await openMap();fit();
+      status('Portion personnelle FIT/GPX/TCX chargée ('+state.points.length+' points). Vérifie les virages, les limites et la proximité de ton domicile. Confirme sécurité et confidentialité puis soumets à la modération. Aucun partage automatique.','success');
+      $('dcs-editor-panel').scrollIntoView({block:'start',behavior:'smooth'});
+      return true;
+    }catch(error){status('Impossible de préparer la demande publique : '+String(error?.message||'erreur').slice(0,220),'error');return false;}
+  }
   function showBrowse(){
+    personalOrigin=null;
     state.mode='browse';state.points=[];state.creatingFromAccount='';state.editingId=null;state.editingFromAccount='';state.insertMode=false;$('dcs-insert-point').setAttribute('aria-pressed','false');$('dcs-editor-panel').hidden=true;$('dcs-browse-panel').hidden=false;$('dcs-reviewer-panel').hidden=true;state.moderating=false;
     $('dcs-create-toggle').textContent='Créer un segment';$('dcs-map-title').textContent='Carte OpenStreetMap · Segments';
     drawDraft();drawMapLayers();checkDraft();status('');
@@ -22914,18 +23065,33 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     box.replaceChildren();box.append(node('p','Lecture des chronos vérifiés…','dcs-small'));
     if(!c)return;const chosen=segmentById(id);if(creationMode()&&!['approved','legacy'].includes(chosen?.review_status)){box.replaceChildren(node('p','Classement indisponible : ce segment attend encore sa validation.','dcs-empty'));return;}
     try{
-      const {data,error}=await c.from(EFFORTS).select('id,display_name,elapsed_seconds,activity_date').eq('segment_id',id).eq('verified',true).eq('consent_public',true).order('elapsed_seconds',{ascending:true}).limit(20);
+      const publicQuery=c.from(EFFORTS).select('id,display_name,elapsed_seconds,activity_date').eq('segment_id',id).eq('verified',true).eq('consent_public',true).order('elapsed_seconds',{ascending:true}).limit(20);
+      // Personal PR is private even when the athlete declined public rankings.
+      // Supabase RLS must also authorize the athlete to see only their own rows.
+      const ownQuery=owner?c.from(EFFORTS).select('elapsed_seconds,activity_date,consent_public').eq('segment_id',id).eq('athlete_id',owner).eq('verified',true).order('elapsed_seconds',{ascending:true}).limit(1):Promise.resolve({data:[],error:null});
+      const [publicResult,privateResult]=await Promise.all([publicQuery,ownQuery]);
       if(seq!==state.effortSeq||String(state.selectedId)!==String(id)||account()!==owner)return;
-      if(error)throw error;
+      if(publicResult.error)throw publicResult.error;
       box.replaceChildren();
-      if(!data?.length){box.append(node('p','Aucun passage homologué pour le moment. Le contrôle automatique des fichiers GPS sera ajouté dans une prochaine étape.','dcs-empty'));return;}
+      const chrono=seconds=>{const n=Math.round(Number(seconds));return Number.isFinite(n)&&n>=0?Math.floor(n/3600)>0?Math.floor(n/3600)+':'+String(Math.floor(n/60)%60).padStart(2,'0')+':'+String(n%60).padStart(2,'0'):Math.floor(n/60)+':'+String(n%60).padStart(2,'0'):'—';};
+      if(owner){
+        const personal=node('section',null,'dcs-personal-pr');
+        personal.style.cssText='padding:10px 12px;margin:0 0 12px;background:#10293a;border:1px solid #3b7282;border-radius:9px;';
+        personal.append(node('strong','Mon meilleur temps vérifié (personnel)'));
+        if(privateResult.error){personal.append(node('p','Lecture de ton record privé non disponible : vérifie les droits Supabase.','dcs-small'));}
+        else if(privateResult.data?.length){
+          const pr=privateResult.data[0];personal.append(node('p',chrono(pr.elapsed_seconds)+' · '+date(pr.activity_date)+(pr.consent_public?' · publié avec accord':' · non publié'),'dcs-small'));
+        }else personal.append(node('p','Aucun passage personnel homologué pour ce segment. Une vérification serveur sur ton FIT d’origine est nécessaire.','dcs-small'));
+        box.append(personal);
+      }
+      box.append(node('strong','Classement public — uniquement les chronos homologués et autorisés'));
+      if(!publicResult.data?.length){box.append(node('p','Aucun chrono public pour le moment. Les performances privées restent invisibles aux autres sportifs.','dcs-empty'));return;}
       const header=node('div',null,'dcs-leader-header');
       ['Rang / sportif','Chrono','Date'].forEach(value=>header.append(node('strong',value)));
       box.append(header);
-      data.forEach((row,i)=>{
-        const s=Math.floor(number(row.elapsed_seconds)),minutes=Math.floor(s/60),seconds=String(s%60).padStart(2,'0');
+      publicResult.data.forEach((row,i)=>{
         const line=node('div',null,'dcs-leader-row dcs-leader-row-v4');
-        line.append(node('span',(i+1)+'. '+String(row.display_name||'Sportif').slice(0,80)),node('strong',minutes+':'+seconds),node('span',date(row.activity_date)));
+        line.append(node('span',(i+1)+'. '+String(row.display_name||'Sportif').slice(0,80)),node('strong',chrono(row.elapsed_seconds)),node('span',date(row.activity_date)));
         box.append(line);
       });
     }catch(error){if(seq===state.effortSeq&&String(state.selectedId)===String(id)){box.replaceChildren();box.append(node('p',schemaError(error),'dcs-small'));}}
@@ -22944,8 +23110,9 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     status('Validation de la connexion et du parcours avant publication…');
     try{
       await verifyUser(owner);if(seq!==state.publishingSeq)throw new Error('La publication a été interrompue suite à un changement de compte.');
+      const origin=personalOrigin?.owner===owner&&personalOrigin.kind==='personal_original'?'personal_original':'manual_osm';
       const record={title,event_name:eventName||null,sport,points:p,creator_alias:alias,is_anonymous:$('dcs-anonymous').checked};
-      const query=state.editingId?c.from(SEGMENTS).update(record).eq('id',state.editingId).eq('created_by',owner):c.from(SEGMENTS).insert({...record,created_by:owner,safety_confirmed:true,data_origin:'manual_osm',is_active:true});
+      const query=state.editingId?c.from(SEGMENTS).update(record).eq('id',state.editingId).eq('created_by',owner):c.from(SEGMENTS).insert({...record,created_by:owner,safety_confirmed:true,data_origin:origin,is_active:true});
       const {data,error}=await query.select('id').single();
       if(seq!==state.publishingSeq||account()!==owner)return;
       if(error)throw error;
@@ -23392,7 +23559,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
       state.hasMore=false;state.nextOffset=state.rows.length;state.selectedId=null;
       renderList();drawMapLayers();status(state.rows.length+' segments publics proches affichés. Tu peux déplacer la carte pour en chercher ailleurs.','success');return true;
     },
-    openReview:async()=>{open();await loadCapabilities();if(['admin','moderator','validator'].includes(state.reviewerRole)&&creationMode()){openReviewPanel();return true;}return false;},getDraftInfo:()=>({sport:$('dcs-sport').value,points:state.points.length,distance_m:Math.round(distance(state.points)),valid:checkDraft()}),create:showEditor});
+    openReview:async()=>{open();await loadCapabilities();if(['admin','moderator','validator'].includes(state.reviewerRole)&&creationMode()){openReviewPanel();return true;}return false;},fromPrivateSegment,getDraftInfo:()=>({sport:$('dcs-sport').value,points:state.points.length,distance_m:Math.round(distance(state.points)),valid:checkDraft()}),create:showEditor});
   if(isPageVisible())setTimeout(open,0);
 })(window);
 
@@ -25766,6 +25933,15 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
       addRow(body,['Km '+km,time(dt),speedLabel,alts.length?fmt(gain,0)+' m':'—',hr.length?avg(hr)+' bpm':'—',cad.length?avg(cad)+'/min':'—',watts.length?avg(watts)+' W':'—']);
       results.push({km,seconds:dt,hr:hr.length?hr.reduce((a,b)=>a+b,0)/hr.length:null});last=c;
     }
+    const old=doc.getElementById('d920-device-laps');if(old)old.remove();
+    const fits=stream.fitExtras?.laps;
+    if(Array.isArray(fits)&&fits.length){
+      const aside=n('div',null,'dng-card');aside.id='d920-device-laps';aside.append(n('strong','Tours / laps originaux enregistrés par la Garmin'),n('p','Les tours réellement enregistrés par la montre sont distincts des kilomètres recalculés.','dng-muted'));
+      const tableFit=n('table',null,'ad-table'),th=n('thead'),tr=n('tr');
+      for(const label of ['Tour','Temps actif','Distance','FC moyenne','Puissance moyenne','D+ mesuré'])tr.append(n('th',label));th.append(tr);tableFit.append(th);
+      const tb=n('tbody');for(const lap of fits.slice(0,100))addRow(tb,[String(lap.number),finite(lap.timer,0)?time(lap.timer):'—',finite(lap.distance,0)?fmt(lap.distance/1000,2)+' km':'—',finite(lap.hr)?fmt(lap.hr,0)+' bpm':'—',finite(lap.watts)?fmt(lap.watts,0)+' W':'—',finite(lap.ascent)?fmt(lap.ascent,0)+' m':'—']);
+      tableFit.append(tb);aside.append(tableFit);(table?.parentElement||body.parentElement)?.append(aside);
+    }
     return results;
   }
   function metricCoverage(rows,key){return rows.reduce((acc,r)=>acc+(finite(r[key])?1:0),0);}
@@ -25777,13 +25953,14 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
       {key:'heartrate',axis:'yHr',label:'Fréquence cardiaque',unit:'bpm',read:p=>p[5]},
       {key:'cadence',axis:'yCad',label:'Cadence FIT',unit:'/min',read:p=>p[6]},
       {key:'watts',axis:'yWatts',label:'Puissance',unit:'W',read:p=>p[7]},
-      {key:'altitude',axis:'yAlt',label:'Altitude',unit:'m',read:p=>p[4]}
+      {key:'altitude',axis:'yAlt',label:'Altitude',unit:'m',read:p=>p[4]},
+      {key:'temp',axis:'yTemp',label:'Température FIT',unit:'°C',read:(p,i)=>stream.fitExtras?.temperatureC?.[i]??null}
     ];
     const indexed=rows.map((r,i)=>({r,i})),stride=Math.max(1,Math.ceil(rows.length/1100)),sampled=indexed.filter((x,j)=>j%stride===0||j===rows.length-1||x.r[8]);
     const available=defs.filter(d=>rows.some((r,i)=>finite(d.read(r,i))));
     for(const input of toggles.querySelectorAll('input[data-stream]')){
       const ok=available.some(d=>d.key===input.dataset.stream);input.disabled=!ok;
-      if(input.dataset.stream==='vap'||input.dataset.stream==='temp')input.title='Non enregistré comme série dans ce FIT : aucune valeur inventée.';
+      if(input.dataset.stream==='vap')input.title='VAP indisponible : une méthode fiable doit être validée avant affichage.';
       else input.title=ok?'Mesure présente dans le fichier FIT':'Capteur indisponible dans ce FIT';
       if(!ok)input.checked=false;
     }
@@ -25801,9 +25978,9 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
       empty.style.display='none';const axes={x:{type:'linear',display:true,title:{display:true,text:'Temps écoulé (min)',color:'#a9bdc8'},ticks:{color:'#a9bdc8',maxTicksLimit:8}}};
       for(const d of selected){const measures=rows.map((r,i)=>d.read(r,i)).filter(x=>finite(x));if(!measures.length)continue;const low=Math.min(...measures),high=Math.max(...measures),pad=Math.max(1,(high-low)*.08);
         const isPace=d.key==='pace'&&sport!=='velo';const min=d.key==='heartrate'?Math.min(70,Math.floor(low/10)*10-10):Math.max(isPace?1:0,low-pad);
-        axes[d.axis]={type:'linear',display:true,position:d.key==='heartrate'||d.key==='watts'||d.key==='cadence'?'right':'left',min,max:high+pad,reverse:isPace,grid:{drawOnChartArea:d.key===selected[0].key},ticks:{color:'#a9bdc8',maxTicksLimit:6},title:{display:true,text:d.unit,color:chartColors[d.key]}};
+        axes[d.axis]={type:'linear',display:true,position:d.key==='heartrate'||d.key==='watts'||d.key==='cadence'?'right':'left',min,max:high+pad,reverse:isPace,grid:{drawOnChartArea:d.key===selected[0].key},ticks:{color:'#a9bdc8',maxTicksLimit:6},title:{display:true,text:d.unit,color:chartColors[d.key]||'#7dd3fc'}};
       }
-      const datasets=selected.map(d=>({label:d.label,yAxisID:d.axis,borderColor:chartColors[d.key],pointRadius:0,borderWidth:2,spanGaps:false,data:sampled.map(({r,i})=>({x:r[0]/60,y:finite(d.read(r,i))?d.read(r,i):null}))}));
+      const datasets=selected.map(d=>({label:d.label,yAxisID:d.axis,borderColor:chartColors[d.key]||'#7dd3fc',pointRadius:0,borderWidth:2,spanGaps:false,data:sampled.map(({r,i})=>({x:r[0]/60,y:finite(d.read(r,i))?d.read(r,i):null}))}));
       chart=new win.Chart(canvas,{type:'line',data:{datasets},options:{responsive:true,maintainAspectRatio:false,parsing:false,animation:false,interaction:{mode:'nearest',intersect:false},plugins:{legend:{labels:{color:'#dce7f1'}},tooltip:{callbacks:{label:c=>c.dataset.label+' : '+(c.parsed.y==null?'—':c.dataset.yAxisID==='yPace'&&sport!=='velo'?time(c.parsed.y*60)+'/km':fmt(c.parsed.y,1))}}},scales:axes}});
       win.adDopamineActivityChart=chart;
     };
@@ -25853,7 +26030,14 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
       ['Nombre de relevés',fmt(rows.length,0)],['FC',fmt(recordedCount(5),0)+' mesures'],['Cadence',fmt(recordedCount(6),0)+' mesures'],['Puissance',fmt(recordedCount(7),0)+' mesures'],['Altitude',fmt(recordedCount(4),0)+' mesures'],['Distance',fmt(recordedCount(1),0)+' mesures'],['GPS dans les relevés',fmt(rows.filter(p=>finite(p[2])&&finite(p[3])).length,0)+' points'],['Attribution',stream.deviceAttribution?.manufacturer==='Garmin'?'Garmin'+(stream.deviceAttribution.deviceModel?' · '+stream.deviceAttribution.deviceModel:''):'Non renseignée']
     ];
     for(const [k,v]of values){const row=n('tr');row.append(n('th',k),n('td',v));tbody.append(row);}stats.append(tbody);card.append(stats);
-    card.append(n('p','La température et la VAP ne font pas partie des colonnes de ce complément FIT : elles ne sont pas estimées. La cadence est conservée dans son unité d’origine.','dng-muted'));
+    const extras=stream.fitExtras||{},temps=Array.isArray(extras.temperatureC)?extras.temperatureC.filter(v=>finite(v,-50,80)):[],laps=Array.isArray(extras.laps)?extras.laps:[];
+    const extraRows=[['Température FIT mesurée',temps.length?(fmt(temps.reduce((a,b)=>a+b,0)/temps.length,1)+' °C · '+temps.length+' points'):'Non enregistrée'],
+      ['Température min / max',temps.length?(fmt(Math.min(...temps),0)+' / '+fmt(Math.max(...temps),0)+' °C'):'—'],
+      ['Tours FIT d’origine',laps.length?fmt(laps.length,0)+' tour(s)':'Aucun tour conservé'],
+      ['Discipline FIT (code)',Number.isInteger(extras.sportCode)?String(extras.sportCode):'Non conservée'],
+      ['Sous-discipline FIT (code)',Number.isInteger(extras.subSportCode)?String(extras.subSportCode):'Non conservée']];
+    for(const [k,v]of extraRows){const row=n('tr');row.append(n('th',k),n('td',v));tbody.append(row);}
+    card.append(n('p','VAP : non mesurée dans les données FIT conservées. Elle nécessite une méthode de calcul testée sur des pentes et un dénivelé fiables. Les codes FIT sont présentés sans interprétation non vérifiée.','dng-muted'));
   }
   function coach(stream,session,splitsData){
     if(!win.dcpCoachAllowed?.(session))return;
@@ -26211,7 +26395,7 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
      cache:'no-store',body:JSON.stringify({sessionId:id})});
    const r=await response.json().catch(()=>({}));if(current()!==state.owner)throw Error('Le compte a chang\u00e9.');
    if(!response.ok){
-     if(response.status===404&&r.code!=='activity_missing'){verifierRouteMissing=true;throw Error('Route de v\u00e9rification absente : d\u00e9ploie api/segments/verify.mjs dans Vercel.');}
+     if(response.status===404&&!String(response.headers.get('content-type')||'').includes('application/json')){verifierRouteMissing=true;throw Error('Route de vérification absente : déploie api/segments/verify.js dans Vercel.');}
      if(response.status===503)throw Error('Serveur non pr\u00eat : installe SQL22 et les variables Vercel. '+String(r.error||'').slice(0,90));
      if(response.status===409)throw Error('Relev\u00e9s priv\u00e9s non encore enregistr\u00e9s dans Supabase.');
      throw Error(String(r.error||'Contr\u00f4le GPS serveur refus\u00e9.').slice(0,170));
@@ -26915,7 +27099,7 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
   const c=client();
   if(c?.auth?.onAuthStateChange)c.auth.onAuthStateChange(()=>{++myLoad;$('d99-mine-groups').replaceChildren();if(current==='mine')win.setTimeout(loadMine,0);});
   showMode('explore');
-  win.DopamineSegmentsV99=Object.freeze({explore:enterExplore,mine:enterMine,openMineSegment:id=>native()?.openSpecific?.(id)});
+  win.DopamineSegmentsV99=Object.freeze({explore:enterExplore,mine:enterMine,create:()=>showMode('create'),openMineSegment:id=>native()?.openSpecific?.(id)});
 })(window,document);
 </script>
 
@@ -28297,6 +28481,7 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
      const stream=payload?.stream;if(stream?.format!=='FIT'||!Array.isArray(stream.samples))throw Error('Le complément ne correspond pas au FIT attendu.');
      const vals=(k,min,max)=>stream.samples.map(a=>a?.[k]).filter(n=>typeof n==='number'&&Number.isFinite(n)&&n>=min&&n<=max);
      const hr=vals(5,25,250),cad=vals(6,0,300),watts=vals(7,0,3000),alt=vals(4,-500,12000);
+     const fitExtras=stream.fitExtras||{},temps=Array.isArray(fitExtras.temperatureC)?fitExtras.temperatureC.filter(v=>typeof v==='number'&&Number.isFinite(v)&&v>=-50&&v<=80):[];
      const entries=[
        ['FC maximale mesurée',fmt(hr.length?Math.max(...hr):NaN,'bpm')],
        ['Puissance maximale',fmt(watts.length?Math.max(...watts):NaN,'W')],
@@ -28304,11 +28489,14 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
        ['Altitude minimale',fmt(alt.length?Math.min(...alt):NaN,'m')],
        ['Altitude maximale',fmt(alt.length?Math.max(...alt):NaN,'m')],
        ['Nombre de relevés',stream.samples.length.toLocaleString('fr-FR')],
-       ['VAP / allure ajustée', 'Non enregistrée dans ce complément FIT'],
-       ['Température mesurée', 'Non conservée dans ce complément FIT']
+       ['VAP / allure ajustée', 'Non calculée (méthode fiable à valider)'],
+       ['Température moyenne mesurée',temps.length?fmt(temps.reduce((a,b)=>a+b,0)/temps.length,'°C',1):'Non enregistrée dans les relevés'],
+       ['Tours Garmin (FIT)',Array.isArray(fitExtras.laps)?String(fitExtras.laps.length):'Fichier à réimporter pour conserver les laps'],
+       ['Discipline FIT brute',Number.isInteger(fitExtras.sportCode)?String(fitExtras.sportCode):'Non enregistrée'],
+       ['Sous-discipline FIT brute',Number.isInteger(fitExtras.subSportCode)?String(fitExtras.subSportCode):'Non enregistrée']
      ];
      target.replaceChildren(...entries.map(([label,value])=>{const el=make('div',null,'v919-fit-cell');el.append(make('small',label),make('strong',value));return el;}));
-     status.textContent='Source : FIT original confirmé · '+hr.length+' points FC · '+watts.length+' points puissance. Les maxima sont des valeurs mesurées, pas des estimations. La VAP nécessite une donnée mesurée ou une méthode de calcul validée.';
+     status.textContent='Source : FIT original confirmé · '+hr.length+' points FC · '+watts.length+' points puissance · '+temps.length+' points température. Les maxima viennent des mesures, la VAP reste à valider.';
      // Fill already existing summary placeholders only when the metric really is present.
      const cells=[...grid.querySelectorAll('.dopamine-metric-group .ad-stat')];
      for(const [label,num,unit] of [['FC maximale',hr.length?Math.max(...hr):NaN,'bpm'],['Puissance maximale',watts.length?Math.max(...watts):NaN,'W']]){
@@ -28372,18 +28560,30 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
    const draft=root.DopamineCommunitySegments?.getDraftInfo?.();
    if(Number(draft?.points||0)>0&&!root.confirm('Une création manuelle est déjà commencée. Ouvrir un autre mode sans soumettre le brouillon ?'))return;
    try{
+     // Les trois methodes sont alternatives : ne pas laisser le formulaire manuel
+     // a 0 m devant le lecteur Garmin tant qu'aucune portion n'est selectionnee.
+     if(!$('dcs-editor-panel')?.hidden && !(Number(draft?.points||0)>0)){
+       $('dcs-cancel-editor')?.click();
+     }
      const ready=api.open();
      if(ready===false){note.textContent='Ferme les autres fenêtres puis réessaie.';return;}
      if(id==='file')api.chooseSource?.('file');else api.chooseSource?.('activity');
      requested=true;selected(id);
-     note.textContent=id==='activity'?'Choisis une activité personnelle avec GPS conservé. La trace reste privée tant que tu ne la soumets pas.':'Importe un fichier personnel original FIT, GPX ou TCX et sélectionne une portion avant validation.';
+     note.textContent=id==='activity'?'Sélectionne ci-dessous le FIT personnel déjà importé avec son GPS. Aucun téléchargement supplémentaire si la trace est conservée.':'Choisis un FIT, GPX ou TCX original ci-dessous, puis une portion à conserver.';
      render();
+     // L'interface est recomposee par plusieurs modules apres showPage : donner
+     // la priorite visuelle au choix de la trace, pas au formulaire communautaire.
+     root.requestAnimationFrame(()=>root.requestAnimationFrame(()=>{
+       const panel=$('das-activity-source'),file=$('das-file-source');
+       const target=id==='activity'?panel:file;
+       if(target&&!target.hidden)target.scrollIntoView({block:'start',behavior:'smooth'});
+     }));
    }catch(e){note.textContent=String(e?.message||'Impossible d’ouvrir le parcours.').slice(0,160);}
  });
  const observer=new MutationObserver(render);observer.observe(page,{attributes:true,attributeFilter:['data-d99-view']});
  const reviewObserver=new MutationObserver(()=>{if(help&&help.parentElement===nav&&help!==nav.lastElementChild)nav.append(help);});
  reviewObserver.observe(nav,{childList:true});
- render();root.DopamineSegmentsV919=Object.freeze({version:'9.19',open:create.click.bind(create)});
+ render();root.DopamineSegmentsV919=Object.freeze({version:'9.21',open:create.click.bind(create)});
 })(window,document);
 </script>
 
