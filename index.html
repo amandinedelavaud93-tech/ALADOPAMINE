@@ -3895,7 +3895,7 @@ header .nav-actions {gap:5px!important;min-width:0;}
           <div class="p50-form-grid">
             <div class="p50-field"><label for="user-profile-first-name">Prénom <strong>*</strong></label><input type="text" id="user-profile-first-name" maxlength="70" autocomplete="given-name" placeholder="Ton prénom" required></div>
             <div class="p50-field"><label for="user-profile-last-name">Nom <strong>*</strong></label><input type="text" id="user-profile-last-name" maxlength="70" autocomplete="family-name" placeholder="Ton nom" required></div>
-            <div class="p50-field"><label for="user-profile-name">Pseudo sportif (facultatif)</label><input type="text" id="user-profile-name" maxlength="24" autocomplete="nickname" placeholder="Ex. Escarm"></div>
+            <div class="p50-field"><label for="user-profile-name">Pseudo sportif (facultatif)</label><input type="text" id="user-profile-name" maxlength="24" autocomplete="nickname" placeholder="Ex. Escarm" oninput="dopamineUsernameQueue('user-profile-name','user-profile-name-status')" onfocus="dopamineUsernameQueue('user-profile-name','user-profile-name-status')" aria-describedby="user-profile-name-status"><small id="user-profile-name-status" role="status" aria-live="polite" class="p50-muted">Pseudo facultatif. Vérification automatique dès la saisie.</small></div>
             <div class="p50-field"><label for="user-profile-display-mode">Nom visible sur mon profil</label><select id="user-profile-display-mode"><option value="pseudo">Mon pseudo (si renseigné)</option><option value="first_name">Mon prénom</option><option value="full_name">Prénom et nom</option></select><small class="p50-muted">Le choix d’affichage ne rend pas ton profil public : les règles de confidentialité restent prioritaires.</small></div>
             <div class="p50-field"><label for="user-profile-primary-sport">Sport principal</label><select id="user-profile-primary-sport"><option value="">Non renseigné</option><option value="course">Course à pied</option><option value="velo">Vélo</option><option value="natation">Natation</option><option value="marche">Marche</option><option value="hiit">HIIT</option><option value="triathlon">Triathlon</option><option value="duathlon">Duathlon</option></select></div>
             <div class="p50-field p50-span-2"><label for="user-profile-bio">Quelques mots sur moi <span class="p50-optional">Facultatif</span></label><textarea id="user-profile-bio" rows="3" maxlength="240" placeholder="Ce qui te fait bouger, tes sports, tes envies…" aria-describedby="p50-bio-help"></textarea><small id="p50-bio-help" class="p50-muted">240 caractères maximum.</small></div>
@@ -5122,7 +5122,7 @@ function profileAvatarBlobP50(dataUrl) {
 
 function profilePayloadP50(user, userId, photoUrl) {
   return {
-    id: userId, username: user.name, bio: user.bio, city: user.city, department: user.department,
+    id: userId, username: user.name || null, bio: user.bio, city: user.city, department: user.department,
     city_code: user.cityCode || null, department_code: user.cityDepartmentCode || null,
     latitude: user.cityLatitude ?? null, longitude: user.cityLongitude ?? null,
     age: user.age || null, weight: user.weight || null, height: user.height || null, sex: user.sex || null,
@@ -5183,7 +5183,12 @@ function saveUserProfile() {
     const user = collectProfileDraftP50();
     if (!user.firstName || !user.lastName) throw profileSaveErrorP50('Prénom et nom requis pour compléter Mon profil Dopamine.', !user.firstName ? 'user-profile-first-name' : 'user-profile-last-name');
     if (user.displayNameMode === 'pseudo' && !user.name) user.displayNameMode = 'first_name';
-    if (!user.name) user.name = user.firstName.slice(0, 24); // legacy UI username fallback; first name only
+    // Un pseudo vide reste vide. Ne pas réserver automatiquement le prénom comme pseudo.
+    if (userId && user.name) {
+      const pseudoLibre = await dopamineUsernameVerify('user-profile-name', 'user-profile-name-status');
+      assertCurrent();
+      if (!pseudoLibre) throw profileSaveErrorP50('Ce pseudo est déjà utilisé, invalide ou sa disponibilité ne peut pas être vérifiée. Choisis un autre pseudo avant d’enregistrer.', 'user-profile-name', 'username_unavailable');
+    }
     // Decode before committing too: a malformed image must not partly save a form.
     const avatar = user.photo.startsWith('data:') ? profileAvatarBlobP50(user.photo) : null;
     const snapshot = { ...appData, user };
@@ -11941,7 +11946,8 @@ window.onload = async function() {
       </div>
       <div class="form-group" style="margin-bottom:12px;">
         <label style="font-size:0.8rem; color:var(--text-sub);">Pseudo (pour une nouvelle inscription)</label>
-        <input type="text" id="auth-username" maxlength="24" autocomplete="nickname" placeholder="Ex. Sportif35" style="width:100%; padding:8px; border-radius:6px; border:1px solid var(--card-border); background:rgba(255,255,255,0.05); color:var(--text-main);">
+        <input type="text" id="auth-username" maxlength="24" autocomplete="nickname" placeholder="Ex. Sportif35" oninput="dopamineUsernameQueue('auth-username','auth-username-status')" onfocus="dopamineUsernameQueue('auth-username','auth-username-status')" aria-describedby="auth-username-status" style="width:100%; padding:8px; border-radius:6px; border:1px solid var(--card-border); background:rgba(255,255,255,0.05); color:var(--text-main);">
+        <small id="auth-username-status" role="status" aria-live="polite" style="display:block;margin-top:5px;font-size:.75rem;color:var(--text-sub);">Le pseudo doit comporter 3 à 24 caractères.</small>
       </div>
       <div class="form-group" style="margin-bottom:12px;">
         <label style="font-size:0.8rem; color:var(--text-sub);">Email</label>
@@ -12183,6 +12189,74 @@ async function handleUnblock(targetUserId) {
     }
 
     // 2. Confirmation e-mail : ne jamais déclarer une activation avant confirmation Supabase.
+    // V9.28 : vérification non destructive du pseudo via RPC Supabase.
+    // Les réponses de contrôle en cours de saisie sont indicatives :
+    // l'index UNIQUE du serveur décide en dernier ressort.
+    const dopamineUsernameControl = Object.create(null);
+    function dopamineUsernameStatus(fieldId, statusId, message, color) {
+      const field = document.getElementById(fieldId);
+      const label = document.getElementById(statusId);
+      if (label) { label.textContent = message; label.style.color = color || 'var(--text-sub)'; }
+      if (field) {
+        field.setAttribute('aria-invalid', color === '#f87171' ? 'true' : 'false');
+      }
+    }
+    function dopamineUsernameQueue(fieldId, statusId) {
+      const state = dopamineUsernameControl[fieldId] || (dopamineUsernameControl[fieldId] = {revision:0, timer:null});
+      state.revision++;
+      if (state.timer) clearTimeout(state.timer);
+      const value = String(document.getElementById(fieldId)?.value || '').trim();
+      const optional = fieldId === 'user-profile-name';
+      if (!value) {
+        dopamineUsernameStatus(fieldId, statusId, optional ? 'Pseudo facultatif : aucun pseudo réservé.' : 'Choisis un pseudo de 3 à 24 caractères.', 'var(--text-sub)');
+        return;
+      }
+      if (value.length < 3 || value.length > 24) {
+        dopamineUsernameStatus(fieldId, statusId, 'Le pseudo doit comporter 3 à 24 caractères.', '#f87171');
+        return;
+      }
+      dopamineUsernameStatus(fieldId, statusId, 'Vérification du pseudo…', 'var(--text-sub)');
+      const revision = state.revision;
+      state.timer = setTimeout(() => {
+        if (state.revision === revision) dopamineUsernameVerify(fieldId, statusId).catch(error => console.warn('Pseudo : vérification non disponible', error));
+      }, 400);
+    }
+    async function dopamineUsernameVerify(fieldId, statusId) {
+      const field = document.getElementById(fieldId);
+      const optional = fieldId === 'user-profile-name';
+      const value = String(field?.value || '').trim();
+      const state = dopamineUsernameControl[fieldId] || (dopamineUsernameControl[fieldId] = {revision:0, timer:null});
+      state.revision++;
+      if (state.timer) { clearTimeout(state.timer); state.timer = null; }
+      const revision = state.revision;
+      if (!value) {
+        dopamineUsernameStatus(fieldId, statusId, optional ? 'Pseudo facultatif : aucun pseudo réservé.' : 'Choisis un pseudo de 3 à 24 caractères.', optional ? 'var(--text-sub)' : '#f87171');
+        return optional;
+      }
+      if (value.length < 3 || value.length > 24) {
+        dopamineUsernameStatus(fieldId, statusId, 'Le pseudo doit comporter 3 à 24 caractères.', '#f87171');
+        return false;
+      }
+      dopamineUsernameStatus(fieldId, statusId, 'Vérification du pseudo…', 'var(--text-sub)');
+      if (!supabaseClient || typeof supabaseClient.rpc !== 'function') {
+        dopamineUsernameStatus(fieldId, statusId, 'Vérification indisponible : connexion Supabase requise.', '#f87171');
+        return false;
+      }
+      try {
+        const { data, error } = await supabaseClient.rpc('dopamine_username_available', { p_username: value });
+        if (state.revision !== revision || String(field?.value || '').trim() !== value) return false;
+        if (error) {
+          dopamineUsernameStatus(fieldId, statusId, 'Vérification indisponible. Installer le SQL pseudo dans Supabase.', '#f87171');
+          return false;
+        }
+        const available = data === true;
+        dopamineUsernameStatus(fieldId, statusId, available ? '✓ Pseudo disponible' : '✕ Ce pseudo est déjà utilisé.', available ? '#34d399' : '#f87171');
+        return available;
+      } catch (error) {
+        if (state.revision === revision) dopamineUsernameStatus(fieldId, statusId, 'Impossible de vérifier ce pseudo pour le moment.', '#f87171');
+        return false;
+      }
+    }
     let dopamineAuthSending = false;
     function showAuthNotice(message,kind='info',resend=false){
       const box=document.getElementById('adw-auth-feedback'),label=document.getElementById('adw-auth-message'),actions=document.getElementById('adw-auth-resend-actions');
@@ -12224,7 +12298,8 @@ async function handleUnblock(targetUserId) {
       const username=document.getElementById('auth-username')?.value?.trim()||'';
       const confirm=document.getElementById('auth-confirm-password')?.value||'';
       if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!password||!username){showAuthNotice('Renseigne ton pseudo, une adresse e-mail valide et ton mot de passe.','error');return;}
-      if(username.length<3){showAuthNotice('Choisis un pseudo d’au moins 3 caractères.','error');return;}
+      if(username.length<3||username.length>24){showAuthNotice('Choisis un pseudo de 3 à 24 caractères.','error');return;}
+      if(!await dopamineUsernameVerify('auth-username','auth-username-status')){showAuthNotice('Ce pseudo est déjà utilisé ou sa disponibilité n’a pas pu être confirmée. Choisis un autre pseudo.','error');return;}
       if(password.length<6){showAuthNotice('Choisis un mot de passe d’au moins 6 caractères.','error');return;}
       if(password!==confirm){showAuthNotice('Les deux mots de passe sont différents.','error');return;}
       dopamineAuthSending=true;const btn=document.getElementById('auth-submit-signup');if(btn){btn.disabled=true;btn.textContent='Demande en cours…';}
