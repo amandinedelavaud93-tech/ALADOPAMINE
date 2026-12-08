@@ -11138,7 +11138,30 @@ let cloudSaveTimer = null;
     }
     function cloudSnapshot814(data){const x=JSON.parse(JSON.stringify(data));delete x._cloudPendingAt;return x;}
     function cloudPending814(message){cloudSyncLastError=message;cloudStatus814('⚠ Synchronisation en attente',message);}
-    function retryCloud814(){if(!activeUserId)return;queueCloudSave();}
+    // V9.28 : une écriture locale pendant le chargement ne doit pas rester en attente
+    // indéfiniment. Reprendre uniquement quand la lecture du compte est terminée
+    // et que la référence cloud de ce même compte est confirmée.
+    let cloudResumeTimer814 = null;
+    function resumePendingCloud814(ownerId) {
+      if (cloudResumeTimer814 !== null) clearTimeout(cloudResumeTimer814);
+      cloudResumeTimer814 = setTimeout(() => {
+        cloudResumeTimer814 = null;
+        const uid = String(ownerId || '');
+        if (!uid || String(activeUserId || '') !== uid || cloudLoading814) return;
+        if (!cloudBaseline814 || String(cloudBaseline814.userId) !== uid) return;
+        if (!appData || !appData._cloudPendingAt) return;
+        if (window.DopaminePersonalBackup?.requiresReload?.()) return;
+        queueCloudSave();
+      }, 1200);
+    }
+    function retryCloud814(){
+      if(!activeUserId)return;
+      if(cloudLoading814 || !cloudBaseline814 || String(cloudBaseline814.userId) !== String(activeUserId)){
+        cloudPending814('Chargement Supabase en cours ou incomplet : aucune écriture lancée avant confirmation de la lecture.');
+        return;
+      }
+      queueCloudSave();
+    }
     window.exportDopamineBackup814=function(){const blob=new Blob([JSON.stringify(appData,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='dopamine-sauvegarde-'+localDateISO(new Date())+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
     // 8.17.1: preserve local identifiers; map only the database primary key.
     let cloudIds8171 = new Map();
@@ -11499,7 +11522,10 @@ async function hydrateAppDataFromSupabase(userId) {
       console.warn('Cache local indisponible après fusion :', error);
     }
     if (!cacheSaved) cloudPending814('Données chargées en mémoire ; cache local indisponible : ' + cacheError);
-    else if (needsSave) cloudPending814('Données fusionnées en mémoire. Sauvegarde cloud à confirmer : clique sur le statut pour réessayer après export.');
+    else if (needsSave) {
+      cloudPending814('Données fusionnées en mémoire ; enregistrement cloud en attente de reprise après le chargement. Exporte ta sauvegarde JSON si nécessaire.');
+      resumePendingCloud814(accountId);
+    }
     else if (appData._profilePendingAt) cloudPending814('Données chargées ; le miroir profiles reste en attente. Enregistre le profil pour réessayer.');
     else cloudStatus814('☁ Cloud chargé', 'Lecture cloud réussie ; aucune écriture nécessaire au démarrage');
     return {
@@ -11932,6 +11958,7 @@ window.onload = async function() {
       updateCompetitionDuration?.();
       refreshAppAfterAccountLoad();
       cloudLoading814=false;
+      if (activeUserId && appData?._cloudPendingAt) resumePendingCloud814(activeUserId);
       const weatherBox = document.getElementById('dopamine-weather-widget'); if (weatherBox && activeUserId) weatherBox.style.display = 'block';
     };
  </script>
