@@ -88,6 +88,19 @@
    if(!workspace&&nextId&&nextId!==openedId){dirty=false;openedId=nextId;appUser=nextUser;}
  });
  visibility.observe(modal,{attributes:true,attributeFilter:['style','data-session-id','class']});
+ // Defence supplementaire si la feuille CSS du mode segment ne charge pas :
+ // impossible de sauvegarder, supprimer ou fermer la seance avec un clic accidentel.
+ doc.addEventListener('click',event=>{
+   if(!workspace)return;
+   if(event.target.closest?.('#ad-save-btn,#ad-delete-btn,#dv7-save-top,#edit-session-close-btn,#dopamine-sheet-toggle-btn')){
+     event.preventDefault();event.stopImmediatePropagation();
+   }
+ },true);
+ doc.addEventListener('submit',event=>{
+   if(workspace&&event.target.closest?.('#edit-session-form')){
+     event.preventDefault();event.stopImmediatePropagation();
+   }
+ },true);
  doc.addEventListener('keydown',event=>{
    if(event.key!=='Escape'||!workspace)return;
    event.preventDefault();event.stopImmediatePropagation();leave();
