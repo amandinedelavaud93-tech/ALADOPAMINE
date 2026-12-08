@@ -88,7 +88,12 @@
     const at=startSecond(a),bt=startSecond(b),ad=distance(a),bd=distance(b),as=seconds(a),bs=seconds(b);
     if([at,bt,ad,bd,as,bs].some(v=>v===null||!Number.isFinite(v)))return null;
     const dt=Math.abs(at-bt),dd=Math.abs(ad-bd),ds=Math.abs(as-bs);
-    if(dt>30||dd>Math.max(.03,Math.min(ad,bd)*.015)||ds>Math.max(90,Math.min(as,bs)*.08))return null;
+    const closeDist=dd<=Math.max(.03,Math.min(ad,bd)*.015);
+    const closeDuration=ds<=Math.max(90,Math.min(as,bs)*.08);
+    // Strava peut mesurer le temps en mouvement, Garmin le temps écoulé.
+    // Même heure (±3 s) et même distance quasi exacte : accepter une pause, jamais deux séances ambiguës.
+    const sameStartAndDistance=dt<=3&&dd<=Math.max(.01,Math.min(ad,bd)*.005);
+    if(dt>30||!closeDist||(!closeDuration&&!(sameStartAndDistance&&ds<=Math.max(900,Math.min(as,bs)*.45))))return null;
     return Object.freeze({timeDifferenceSeconds:dt,distanceDifferenceKm:Number(dd.toFixed(5)),
       durationDifferenceSeconds:Math.round(ds),score:dt/30+dd/Math.max(.03,Math.min(ad,bd)*.015)+ds/Math.max(90,Math.min(as,bs)*.08)});
   }
@@ -131,8 +136,7 @@
   function canonicalRows(rows){return analyze(rows).rows;}
   function isOriginalEligibleForCoach(s){
     // Verification de provenance d'origine. Ne jamais analyser une metrique Strava API.
-    return original(s)&&sourceKind(s)!=='zwift_original'&&
-      s.provenance&&s.provenance.originalDeviceFile===true;
+    return original(s)&&s.provenance&&s.provenance.originalDeviceFile===true;
   }
   function isOriginalEligibleForSegment(s){
     return isOriginalEligibleForCoach(s)&&['course','velo'].includes(sport(s))&&!indoor(s);
@@ -211,9 +215,26 @@
         garmin_summary:'Garmin Connect',personal_original:'Fichier personnel'})[k]||k);
     return [...new Set(names)].join(' + ');
   }
+  function supplementaryText(session,rows){
+    // Affichage prive uniquement. Jamais copie dans une mesure Garmin ou dans l'entree du Coach IA.
+    const all=Array.isArray(rows)?rows:[],links=analyze(all).links.filter(p=>p.canonicalId===id(session));
+    const details=[];
+    for(const entry of links){
+      if(entry.supplementSource!=='strava_api')continue;
+      const strava=all.find(s=>id(s)===entry.supplementId);
+      if(!strava)continue;
+      const originalName=text(strava.title||strava.stravaSummary&&strava.stravaSummary.name);
+      if(originalName&&originalName!==text(session.title))details.push('Titre Strava : '+originalName.slice(0,100));
+      const info=strava.stravaSummary||{};
+      if(Number.isFinite(Number(info.kudosCount))&&Number(info.kudosCount)>0)details.push(Number(info.kudosCount)+' kudos Strava');
+      if(Number.isFinite(Number(info.commentCount))&&Number(info.commentCount)>0)details.push(Number(info.commentCount)+' commentaires Strava');
+      if(text(info.deviceName))details.push('Appareil déclaré sur Strava : '+text(info.deviceName).slice(0,70));
+    }
+    return details.slice(0,4).join(' · ');
+  }
   const apiPublic=Object.freeze({
     version:'9.29',sourceKind,original,api,candidate,analyze,canonicalRows,
-    resolution,groupFeedPosts,renderSourceLabel,
+    resolution,groupFeedPosts,renderSourceLabel,supplementaryText,
     coachEligible:isOriginalEligibleForCoach,segmentEligible:isOriginalEligibleForSegment
   });
   root.DopamineUnifiedSourcesV929=apiPublic;
