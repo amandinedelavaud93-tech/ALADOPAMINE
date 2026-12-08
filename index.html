@@ -8096,7 +8096,7 @@ const sensors = [
     )],
 
     ['Type brut',
-        window.getDopamineOfficialSportType(session) || '—'
+        window.getDopamineOfficialSportType(session) || (session.source==='direct_import' ? 'Non transmis dans le résumé FIT' : '—')
     ],
 
     ['Puissance moyenne', metric('W',
@@ -8155,6 +8155,8 @@ summaryGrid.style.setProperty('--metric-color', color);
 summaryGrid.innerHTML =
     renderGroup('Performances', performance) +
     renderGroup('Capteurs et mesures', sensors);
+// V9.19: consult verified original stream without modifying the saved session or its XP.
+window.DopamineVerifiedFitMetricsV919?.mount?.(session, summaryGrid);
 
 if (!document.getElementById('dopamine-metrics-css')) {
     const style = document.createElement('style');
@@ -12521,8 +12523,6 @@ document.addEventListener('DOMContentLoaded', () => {
             <option value="autre">Autre météo</option>
           </select>
         </div>
-
-      </div>
       <div class="ad-stat dct-type-wide">
           <span>Type d’activité (Coach IA) · 4 familles adaptées à ta discipline</span>
           <select id="ad-extra-activity-type" class="ad-select">
@@ -12539,6 +12539,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <div class="ad-stat dct-proposal-wide dct-inline-cell" id="dct-proposal-cell">
         <span><i class="fa-solid fa-brain" aria-hidden="true"></i> Proposition du Coach IA · explications et retour sportif</span>
         <div id="dct-suggestion" aria-live="polite">Repères en préparation...</div>
+      </div>
       </div>
       <div id="ad-incomplete-alert" role="status" style="display:none;margin-top:10px;padding:10px 12px;border:1px solid rgba(249,115,22,.55);border-radius:9px;background:rgba(249,115,22,.10);color:#fdba74;font-size:.78rem;line-height:1.45;"></div>
     </div>
@@ -28214,6 +28215,175 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
  }
  details.addEventListener('toggle',render);
  sportSelect.addEventListener('change',render);
+})(window,document);
+</script>
+
+
+<style id="dopamine-v919-layout">
+/* V9.19 - legible activity context, in the same row flow: sport, source, terrain, weather, activity type, coach. */
+#dopamine-session-sheet .ad-context-card{container-type:inline-size}
+#dopamine-session-sheet .ad-context-card .ad-context-grid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:10px!important;align-items:stretch}
+#dopamine-session-sheet .ad-context-grid>.ad-stat{min-width:0!important;box-sizing:border-box!important;width:auto!important;max-width:none!important;margin:0!important;position:relative}
+#dopamine-session-sheet .ad-context-grid>.dct-type-wide,
+#dopamine-session-sheet .ad-context-grid>.dct-proposal-wide{padding:10px 12px!important;display:flex!important;flex-direction:column;justify-content:flex-start;align-items:stretch}
+#dopamine-session-sheet .ad-context-grid>.dct-type-wide>span,
+#dopamine-session-sheet .ad-context-grid>.dct-proposal-wide>span{display:block;margin-bottom:8px;font-size:.81rem;line-height:1.45}
+#dopamine-session-sheet .ad-context-grid .dct-type-wide select{min-height:43px!important;font-size:13px!important}
+#dopamine-session-sheet .ad-context-grid .dct-proposal-wide{z-index:3;overflow:visible}
+#dopamine-session-sheet .ad-context-grid .dct-proposal-wide #dct-suggestion{flex:1;min-width:0}
+#dopamine-session-sheet #dct-suggestion .dct-ignore-reason{position:static!important;box-sizing:border-box!important;max-width:100%!important;width:100%!important;min-width:0!important;box-shadow:none!important}
+@container (min-width:1160px){#dopamine-session-sheet .ad-context-card .ad-context-grid{grid-template-columns:repeat(6,minmax(0,1fr))!important}}
+@container (max-width:800px){#dopamine-session-sheet .ad-context-card .ad-context-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@container (max-width:520px){#dopamine-session-sheet .ad-context-card .ad-context-grid{grid-template-columns:1fr!important}}
+#dopamine-session-sheet .v919-fit-metrics{grid-column:1/-1;border:1px solid #337c83;border-radius:12px;padding:12px 14px;background:#102839;margin-top:12px}
+#dopamine-session-sheet .v919-fit-metrics h4{margin:0 0 7px;color:#99ddf8;font-size:14px}
+#dopamine-session-sheet .v919-fit-metrics p{margin:6px 0;color:#a6becf;font-size:12px;line-height:1.5}
+#dopamine-session-sheet .v919-fit-cells{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px}
+#dopamine-session-sheet .v919-fit-cell{background:#0b1a2c;border:1px solid #345064;border-radius:8px;padding:10px;display:grid;gap:5px}
+#dopamine-session-sheet .v919-fit-cell small{font-size:11px;color:#abc8dc}
+#dopamine-session-sheet .v919-fit-cell strong{font-size:15px;color:#e3f9ff}
+/* Personal Garmin reader: cards must occupy their natural grid height; never cover another activity's controls. */
+#dopamine-garmin-personal-dialog #dgp-list-content.dgp-list{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-template-rows:none!important;grid-auto-rows:max-content!important;align-items:stretch!important;align-content:start!important;gap:16px!important;overflow-y:auto!important;min-height:0!important;min-width:0!important;padding:14px 20px 24px!important}
+#dopamine-garmin-personal-dialog #dgp-list-content>.dgp-card{display:flex!important;flex-direction:column!important;flex:none!important;height:auto!important;min-height:205px!important;min-width:0!important;max-height:none!important;margin:0!important;overflow:visible!important;position:relative!important;z-index:auto!important;gap:12px!important}
+#dopamine-garmin-personal-dialog #dgp-list-content .dgp-card-head,#dopamine-garmin-personal-dialog #dgp-list-content .dgp-metrics{flex:0 0 auto;min-width:0}
+#dopamine-garmin-personal-dialog #dgp-list-content .dgp-actions{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:stretch;margin-top:auto;flex:0 0 auto;position:static!important}
+#dopamine-garmin-personal-dialog #dgp-list-content .dgp-actions>button{width:100%;min-width:0!important;min-height:44px!important;height:auto!important;white-space:normal!important;position:relative!important;z-index:1;cursor:pointer;font-size:12px!important;line-height:1.4;padding:9px!important}
+#dopamine-garmin-personal-dialog #dgp-list-content .dgp-actions>button:focus-visible{outline:2px solid #ffbd7c;outline-offset:3px}
+@media (max-width:960px){#dopamine-garmin-personal-dialog #dgp-list-content.dgp-list{grid-template-columns:minmax(0,1fr)!important}}
+@media (max-width:440px){#dopamine-garmin-personal-dialog #dgp-list-content .dgp-actions{grid-template-columns:1fr!important}}
+/* Navigation Segments: Explorer, Créer, Mes segments, Outils, À contrôler, Aide. */
+#view-gps .dcs-hero.dcs-hero-compact .dcs-header-actions{display:none!important} #view-gps #dcs-create-toggle[hidden]{display:none!important}
+#view-gps .d99-nav-buttons{width:100%;display:flex!important;align-items:center!important;flex-wrap:wrap!important;gap:8px!important;grid-template-columns:none!important}
+#view-gps .d99-nav-buttons>#d99-tab-explore{order:1}
+#view-gps .d99-nav-buttons>#d919-nav-create{order:2}
+#view-gps .d99-nav-buttons>#d99-tab-mine{order:3}
+#view-gps .d99-nav-buttons>.d99-tools{order:4;min-width:160px}
+#view-gps .d99-nav-buttons>#d910-tab-review{order:5}
+#view-gps .d99-nav-buttons>#d919-guide-nav{order:6}
+#view-gps .d99-nav-buttons>.dcs-button{width:auto!important;min-width:0!important;box-sizing:border-box}
+#view-gps .d99-nav-buttons .d99-tools>summary{min-height:42px;padding:10px 13px}
+#view-gps .d99-nav-buttons #d919-nav-create{min-height:42px;padding:10px 14px;cursor:pointer;background:#fa9943;color:#132237;border:1px solid #ffc88f;font-weight:800;border-radius:9px}
+#view-gps .d99-nav-buttons #d919-nav-create.is-active{background:#ffbf78;box-shadow:0 0 0 2px #ffc48455}
+#view-gps .dcs-garmin-help{display:none!important}
+#view-gps #d919-create-hub{margin:10px 0 14px;padding:14px;border:1px solid #45627a;border-radius:12px;background:#0f2235}
+#view-gps #d919-create-hub[hidden]{display:none!important}
+#view-gps #d919-create-hub h3{margin:0 0 7px;font-size:1.08rem;color:#ffe1b7}
+#view-gps #d919-create-hub p{font-size:.77rem;line-height:1.6;color:#bad1df;margin:8px 0}
+#view-gps #d919-create-hub .d919-source-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#view-gps #d919-create-hub .d919-source-tabs button{min-width:0;min-height:46px;background:#182f42;color:#deeff9;border:1px solid #53718b;border-radius:8px;font-size:.8rem;font-weight:800;cursor:pointer;padding:9px}
+#view-gps #d919-create-hub .d919-source-tabs button[aria-selected=true]{background:#fa9943;color:#1b2232;border-color:#ffc78f}
+#view-gps #d919-create-hub .d919-source-tabs button:focus-visible{outline:2px solid #fbbf24;outline-offset:2px}
+@media(max-width:610px){#view-gps .d99-nav-buttons>.d99-tools,#view-gps .d99-nav-buttons>.d99-tab,#view-gps .d99-nav-buttons>.dcs-button{flex:1 1 43%;text-align:center;justify-content:center}#view-gps #d919-create-hub .d919-source-tabs{grid-template-columns:1fr}}
+</style>
+<script id="dopamine-v919-verified-fit-metrics">
+/* Only read the authenticated, original user FIT stream. No Strava GPS reuse, no local copies, no session mutations. */
+(function(root,doc){'use strict';
+ if(root.DopamineVerifiedFitMetricsV919)return;
+ let seq=0;
+ function make(tag,text,cls){const x=doc.createElement(tag);if(text!=null)x.textContent=String(text);if(cls)x.className=cls;return x;}
+ const fmt=(n,unit,dec=0)=>Number.isFinite(n)?Number(n.toFixed(dec)).toLocaleString('fr-FR')+' '+unit:'Non mesurée';
+ function mount(session,grid){
+   const task=++seq,id=String(session?.id||''),owner=String(session?.user_id||'');
+   if(!grid||!id||session?.source!=='direct_import'||session?.importFormat!=='FIT')return;
+   const box=make('section',null,'v919-fit-metrics');box.id='v919-fit-metrics';
+   box.append(make('h4','Mesures complémentaires du FIT original'),make('p','Lecture privée des relevés sauvegardés dans Supabase : aucune mesure inventée.'));
+   const target=make('div',null,'v919-fit-cells');const status=make('p','Lecture des maxima et de la disponibilité des mesures…');box.append(target,status);
+   grid.append(box);
+   const current=()=>task===seq&&grid.isConnected&&grid.querySelector('#v919-fit-metrics')===box&&String(root.currentEditingSessionId||'')===id&&String((typeof activeUserId!=='undefined'?activeUserId:'')||'')===owner;
+   const api=root.DopamineActivityStreams;
+   if(!api?.load){status.textContent='Les relevés détaillés ne peuvent pas être relus sur ce déploiement.';return;}
+   api.load(id,{cancelled:()=>!current()}).then(payload=>{
+     if(!current())return;
+     const stream=payload?.stream;if(stream?.format!=='FIT'||!Array.isArray(stream.samples))throw Error('Le complément ne correspond pas au FIT attendu.');
+     const vals=(k,min,max)=>stream.samples.map(a=>a?.[k]).filter(n=>typeof n==='number'&&Number.isFinite(n)&&n>=min&&n<=max);
+     const hr=vals(5,25,250),cad=vals(6,0,300),watts=vals(7,0,3000),alt=vals(4,-500,12000);
+     const entries=[
+       ['FC maximale mesurée',fmt(hr.length?Math.max(...hr):NaN,'bpm')],
+       ['Puissance maximale',fmt(watts.length?Math.max(...watts):NaN,'W')],
+       ['Cadence maximale FIT',fmt(cad.length?Math.max(...cad):NaN,session?.sport==='velo'?'tr/min':'unités/min')],
+       ['Altitude minimale',fmt(alt.length?Math.min(...alt):NaN,'m')],
+       ['Altitude maximale',fmt(alt.length?Math.max(...alt):NaN,'m')],
+       ['Nombre de relevés',stream.samples.length.toLocaleString('fr-FR')],
+       ['VAP / allure ajustée', 'Non enregistrée dans ce complément FIT'],
+       ['Température mesurée', 'Non conservée dans ce complément FIT']
+     ];
+     target.replaceChildren(...entries.map(([label,value])=>{const el=make('div',null,'v919-fit-cell');el.append(make('small',label),make('strong',value));return el;}));
+     status.textContent='Source : FIT original confirmé · '+hr.length+' points FC · '+watts.length+' points puissance. Les maxima sont des valeurs mesurées, pas des estimations. La VAP nécessite une donnée mesurée ou une méthode de calcul validée.';
+     // Fill already existing summary placeholders only when the metric really is present.
+     const cells=[...grid.querySelectorAll('.dopamine-metric-group .ad-stat')];
+     for(const [label,num,unit] of [['FC maximale',hr.length?Math.max(...hr):NaN,'bpm'],['Puissance maximale',watts.length?Math.max(...watts):NaN,'W']]){
+       const cell=cells.find(c=>c.querySelector('span')?.textContent?.trim()===label);
+       const strong=cell?.querySelector('strong');
+       if(strong&&Number.isFinite(num)&&(!strong.textContent.trim()||strong.textContent.trim()==='—'))strong.textContent=fmt(num,unit);
+     }
+   }).catch(err=>{if(!current())return;status.textContent=err?.code==='stream_missing'?'Les relevés détaillés ne sont pas encore enregistrés : utilise « Compléter avec le fichier original ».':'Lecture des mesures indisponible : '+String(err?.message||'Réessaie après synchronisation').slice(0,180);});
+ }
+ root.DopamineVerifiedFitMetricsV919=Object.freeze({mount});
+})(window,document);
+</script>
+<script id="dopamine-v919-segments-ux">
+/* Reorganize existing buttons; keep old button IDs and listeners for manual creation. */
+(function(root,doc){'use strict';
+ if(root.DopamineSegmentsV919)return;
+ const $=id=>doc.getElementById(id);
+ const nav=doc.querySelector('#view-gps .d99-nav-buttons'),page=$('view-gps');
+ if(!nav||!page)return;
+ const nativeCreate=$('dcs-create-toggle'),mine=$('d99-tab-mine'),tools=doc.querySelector('#view-gps .d99-tools');
+ if(!nativeCreate||!mine||!tools)return;
+ // The native button remains in place for all existing V9.17 listeners, but the new
+ // navigation entry first presents the three sources, even when public migration is unavailable.
+ nativeCreate.classList.add('d919-native-create');nativeCreate.hidden=true;
+ const create=doc.createElement('button');create.type='button';create.id='d919-nav-create';create.className='d99-tab d919-create-tab';
+ create.innerHTML='<i class="fa-solid fa-plus" aria-hidden="true"></i> Créer un segment';create.setAttribute('aria-pressed','false');
+ nav.insertBefore(create,mine);nav.insertBefore(tools,mine.nextSibling);
+ let help=[...doc.querySelectorAll('#view-gps .d99-tools-menu button')].find(x=>/Tutoriel et FAQ des segments/i.test(x.textContent||''));
+ if(help){help.id='d919-guide-nav';help.classList.add('d99-tab');nav.append(help);}
+ const hub=doc.createElement('section');hub.id='d919-create-hub';hub.hidden=true;
+ const title=doc.createElement('h3');title.textContent='Créer un segment · Choisis ta méthode';
+ const explanation=doc.createElement('p');explanation.textContent='Un segment dessiné manuellement peut être soumis à la modération. Depuis Garmin ou un fichier, on prépare d’abord un parcours privé : vérifie la portion avant toute demande de publication.';
+ const tabs=doc.createElement('div');tabs.className='d919-source-tabs';tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','Méthodes de création de segment');
+ const options=[['manual','Créer manuellement sur OpenStreetMap'],['activity','Depuis mes activités Garmin'],['file','Importer FIT / GPX / TCX']];
+ const buttons={};for(const [id,label]of options){const b=doc.createElement('button');b.type='button';b.textContent=label;b.dataset.d919Source=id;b.setAttribute('role','tab');b.setAttribute('aria-selected','false');tabs.append(b);buttons[id]=b;}
+ const note=doc.createElement('p');note.setAttribute('role','status');note.textContent='Choisis une méthode ci-dessus pour commencer.';
+ hub.append(title,explanation,tabs,note);doc.querySelector('#view-gps .d99-nav')?.after(hub);
+ let requested=false;
+ function selected(source){for(const [id,b] of Object.entries(buttons))b.setAttribute('aria-selected',String(id===source));}
+ function render(){const shown=requested||page.dataset.d99View==='create';hub.hidden=!shown;create.setAttribute('aria-pressed',String(shown));create.classList.toggle('is-active',shown);const explore=$('d99-tab-explore');if(explore&&page.dataset.d99View==='explore'){explore.classList.toggle('is-active',!shown);explore.setAttribute('aria-pressed',String(!shown));}}
+ function leave(){requested=false;selected('');render();}
+ create.addEventListener('click',()=>{
+   if(page.dataset.d99View==='mine'||page.dataset.d99View==='review')$('d99-tab-explore')?.click();
+   requested=true;selected('');note.textContent='Choisis l’une des trois méthodes. Rien n’est publié automatiquement.';render();
+   hub.scrollIntoView({block:'start',behavior:'smooth'});
+ });
+ $('d99-tab-explore')?.addEventListener('click',leave);
+ $('d99-tab-mine')?.addEventListener('click',leave);
+ $('dcs-cancel-editor')?.addEventListener('click',leave);
+ $('d910-tab-review')?.addEventListener('click',leave);
+ for(const [id,b]of Object.entries(buttons))b.addEventListener('click',()=>{
+   if(id==='manual'){
+     requested=true;selected(id);
+     if(nativeCreate.disabled){note.textContent='Le dessin manuel des segments est disponible sur ordinateur. Les imports restent accessibles.';return;}
+     if($('dcs-editor-panel')?.hidden)nativeCreate.click();
+     note.textContent=$('dcs-editor-panel')?.hidden?'La création publique nécessite la migration de modération ou la vérification du profil. Consulte le message technique ci-dessous.':'Remplis le formulaire, dessine le tracé sur OpenStreetMap et soumets-le à validation.';
+     render();return;
+   }
+   const api=root.DopamineActivitySegments;
+   if(!api?.open){note.textContent='Le lecteur privé des activités n’est pas disponible dans cette version.';return;}
+   const draft=root.DopamineCommunitySegments?.getDraftInfo?.();
+   if(Number(draft?.points||0)>0&&!root.confirm('Une création manuelle est déjà commencée. Ouvrir un autre mode sans soumettre le brouillon ?'))return;
+   try{
+     const ready=api.open();
+     if(ready===false){note.textContent='Ferme les autres fenêtres puis réessaie.';return;}
+     if(id==='file')api.chooseSource?.('file');else api.chooseSource?.('activity');
+     requested=true;selected(id);
+     note.textContent=id==='activity'?'Choisis une activité personnelle avec GPS conservé. La trace reste privée tant que tu ne la soumets pas.':'Importe un fichier personnel original FIT, GPX ou TCX et sélectionne une portion avant validation.';
+     render();
+   }catch(e){note.textContent=String(e?.message||'Impossible d’ouvrir le parcours.').slice(0,160);}
+ });
+ const observer=new MutationObserver(render);observer.observe(page,{attributes:true,attributeFilter:['data-d99-view']});
+ const reviewObserver=new MutationObserver(()=>{if(help&&help.parentElement===nav&&help!==nav.lastElementChild)nav.append(help);});
+ reviewObserver.observe(nav,{childList:true});
+ render();root.DopamineSegmentsV919=Object.freeze({version:'9.19',open:create.click.bind(create)});
 })(window,document);
 </script>
 
