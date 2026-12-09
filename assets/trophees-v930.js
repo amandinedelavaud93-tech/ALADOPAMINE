@@ -116,29 +116,36 @@ function renderFilters(){
 const percent=v=>Math.max(0,Math.min(100,Number(v)||0));
 function statusLabel(q){return q?.awarded?'Réussie · Récompense attribuée':'En cours';}
 function renderQuests(){
- const per=el('v930-personal'),com=el('v930-common'),status=el('v930-quest-notice');if(!per||!com||!status)return;
- if(!weekly){
-   const msg=loading?'Chargement des Quêtes Flash…':(error?'Quêtes indisponibles : '+error:'Connecte-toi pour découvrir tes Quêtes Flash.');
-   per.innerHTML='<h3>⚡ Quête personnelle</h3><p class="v930-subtle">'+escape(msg)+'</p>';
-   com.innerHTML='<h3>🤝 Quête commune</h3><p class="v930-subtle">'+escape(msg)+'</p>';
-   status.textContent='Les points ne sont attribués qu’après validation des séances enregistrées côté serveur.';
-   return;
+ const per=el('v930-personal'),com=el('v930-common'),status=el('v930-quest-notice');
+ if(!per||!com||!status)return;
+ if(!weekly||!Array.isArray(weekly.quests)){
+  const msg=loading?'Chargement des 4 Quêtes Flash…':(error?'Quêtes indisponibles : '+error:'Connecte-toi pour découvrir tes Quêtes Flash.');
+  per.innerHTML='<h3>⚡ 2 quêtes personnelles</h3><p class="v930-subtle">'+escape(msg)+'</p>';
+  com.innerHTML='<h3>🤝 2 quêtes communes</h3><p class="v930-subtle">'+escape(msg)+'</p>';
+  status.textContent='Quatre défis hebdomadaires. Les récompenses sont conservées sans remise à zéro.';
+  return;
  }
- const p=weekly.personal,c=weekly.common,dateStart=String(weekly.weekStart||''),dateEnd=String(weekly.weekEnd||'');
- const sport=sportTitle(p.sport),metric=p.metric==='sessions'?'séance(s)':p.metric==='minutes'?'minutes':'km';
- const prog=(Number(p.progress)||0).toLocaleString('fr-FR',{maximumFractionDigits:1}),target=(Number(p.target)||0).toLocaleString('fr-FR',{maximumFractionDigits:1});
- per.innerHTML='<div class="v930-line"><h3>⚡ Quête personnelle</h3><span class="v930-pill">+25 XP</span></div><p class="v930-subtle">'+escape(sport)+' · '+escape(p.metric==='sessions'?'Effectue des séances':p.metric==='minutes'?"Cumule du temps d'activité":'Cumule une distance')+'</p><div class="v930-line"><strong>'+escape(prog)+' / '+escape(target)+' '+escape(metric)+'</strong><span class="v930-pill">'+escape(statusLabel(p))+'</span></div><div class="v930-meter"><span style="width:'+percent(p.percent)+'%"></span></div><div class="v930-line"><small class="v930-subtle">Une fois par semaine, avant réussite</small><button type="button" id="v930-reroll" class="v930-button" '+(p.rerolls>=1||p.awarded?'disabled':'')+'>Changer ma quête ('+(p.rerolls>=1?'0':'1')+' restant)</button></div>';
- const targets=[
-  'Temps : '+Number(c.targetMinutes)+' min ('+Number(c.minutes).toLocaleString('fr-FR',{maximumFractionDigits:1})+' réalisées)',
-  'Séances : '+Number(c.targetSessions)+' ('+Number(c.sessions)+' réalisées)',
-  'Natation : '+(0.75*c.distanceFactor).toFixed(2)+' km',
-  'Course : '+(6*c.distanceFactor).toFixed(1)+' km',
-  'Vélo : '+(20*c.distanceFactor).toFixed(1)+' km',
-  'Marche : '+(5*c.distanceFactor).toFixed(1)+' km'
- ];
- com.innerHTML='<div class="v930-line"><h3>🤝 Quête commune</h3><span class="v930-pill">+15 XP</span></div><p class="v930-subtle">Un défi pour tous : une seule option suffit. Une récompense maximum.</p><ul class="v930-subtle" style="padding-left:17px;margin:6px 0">'+targets.map(x=>'<li>'+escape(x)+'</li>').join('')+'</ul><div class="v930-line"><strong>'+percent(c.percent).toLocaleString('fr-FR')+' %</strong><span class="v930-pill">'+escape(statusLabel(c))+'</span></div><div class="v930-meter"><span style="width:'+percent(c.percent)+'%"></span></div>';
- const button=el('v930-reroll');if(button)button.addEventListener('click',reroll);
- status.textContent='Semaine du '+dateStart+' au '+dateEnd+' (heure de Paris) · XP de Quêtes Flash acquis : '+Number(weekly.xpTotal||0)+'. Les doublons d’activités ne doivent pas être récompensés.';
+ const niceNumber=x=>Number(x||0).toLocaleString('fr-FR',{maximumFractionDigits:2});
+ const renderCard=q=>{
+  const personal=q.kind==='personal',slot=Number(q.slot)||1;
+  const unit=q.metric==='sessions'?'séance(s)':q.metric==='minutes'?'min':'km';
+  const label=personal?sportTitle(q.sport):(q.metric==='sessions'?'Défi séances pour tous':'Défi temps pour tous');
+  const description=q.metric==='sessions'?'Effectuer des séances':q.metric==='minutes'?"Cumuler du temps d'activité":'Parcourir une distance';
+  const canChange=personal&&!q.awarded&&Number(q.rerolls||0)<1;
+  return '<article class="v931-quest-card" data-kind="'+escape(q.kind)+'" data-slot="'+slot+'">'+
+   '<div class="v930-line"><h3>'+(personal?'⚡ Personnelle ':'🤝 Commune ')+slot+'</h3><span class="v930-pill">+'+Number(q.rewardXp||0)+' XP</span></div>'+
+   '<p class="v930-subtle">'+escape(label)+' · '+escape(description)+'</p>'+
+   '<div class="v930-line"><strong>'+escape(niceNumber(q.progress))+' / '+escape(niceNumber(q.target))+' '+escape(unit)+'</strong><span class="v930-pill">'+escape(statusLabel(q))+'</span></div>'+
+   '<div class="v930-meter"><span style="width:'+percent(q.percent)+'%"></span></div>'+
+   (personal?'<button type="button" class="v930-button v931-reroll" data-slot="'+slot+'" '+(canChange?'':'disabled')+'>'+(canChange?'Changer cette quête':'Changement indisponible')+'</button>':'<small class="v930-subtle">Objectif commun aux sportifs.</small>')+
+   '</article>';
+ };
+ per.innerHTML=weekly.quests.filter(q=>q.kind==='personal').map(renderCard).join('') || '<p class="v930-empty">Aucune quête personnelle disponible.</p>';
+ com.innerHTML=weekly.quests.filter(q=>q.kind==='common').map(renderCard).join('') || '<p class="v930-empty">Aucune quête commune disponible.</p>';
+ per.querySelectorAll('.v931-reroll').forEach(button=>button.addEventListener('click',()=>reroll(Number(button.dataset.slot))));
+ status.textContent='4 quêtes · Semaine du '+String(weekly.weekStart||'')+' au '+String(weekly.weekEnd||'')+
+  ' · XP Flash à vie : '+Number(weekly.xpTotal||0)+' · Année : '+Number(weekly.xpYear||0)+
+  '. Chaque quête est récompensée au maximum une fois par semaine.';
 }
 function updateXpHeader(){
  const app=data();if(!app)return;
@@ -159,7 +166,7 @@ async function refresh(force=false){
      if(auth.error||String(auth.data?.user?.id||'')!==requestOwner)throw new Error('Compte non authentifié.');
      const publicCatalog=catalog().filter(t=>!t.isSecret&&/^[A-Z]{3}-\d{3}$/.test(t.id||'')).map(t=>({trophy_id:t.id,sport:t.category}));
      const [q,r]=await Promise.all([
-       requestDb.rpc('dopamine_flash_quest_v930',{p_action:'get'}),
+       requestDb.rpc('dopamine_flash_quest_v930',{p_action:'get',p_slot:1}),
        requestDb.rpc('dopamine_trophy_rarity_v930',{p_catalog:publicCatalog})
      ]);
      if(owner()!==requestOwner||data()!==requestData||client()!==requestDb)return;
@@ -187,17 +194,19 @@ async function refresh(force=false){
  })().finally(()=>{inflight=null;});
  return inflight;
 }
-async function reroll(){
- const button=el('v930-reroll'),uid=owner(),db=client(),memory=data();
- if(!button||!uid||!db||!weekly?.personal||weekly.personal.rerolls>=1||weekly.personal.awarded)return;
- button.disabled=true;const status=el('v930-quest-notice');if(status)status.textContent='Recherche d’une autre quête adaptée…';
+async function reroll(slot){
+ const button=el('v930-personal')?.querySelector('.v931-reroll[data-slot="'+slot+'"]'),uid=owner(),db=client(),memory=data();
+ const current=weekly?.quests?.find(q=>q.kind==='personal'&&Number(q.slot)===slot);
+ if(!button||!uid||!db||!current||current.rerolls>=1||current.awarded)return;
+ button.disabled=true;
+ const status=el('v930-quest-notice');if(status)status.textContent='Recherche d’une autre quête adaptée…';
  try{
-   const r=await db.rpc('dopamine_flash_quest_v930',{p_action:'reroll'});
-   if(owner()!==uid||data()!==memory||client()!==db)return;
-   if(r.error)throw r.error;
-   weekly=r.data;questXp=Math.max(0,Number(r.data?.xpTotal)||0);questOwner=uid;
-   if(typeof recalculateXpFromHistory==='function'){recalculateXpFromHistory();updateXpHeader();}
-   renderQuests();
+  const r=await db.rpc('dopamine_flash_quest_v930',{p_action:'reroll',p_slot:slot});
+  if(owner()!==uid||data()!==memory||client()!==db)return;
+  if(r.error)throw r.error;
+  weekly=r.data;questXp=Math.max(0,Number(r.data?.xpTotal)||0);questOwner=uid;
+  if(typeof recalculateXpFromHistory==='function'){recalculateXpFromHistory();updateXpHeader();}
+  renderQuests();
  }catch(e){if(owner()===uid){error=String(e.message||e);renderQuests();}}
 }
 function initialize(){
@@ -212,7 +221,7 @@ function initialize(){
 window.DopamineTrophiesV930={
  refresh,enhance,sportFilter,
  rewardTotal:()=>questOwner&&owner()===questOwner?questXp:0,
- getDebug:()=>({owner:owner(),ready:!!weekly,rarity:rarity.size,xp:questOwner===owner()?questXp:0})
+ getDebug:()=>({owner:owner(),ready:!!weekly,quests:weekly?.quests?.length||0,rarity:rarity.size,xp:questOwner===owner()?questXp:0})
 };
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initialize,{once:true});else initialize();
 })();
