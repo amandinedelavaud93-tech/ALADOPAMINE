@@ -13,6 +13,7 @@ const escape=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>'
 const sportTitle=s=>CATEGORY[s]||CATEGORY.autres;
 const catalog=()=>Array.isArray(data()?.trophies)?data().trophies:[];
 const yearNow=()=>new Date().getFullYear();
+const achievedHere=t=>!!t?.unlocked&&(tab==='career'||stampYear(t)===currentYear);
 const stampYear=t=>{const x=t?.unlockedAt;if(!x||!Number.isFinite(Date.parse(x)))return null;return new Date(x).getFullYear();};
 function rarityItem(t) {
  if(t.isSecret && !t.unlocked) return null;
@@ -59,13 +60,14 @@ function renderCollection(){
  const cat=tab==='annual'?seasonTrophies(currentYear):catalog();
  const filter=currentFilter();
  const visible=cat.filter(t=>{
-   const unlocked=!!t.unlocked;
-   if(t.isSecret&&!unlocked&&filter!=='all')return false;
+   const unlocked=achievedHere(t);
+   if(t.isSecret&&!t.unlocked&&filter!=='all')return false;
    return filter==='all'||filter==='locked'&&!unlocked||filter==='unlocked'&&unlocked||t.category===filter;
  });
  const unlocked=catalog().filter(t=>t.unlocked).length,total=catalog().length;
+ const achievedThisView=cat.filter(t=>achievedHere(t)).length;
  const summary=el('trophy-summary');
- if(summary)summary.textContent=unlocked+' / '+total+' trophées acquis à vie · '+cat.filter(t=>t.unlocked).length+' / '+cat.length+' dans cette vue';
+ if(summary)summary.textContent=unlocked+' / '+total+' trophées acquis à vie · '+achievedThisView+' / '+cat.length+' obtenus dans cette vue';
  const bar=el('trophy-progress');if(bar)bar.style.width=(total?100*unlocked/total:0)+'%';
  grid.innerHTML=visible.map(t=>{
    const secret=!!(t.isSecret&&!t.unlocked);
@@ -73,7 +75,9 @@ function renderCollection(){
    const desc=secret?'À découvrir pendant la pratique. Conditions confidentielles.':(t.desc||'');
    const icon=secret?'fa-question':(t.icon||'fa-trophy');
    const earned=t.unlockedAt?new Date(t.unlockedAt).toLocaleDateString('fr-FR'):'Date non disponible';
-   return '<div class="trophy-card '+(t.unlocked?'unlocked':'')+'" title="'+escape(desc)+'"><div class="trophy-icon"><i class="fa-solid '+escape(icon)+'"></i></div><div style="flex:1;min-width:0"><div class="v930-line"><strong style="font-size:.82rem;color:var(--text-main)">'+escape(fullName)+'</strong><span class="v930-pill">'+(secret?'SECRET':t.unlocked?'OBTENU':'À GAGNER')+'</span></div><p class="v930-subtle">'+escape(desc)+'</p>'+(t.unlocked?'<small style="color:#fbbf24">Obtenu : '+escape(earned)+'</small>':'')+'<div class="v930-progress"><span style="width:'+(t.unlocked?'100':'0')+'%"></span></div>'+rarityMarkup(t)+'</div></div>';
+   const annualAward=achievedHere(t);
+   const historicalAward=tab==='annual'&&t.unlocked&&!annualAward;
+   return '<div class="trophy-card '+(t.unlocked?'unlocked':'')+'" title="'+escape(desc)+'"><div class="trophy-icon"><i class="fa-solid '+escape(icon)+'"></i></div><div style="flex:1;min-width:0"><div class="v930-line"><strong style="font-size:.82rem;color:var(--text-main)">'+escape(fullName)+'</strong><span class="v930-pill">'+(secret?'SECRET':annualAward?'OBTENU':historicalAward?'DÉJÀ ACQUIS À VIE':'À GAGNER')+'</span></div><p class="v930-subtle">'+escape(desc)+'</p>'+(t.unlocked?'<small style="color:#fbbf24">Obtenu : '+escape(earned)+'</small>':'')+'<div class="v930-progress"><span style="width:'+(t.unlocked?'100':'0')+'%"></span></div>'+rarityMarkup(t)+'</div></div>';
  }).join('') || '<p class="v930-empty">Aucun trophée ne correspond aux filtres choisis.</p>';
 }
 function renderArchives(){
@@ -145,7 +149,7 @@ function updateXpHeader(){
 async function refresh(force=false){
  const uid=owner(),db=client();if(!uid||!db){sessionOwner='';rarity.clear();weekly=null;questXp=0;questOwner='';loading=false;error='Connexion requise';enhance();renderQuests();return;}
  if(sessionOwner!==uid){sessionOwner=uid;lastLoad=0;rarity.clear();weekly=null;questXp=0;questOwner='';}
- if(inflight)return inflight;
+ if(inflight)return inflight.then(()=>{if(owner()===uid)return refresh(true);});
  if(!force&&Date.now()-lastLoad<45000)return;
  const requestOwner=uid,requestData=data(),requestDb=db;
  loading=true;error='';renderQuests();renderRarityStatus();
