@@ -26990,12 +26990,15 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
  const $=id=>doc.getElementById(id);
  const client=()=>typeof supabaseClient!=='undefined'?supabaseClient:(root.supabaseClient||null);
  const validUser=u=>u&&typeof u.id==='string'&&/^[0-9a-f-]{36}$/i.test(u.id);
- const seed=()=>({version:1,step:0,completed:false,paused:false,privacyReviewed:false,visitedPrivacy:false,updatedAt:0});
+ const seed=()=>({version:1,step:0,completed:false,paused:false,privacyReviewed:false,visitedPrivacy:false,visited:{},confirmed:{},updatedAt:0});
  let owner='', model=seed(), opened=false, cloudTimer=0, previousFocus=null, timer=0, cloudQueue=Promise.resolve();
  let lastSavedStatus='', initialised=false;
  function clean(v){const x=seed();if(!v||typeof v!=='object'||v.version!==1)return x;
    x.step=Math.max(0,Math.min(MAX_STEP,Number.isInteger(v.step)?v.step:0));
    x.completed=v.completed===true;x.paused=v.paused===true;x.privacyReviewed=v.privacyReviewed===true;x.visitedPrivacy=v.visitedPrivacy===true;
+   const routes=['config-identity','home','stats','trophies','friends','notifications'];
+   x.visited=Object.fromEntries(routes.filter(r=>v.visited?.[r]===true).map(r=>[r,true]));
+   x.confirmed=Object.fromEntries([1,3,4,5].filter(n=>v.confirmed?.[n]===true).map(n=>[n,true]));
    x.updatedAt=Number.isFinite(v.updatedAt)&&v.updatedAt>0?v.updatedAt:0;return x;}
  const key=id=>`adw_welcome_v1_${id}`;
  function localRead(id){try{return clean(JSON.parse(root.localStorage.getItem(key(id))||'null'));}catch(_){return seed();}}
@@ -27010,7 +27013,7 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
  function save(immediate=false){if(!owner)return;model.updatedAt=Date.now();const ok=localWrite();status(ok?'Progression enregistrée sur cet appareil.':'Le navigateur refuse le stockage local ; la reprise n’est pas garantie.');
    clearTimeout(cloudTimer);const id=owner,snapshot={...model};cloudTimer=setTimeout(()=>{cloudQueue=cloudQueue.catch(()=>{}).then(()=>cloudWrite(id,snapshot));},immediate?0:450);refreshResume();}
  function resetOnSignOut(){if(opened&&$('adw-welcome-dialog')?.open)$('adw-welcome-dialog').close();opened=false;owner='';model=seed();clearTimeout(cloudTimer);clearTimeout(timer);refreshResume();}
- function refreshResume(){const b=$('adw-resume');if(b)b.hidden=!(owner&&!model.completed&&!opened&&model.paused);}
+ function refreshResume(){const b=$('adw-resume');if(b){b.hidden=!(owner&&!model.completed&&!opened&&model.paused);b.textContent=`Reprendre mon tutoriel · étape ${model.step+1}/${MAX_STEP+1}`;}}
  async function probe(shouldAuto=false){const c=client();if(!c?.auth?.getUser)return;
    const {data,error}=await c.auth.getUser();if(error||!validUser(data?.user)){resetOnSignOut();return;}
    const u=data.user;
@@ -27037,6 +27040,55 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
  {title:'5 · Amis et notifications',body:'Retrouve les invitations et les activités partagées par tes amis depuis leur profil. La cloche affiche les notifications. Le Fil à dopamine respecte la visibilité choisie par chacun.',action:'Trouver mes amis',route:'friends'},
  {title:'6 · Tu es prêt à explorer !',body:'Tu peux revenir sur tes choix à tout moment. Le tutoriel reste accessible depuis Aide & FAQ. Ton GPS demeure privé, sauf partage explicitement autorisé ; aucun parcours n’est publié par cette visite.',action:'Ouvrir Aide & FAQ',route:'faq'}
  ];
+
+ const routeRequirements={
+   1:[['config-identity','Ouvrir mon profil sportif','Vérifie ton identité, les informations demandées et le bouton Enregistrer.']],
+   3:[['home','Voir mes activités','Repère comment ajouter ou importer une séance et où consulter sa synchronisation.']],
+   4:[['stats','Consulter le Bilan','Observe tes statistiques et la période affichée.'],['trophies','Consulter les Trophées','Découvre les trophées obtenus et ceux restant à débloquer.']],
+   5:[['friends','Voir les Amis','Repère les invitations et les profils de tes amis.'],['notifications','Voir la cloche','Ouvre tes notifications, puis referme-les pour reprendre le guide.']]
+ };
+ const guidance={
+   0:'Commence la visite pour découvrir les actions principales du site.',
+   1:'1. Clique sur Ouvrir mon profil sportif. 2. Vérifie ton identité et enregistre tes choix si nécessaire. 3. Reviens avec le bouton Reprendre mon tutoriel, puis confirme ta visite.',
+   2:'1. Ouvre Confidentialité. 2. Examine les autorisations et enregistre tes choix dans le profil. 3. Reviens puis coche la confirmation. Le tutoriel ne donne aucun consentement à ta place.',
+   3:'1. Ouvre l’Accueil. 2. Regarde où importer, créer et consulter une activité. 3. Reviens et confirme que tu as repéré ces outils. Aucun import n’est obligatoire.',
+   4:'1. Visite le Bilan. 2. Visite les Trophées. 3. Reviens et valide lorsque tu as regardé ces deux rubriques.',
+   5:'1. Ouvre la section Amis. 2. Ouvre la cloche des notifications. 3. Reviens et confirme ces deux découvertes. Aucune invitation n’est envoyée.',
+   6:'Tu as terminé la découverte. Clique sur Terminer mon tutoriel pour enregistrer cette fin. Les fonctionnalités restent accessibles depuis Aide & FAQ.'
+ };
+ function stepReady(step=model.step){
+   if(step===2)return model.visitedPrivacy===true&&model.privacyReviewed===true;
+   const tasks=routeRequirements[step];
+   return !tasks||tasks.every(([route])=>model.visited?.[route]===true)&&model.confirmed?.[step]===true;
+ }
+ function markRoute(route){if(!route)return;model.visited={...(model.visited||{}),[route]:true};save(true);}
+ function taskPanel(body){
+   const panel=doc.createElement('section');panel.className='adw-guided-tasks';
+   panel.append(textEl('strong','À faire pour valider cette étape'));
+   panel.append(textEl('p',guidance[model.step]||'Lis les informations puis continue.'));
+   const tasks=routeRequirements[model.step]||[];
+   if(tasks.length){
+     const list=doc.createElement('div');list.className='adw-guided-links';
+     for(const [route,title,detail] of tasks){
+       const row=doc.createElement('div');row.className='adw-guided-row';
+       const seen=model.visited?.[route]===true;
+       const b=addButton(row,(seen?'✓ Revoir : ':'→ ')+title,()=>navigate(route));
+       b.classList.add('adw-guided-route');b.setAttribute('aria-label',title);
+       row.append(textEl('small',detail));list.append(row);
+     }
+     panel.append(list);
+     const complete=tasks.every(([route])=>model.visited?.[route]===true);
+     if(complete){
+       const label=doc.createElement('label');label.className='adw-guided-confirm';
+       const checkbox=doc.createElement('input');checkbox.type='checkbox';checkbox.checked=model.confirmed?.[model.step]===true;
+       checkbox.addEventListener('change',()=>{model.confirmed={...(model.confirmed||{}),[model.step]:checkbox.checked};save();render();});
+       label.append(checkbox,textEl('span','Je confirme avoir consulté ces rubriques et compris où agir.'));
+       panel.append(label);
+     }else panel.append(textEl('p','Les boutons ci-dessus deviennent cochés après leur ouverture. Reviens ici avec le bouton de reprise, puis valide la case.'));
+   }
+   body.append(panel);
+ }
+
  function addButton(host,label,fn,primary=false){const b=doc.createElement('button');b.type='button';b.textContent=label;b.className='adw-button'+(primary?' primary':'');b.addEventListener('click',fn);host.append(b);return b;}
  function textEl(tag,txt){const el=doc.createElement(tag);el.textContent=txt;return el;}
  function render(){const body=$('adw-body'),dots=$('adw-progress');if(!body||!dots)return;
