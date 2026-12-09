@@ -14292,7 +14292,7 @@ document.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;co
       return c.outer;
     }
     if(kind==='segment'){
-      const names={approve:'Segment approuvé !',reject:'Ton segment nécessite une correction',
+      const names={approve:'Segment approuvé !',reject:'Segment refusé',needs_changes:'Corrections demandées sur ton segment',
         suspend:'Segment suspendu',report_dismissed:'Signalement examiné',segment_pending:'Nouveau segment à valider',report_open:'Nouveau signalement sur un segment'};
       const heading=names[row.action]||'Décision de modération du segment';
       const c=card('sport',heading,String(row.note||'Consulte la décision et le parcours.').slice(0,500),'Suivi des segments',friendlyDate(row.created_at));
@@ -14626,6 +14626,8 @@ document.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;co
       }, 'dn-action-danger'); deletion.append(remove);
     } body.append(deletion); dialog.append(body);
     dialog.addEventListener('close', () => { if (comparisonDialog === dialog) comparisonDialog = null; dialog.remove(); }); document.body.append(dialog); dialog.showModal();
+    body.scrollTop=0; dialog.scrollTop=0;
+    requestAnimationFrame(()=>{if(dialog.open){body.scrollTop=0;dialog.scrollTop=0;}});
   }
   async function pageRows(makeQuery, isCurrent) {
     const rows = [], size = 250;
@@ -27471,10 +27473,35 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
       if(seq!==myLoad||uid!==user())return;
       if(res.error)throw res.error;
       const rows=(res.data||[]).filter(r=>String(r.created_by)===uid);
+      // Paired routes stay private until server GPS certification and publication.
+      const pairRes=await c.from('dopamine_segment_pairs')
+        .select('id,created_by,sport,base_name,submission_status,created_at')
+        .eq('created_by',uid).order('created_at',{ascending:false}).limit(150);
+      if(seq!==myLoad||uid!==user())return;
+      if(pairRes.error)throw pairRes.error;
+      const myPairs=(pairRes.data||[]).filter(p=>String(p.created_by)===uid);
+      let myProposals=[];
+      for(let i=0;i<myPairs.length;i+=40){
+        const ids=myPairs.slice(i,i+40).map(p=>p.id);
+        const response=await c.from('dopamine_segment_pair_proposals')
+          .select('id,pair_id,title,direction,distance_m,review_status,review_note,promoted_segment_id')
+          .in('pair_id',ids).limit(100);
+        if(seq!==myLoad||uid!==user())return;
+        if(response.error)throw response.error;
+        myProposals.push(...(response.data||[]));
+      }
       const category={published:[],waiting:[],retired:[]};
       for(const row of rows){
         const type=row.is_active===false?'retired':['approved','legacy'].includes(row.review_status)?'published':'waiting';
         category[type].push(row);
+      }
+      for(const proposal of myProposals){
+        if(proposal.promoted_segment_id)continue;
+        const pair=myPairs.find(p=>p.id===proposal.pair_id);
+        if(!pair)continue;
+        category.waiting.push({id:proposal.id,pairProposal:true,title:proposal.title||pair.base_name||'Parcours à vérifier',
+          sport:pair.sport,distance_m:proposal.distance_m,review_status:proposal.review_status,
+          direction:proposal.direction,review_note:proposal.review_note});
       }
       const configs=[['published','Mes segments publiés','Validés et visibles par la communauté.'],['waiting','En attente ou à corriger','Visibles par toi et les personnes chargées de la modération.'],['retired','Segments retirés','Conservés dans ton espace privé, non visibles publiquement.']];
       for(const [type,title,description] of configs){
@@ -27485,10 +27512,15 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
         for(const row of category[type]){
           const card=make('article',null,'d99-mine-card');
           card.append(make('strong',row.title||'Segment sans titre'));
-          const label=type==='published'?'Publié':type==='retired'?'Retiré':row.review_status==='rejected'?'Correction demandée':row.review_status==='suspended'?'Suspendu':'En attente';
+          const label=row.pairProposal?(row.review_status==='approved'?'Approuvé, certification GPS à terminer':row.review_status==='rejected'?'Refusé':row.review_status==='needs_changes'?'Correction demandée':'En attente de validation'):type==='published'?'Publié':type==='retired'?'Retiré':row.review_status==='rejected'?'Refusé':row.review_status==='needs_changes'?'Correction demandée':row.review_status==='suspended'?'Suspendu':'En attente';
           const badge=make('span',label,'d99-status-badge '+(type==='waiting'?'waiting':type==='retired'?'retired':''));card.append(badge);
           const km=Number(row.distance_m||0),d=km>=1000?(km/1000).toLocaleString('fr-FR',{maximumFractionDigits:2})+' km':Math.round(km)+' m';
-          card.append(make('p',(row.sport==='velo'?'Vélo':'Course à pied')+' · '+d+(row.event_name?' · '+row.event_name:'')));
+          card.append(make('p',(row.sport==='velo'?'Vélo':'Course à pied')+' · '+d+(row.direction?' · Sens '+row.direction.replace('_',' → '):'')+(row.event_name?' · '+row.event_name:'')));
+          if(row.pairProposal){
+            card.append(make('p','Proposition privée : le parcours ne sera public qu’après certification GPS.'));
+            if(row.review_note)card.append(make('p','Avis de modération : '+String(row.review_note).slice(0,400)));
+            body.append(card);continue;
+          }
           const btn=make('button','Voir sur la carte','dcs-button');btn.type='button';btn.addEventListener('click',async()=>{
             if(!enterExplore({refresh:false}))return;
             msg.textContent='Ouverture du segment…';
@@ -27500,7 +27532,7 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
         }
         group.append(body);groupHost.append(group);
       }
-      msg.textContent=rows.length+' segment(s) créé(s) par ton compte. Les parcours privés sont accessibles dans le volet ci-dessous.'+(rows.length===300?' Affichage limité aux 300 plus récents.':'');
+      msg.textContent=rows.length+' segment(s) communautaire(s), '+category.waiting.filter(x=>x.pairProposal).length+' proposition(s) de paires en attente de certification. Les parcours privés sont accessibles dans le volet ci-dessous.'+(rows.length===300?' Affichage limité aux 300 plus récents.':'');
     }catch(error){
       if(seq!==myLoad||uid!==user())return;
       msg.textContent='Chargement indisponible : '+String(error?.message||'Accès Supabase refusé').slice(0,180);
@@ -30030,5 +30062,12 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
 }
 </style>
 
+
+<style id="ald-v929-safe-dialog-fix">
+dialog.dn89-panel.dn-center.dn-comparison[open]{display:flex!important;flex-direction:column!important;width:min(1440px,calc(100vw - 24px))!important;max-width:calc(100vw - 24px)!important;height:min(920px,calc(100dvh - 24px))!important;max-height:calc(100dvh - 24px)!important;padding:0!important;overflow:hidden!important;box-sizing:border-box!important}
+dialog.dn89-panel.dn-center.dn-comparison[open]>.dn-head{flex:0 0 auto!important;position:relative!important;z-index:2}
+dialog.dn89-panel.dn-center.dn-comparison[open]>.dn-body{flex:1 1 auto!important;min-height:0!important;max-height:none!important;overflow-y:auto!important;overscroll-behavior:contain;scrollbar-gutter:stable}
+@media(max-width:600px){dialog.dn89-panel.dn-center.dn-comparison[open]{width:calc(100vw - 12px)!important;max-width:calc(100vw - 12px)!important;height:calc(100dvh - 12px)!important;max-height:calc(100dvh - 12px)!important}}
+</style>
 </body>
 </html>
