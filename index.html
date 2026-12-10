@@ -8066,7 +8066,7 @@ if (typeof loadFriendsList === 'function') {
             ? Number(getSessionDistanceKm(session) || 0)
             : Number(session.distance || 0);
           const avgHr = session.averageBpm || session.bpm || '--';
-          const maxHr = session.maxBpm || session.stravaDetails?.maxHeartrate || '--';
+          const maxHr = [session.maxHr,session.maxBpm,session.max_hr,session.stravaDetails?.maxHeartrate,session.stravaSummary?.maxHeartrate].map(Number).find(n=>Number.isFinite(n)&&n>=25&&n<=250) ?? '--';
           const speedKmh = session.averageSpeedKmh || session.averageSpeed || (distKm && totalSec ? (distKm / (totalSec / 3600)).toFixed(2) : '--');
           const maxSpeedKmh = session.maxSpeedKmh || session.maxSpeed || (Number(session.stravaDetails?.maxSpeed)>0 ? Number((session.stravaDetails.maxSpeed*3.6).toFixed(2)) : '--');
           const cadence = session.cadence || session.averageCadence || session.stravaDetails?.averageCadence || session.stravaSummary?.averageCadence || '--';
@@ -9041,7 +9041,7 @@ const mapBox = document.getElementById('ad-map-box');
     let dopamineActivityLeafletMap = null;
     window.refreshDopamineActivityMapSize=function(){
       const map=dopamineActivityLeafletMap;if(!map)return;
-      const refresh=()=>{if(!map.getContainer||!map.getContainer().isConnected)return;try{map.invalidateSize({animate:false,pan:false});}catch(e){try{map.invalidateSize();}catch(_){}}};
+      const refresh=()=>{if(!map.getContainer||!map.getContainer().isConnected)return;try{map.invalidateSize({animate:false,pan:false});}catch(e){try{map.invalidateSize();}catch(_){}}try{window.recenterDopamineActivityLeaflet?.();}catch(_){}};
       requestAnimationFrame(()=>{refresh();setTimeout(refresh,120);setTimeout(refresh,450);});
     };
     document.addEventListener('click',event=>{
@@ -9075,7 +9075,7 @@ const mapBox = document.getElementById('ad-map-box');
         window.L.circleMarker(points[points.length-1], {radius:6,color:'#450a0a',weight:2,fillColor:'#ef4444',fillOpacity:1}).bindTooltip('Arrivée').addTo(map);
         window.L.control.scale({metric:true,imperial:true,position:'bottomleft'}).addTo(map);
         let highlight=null;
-        const fit = () => {if(highlight){highlight.remove();highlight=null;} map.fitBounds(route.getBounds(), {padding:[22,22]});}; fit();
+        const fit = () => {if(dopamineActivityLeafletMap!==map||!container.isConnected||!map.getContainer().getClientRects().length)return;if(highlight){highlight.remove();highlight=null;}try{map.invalidateSize({animate:false,pan:false});map.fitBounds(route.getBounds(),{padding:[26,26],maxZoom:16,animate:false});}catch(_){}}; window.recenterDopamineActivityLeaflet=fit; fit();
         if(distances.length===points.length && points.length===rawPoints.length && distances.every((v,i)=>v!=null&&Number.isFinite(Number(v))&&(!i||Number(v)>=Number(distances[i-1])))) window.adLapGps=(from,to,hover=false)=>{
           if(dopamineActivityLeafletMap!==map || !container.contains(map.getContainer())) return false;
           const selected=points.filter((p,i)=>Number(distances[i])>=from&&Number(distances[i])<=to);
@@ -9083,7 +9083,7 @@ const mapBox = document.getElementById('ad-map-box');
           if(highlight)highlight.remove(); highlight=window.L.polyline(selected,{color:'#ff7900',weight:8}).addTo(map);if(!hover)map.fitBounds(highlight.getBounds(),{padding:[35,35],maxZoom:15,animate:false});return true;
         };
         container.querySelector('[data-gps-recenter]')?.addEventListener('click', fit);
-        const refreshMapSize=()=>{if(!container.isConnected||dopamineActivityLeafletMap!==map)return;try{map.invalidateSize({animate:false,pan:false});}catch(_){try{map.invalidateSize();}catch(__){}}try{map.fitBounds(route.getBounds(),{padding:[22,22]});}catch(_){}};
+        const refreshMapSize=()=>{if(!container.isConnected||dopamineActivityLeafletMap!==map)return;fit();};
         requestAnimationFrame(()=>{refreshMapSize();setTimeout(refreshMapSize,180);setTimeout(refreshMapSize,650);});
         tiles.once('load',refreshMapSize);
         let tileLoaded = false;
@@ -26401,7 +26401,7 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
       }
       if(!coverage)return false;
       const card=n('div',null,'dng-zone');card.append(n('h4',title),n('small','Seuil : '+reference+' · couverture mesurée : '+time(coverage)));
-      totals.forEach((v,i)=>{const pct=v/coverage*100;const label='Z'+(i+1),line=n('div',null,'dng-zone-line'),head=n('div',null,'dng-zone-head'),track=n('div',null,'dng-zone-track'),fill=n('span',null,'dng-zone-fill');head.append(n('span',label),n('strong',time(v)+' · '+fmt(pct,1)+' %'));fill.style.width=fmt(pct,2).replace(',','.')+'%';fill.style.background=index===5?'#fb7185':'#a78bfa';track.append(fill);line.append(head,track);card.append(line);});
+      totals.forEach((v,i)=>{const pct=v/coverage*100;const label='Z'+(i+1),line=n('div',null,'dng-zone-line'),head=n('div',null,'dng-zone-head'),track=n('div',null,'dng-zone-track'),fill=n('span',null,'dng-zone-fill');head.append(n('span',label),n('strong',time(v)+' · '+fmt(pct,1)+' %'));fill.style.width=fmt(pct,2).replace(',','.')+'%';fill.style.background=index===5?'#ef4444':index===7?'#3b82f6':'#22c55e';track.append(fill);line.append(head,track);card.append(line);});
       if(list)list.append(card);const text=n('p',title+' : '+time(coverage)+' de mesures exploitables.','dng-muted');sheet()?.querySelector('[data-dng-v946="zones"]')?.append(text);return true;
     };
     if(list)list.replaceChildren();
@@ -26409,7 +26409,7 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
     const ftp=Number(user.ftpWatts);const pwrOk=sport==='velo'&&finite(ftp,50,1000)&&renderDist('Zones de puissance vélo','W',[.55,.75,.90,1.05].map(x=>ftp*x),7,'FTP '+ftp+' W');
     if(!hrOk){const message='Pour obtenir les zones cardiaques, renseigne ta FC maximale '+(sport==='velo'?'vélo':sport==='natation'?'natation':'course')+' dans ton profil et vérifie que le FIT contient les mesures.';card.append(n('p',message,'dng-muted'));if(list)list.append(n('p',message,'dng-muted'));}
     if(sport==='velo'&&!pwrOk&&list)list.append(n('p','Zones de puissance non calculées : renseigne ta FTP vélo et conserve les watts horodatés.','dng-muted'));
-    const bins=(label,bands,sample)=>{
+    const bins=(label,bands,sample,method='tranches descriptives')=>{
       let total=0,counts=new Array(bands.length).fill(0);
       for(let i=1;i<stream.samples.length;i++){
         const a=stream.samples[i-1],b=stream.samples[i],dt=b[0]-a[0];
@@ -26418,11 +26418,32 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
         const j=bands.findIndex(e=>v<e.max);if(j<0)continue;counts[j]+=dt;total+=dt;
       }
       if(!total)return false;
-      const pane=n('div',null,'dng-zone');pane.append(n('h4',label),n('small','Temps mesuré '+time(total)+' · interruptions exclues · tranches descriptives'));
+      const pane=n('div',null,'dng-zone');pane.append(n('h4',label),n('small','Temps mesuré '+time(total)+' · interruptions exclues · '+method));
       bands.forEach((b,i)=>{const pct=counts[i]/total*100,line=n('div',null,'dng-zone-line'),head=n('div',null,'dng-zone-head'),track=n('div',null,'dng-zone-track'),fill=n('span',null,'dng-zone-fill');head.append(n('span',b.name),n('strong',time(counts[i])+' · '+fmt(pct,1)+' %'));fill.style.width=pct.toFixed(2)+'%';fill.style.background=b.color;track.append(fill);line.append(head,track);pane.append(line);});
       list?.append(pane);return true;
     };
     if(['course','marche'].includes(sport)){
+      // Le seuil personnel est declaratif ; aucune FC max ou allure physiologique n'est inventee.
+      const threshold=String(user.thresholdPace||'').trim();
+      const p=/^(\d{1,2})[:.,](\d{2})$/.exec(threshold);
+      const seconds=p?Number(p[1])*60+Number(p[2]):0;
+      if(sport==='course'&&seconds>=120&&seconds<=1800){
+        const referenceSpeed=1000/seconds;
+        const personalized=[
+          {name:'Z5 · récupération lente',max:0.80,color:'#a7f3d0'},
+          {name:'Z4 · endurance',max:0.90,color:'#6ee7b7'},
+          {name:'Z3 · tempo',max:1.00,color:'#34d399'},
+          {name:'Z2 · seuil',max:1.05,color:'#10b981'},
+          {name:'Z1 · rapide',max:Infinity,color:'#047857'}
+        ];
+        bins('Zones d\u2019allure indicatives · seuil '+threshold+' /km (lent vers rapide)',personalized,(a,b,dt)=>{
+          if(!finite(a[1],0)||!finite(b[1],0)||b[1]<=a[1])return NaN;
+          const speed=(b[1]-a[1])/dt;
+          return speed>.4&&speed<15?speed/referenceSpeed:NaN;
+        },'calculées selon ton allure seuil personnelle');
+      }else if(sport==='course'){
+        list?.append(n('p','Pour obtenir des zones d\u2019allure personnalisées, renseigne ton allure seuil (mm:ss/km) dans Mes repères sportifs.','dng-muted'));
+      }
       const paceBands=[
         {name:'Plus rapide que 4:00 /km',max:240,color:'#ef4444'},
         {name:'4:00–4:59 /km',max:300,color:'#f97316'},
