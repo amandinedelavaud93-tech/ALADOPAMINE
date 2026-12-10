@@ -10564,20 +10564,45 @@ async function refreshFriendHub(){
         request={};dopamineFeedState={user:null,posts:[],sessions:[],loading:true,context:ctx,request,autoPublish:false};
         content.innerHTML='<div class="df-empty">Chargement du Fil Dopamine…</div>';
         const user=await S.verify(ctx);
-        const [postRes,prefRes]=await Promise.all([
+        const [postRes,prefRes,inviteRes]=await Promise.all([
           ctx.client.from('feed_posts')
             .select('id,user_id,session_id,sport,title,distance,duration,elevation_m,photo_url,comment,created_at,audience')
             .order('created_at',{ascending:false}).limit(70),
           ctx.client.from('dopamine_feed_preferences')
-            .select('auto_publish,enabled_at').eq('user_id',ctx.owner).maybeSingle()
+            .select('auto_publish,enabled_at').eq('user_id',ctx.owner).maybeSingle(),
+          // The existing invitations are subject to recipient-level server RLS.
+          ctx.client.from('activity_invitations')
+            .select('session_id,sender_id,receiver_id,status')
+            .eq('receiver_id',ctx.owner).eq('status','accepted')
+            .order('id',{ascending:false}).limit(120)
         ]);
         S.assert(ctx);if(dopamineFeedState.request!==request)return;
         if(postRes.error)throw new Error('Lecture du fil indisponible : '+postRes.error.message);
         if(prefRes.error)throw new Error('Préférences de partage indisponibles : '+prefRes.error.message);
-        // The server's RLS decides which community rows are visible.
-        const posts=(postRes.data||[]).filter(p=>p&&(
-          p.audience==='community'||(String(p.user_id)===ctx.owner&&p.audience==='private')
-        ));
+        // Participating in a sortie shows the author-owned post, never duplicates
+        // another person's activity, performance, GPS, health data or XP.
+        if(inviteRes.error)console.warn('[Fil Dopamine] Participations non lisibles :',inviteRes.error.message);
+        const accepted=new Set((inviteRes.error?[]:(inviteRes.data||[]))
+          .filter(row=>String(row.receiver_id)===ctx.owner&&row.status==='accepted'&&row.sender_id&&row.session_id!=null)
+          .map(row=>String(row.sender_id)+'|'+String(row.session_id)));
+        const activityIds=[...new Set((inviteRes.error?[]:(inviteRes.data||[]))
+          .filter(row=>String(row.receiver_id)===ctx.owner&&row.status==='accepted')
+          .map(row=>String(row.session_id||'')).filter(id=>/^\d+$/.test(id)))].slice(0,100);
+        let sharedPosts=[];
+        if(activityIds.length){
+          const found=await ctx.client.from('feed_posts')
+            .select('id,user_id,session_id,sport,title,distance,duration,elevation_m,photo_url,comment,created_at,audience')
+            .eq('audience','community').in('session_id',activityIds).limit(80);
+          S.assert(ctx);if(dopamineFeedState.request!==request)return;
+          if(found.error)console.warn('[Fil Dopamine] Publications communes indisponibles :',found.error.message);
+          else sharedPosts=(found.data||[]).filter(p=>p?.audience==='community'&&accepted.has(String(p.user_id)+'|'+String(p.session_id)));
+        }
+        // Only existing community posts that pass Supabase RLS may be displayed.
+        const posts=[...new Map([...(postRes.data||[]),...sharedPosts]
+          .filter(p=>p&&(p.audience==='community'||(String(p.user_id)===ctx.owner&&p.audience==='private')))
+          .map(p=>[String(p.id),p])).values()]
+          .sort((a,b)=>(Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0))
+          .slice(0,140);
         const authorIds=[...new Set(posts.map(p=>p.user_id).filter(Boolean))];
         const postIds=posts.map(p=>p.id);
         let profiles=[],likes=[],comments=[];
@@ -10604,7 +10629,8 @@ async function refreshFriendHub(){
         dopamineFeedState={user,context:ctx,request,loading:true,sessions:[],
           autoPublish:prefRes.data?.auto_publish===true,
           extraProfiles:authors,
-          posts:posts.map(p=>({...p,author:authors[String(p.user_id)]||{username:'Sportif'},
+          posts:posts.map(p=>({...p,sharedWithMe:accepted.has(String(p.user_id)+'|'+String(p.session_id)),
+            author:authors[String(p.user_id)]||{username:'Sportif'},
             likes:likes.filter(l=>String(l.post_id)===String(p.id)),
             comments:comments.filter(c=>String(c.post_id)===String(p.id))}))};
         renderDopamineFeed();
@@ -10651,6 +10677,7 @@ async function refreshFriendHub(){
             <div><button type="button" class="df-author" style="background:none;border:0;padding:0;color:inherit;font:inherit;font-weight:800;cursor:pointer;text-align:left" onclick="openDopamineAthleteProfileFromFeed('${dopamineEscape(post.user_id)}')">${dopamineEscape(author.username||'Sportif')}</button>
             <div class="df-muted">${dopamineEscape(date)} · ${post.audience==='private'?'Privée (toi seul)':'Communauté'}</div></div></div>
           ${titleHtml}<div class="df-muted">${dopamineEscape(dopamineSportLabel(post.sport))}</div>
+          ${post.sharedWithMe?`<div class="df-stat" style="margin-top:7px;display:inline-block" aria-label="Sortie partagée avec toi">🤝 Sortie partagée avec toi · données du sportif organisateur</div>`:''}
           ${stats?`<div class="df-stats">${stats}</div>`:''}
           ${post.comment?`<div class="df-post-comment">${dopamineEscape(post.comment)}</div>`:''}
           ${photo?`<img class="df-post-photo" src="${dopamineEscape(photo)}" alt="Photo de séance" loading="lazy">`:''}
