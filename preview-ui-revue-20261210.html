@@ -971,12 +971,45 @@ function selectHomeWeekDay(d){
 }
 const demoSessionDialog=document.getElementById('demoSessionDialog');
 let demoSessionTarget={year:2026,month:11,day:10};
-function openDemoSessionDialog(day=selectedDay){
+const demoManualSportKeys={'CAP':'course','Vélo':'velo','Natation':'natation','Marche':'marche','HIIT':'hiit','Autres':'autres','Compétition':'competition'};
+function refreshDemoManualOptions(){
+ const sport=document.getElementById('demoNewSport').value;
+ const key=demoManualSportKeys[sport]||'course';
+ const reference=key==='autres'?'hiit':key;
+ const colors=previewSportPalette[key]||previewSportPalette.course;
+ const card=document.getElementById('demoManualContext');
+ card.style.setProperty('--quick-color',colors.color);
+ const terrain=document.getElementById('demoManualTerrain'),previousTerrain=terrain.value;
+ terrain.replaceChildren();
+ for(const opt of previewTerrainGroups[reference]||previewTerrainGroups.course)terrain.add(new Option(opt.label,opt.value));
+ terrain.value=Array.from(terrain.options).some(opt=>opt.value===previousTerrain)?previousTerrain:'';
+ const type=document.getElementById('demoManualType'),previousType=type.value;
+ type.replaceChildren(new Option('Non renseigné — choisir le type',''));
+ const sections=previewActivityGroups[reference]||previewActivityGroups.course;
+ for(const [family,types] of sections){const group=document.createElement('optgroup');group.label=family;for(const value of types)group.append(new Option(value,value));type.append(group);}
+ type.value=Array.from(type.options).some(opt=>opt.value===previousType)?previousType:'';
+ const weather=document.getElementById('demoManualWeather');
+ if(!weather.options.length){
+  const copy=document.getElementById('preview-activity-weather');
+  for(const opt of Array.from(copy.options))weather.add(new Option(opt.textContent,opt.value));
+ }
+ document.getElementById('demoSessionDialog').style.setProperty('--quick-color',colors.color);
+}
+function openDemoSessionDialog(day=selectedDay,presetSport='',quickManual=false){
  demoSessionTarget={year:monthDate.getFullYear(),month:monthDate.getMonth(),day};
- document.getElementById('demoSessionDate').textContent=day+' '+frenchMonths[monthDate.getMonth()]+' '+monthDate.getFullYear()+' · saisie fictive dans cette démo';
- document.getElementById('demoSessionForm').reset();
+ const form=document.getElementById('demoSessionForm');
+ form.reset();
+ if(presetSport&&demoManualSportKeys[presetSport])document.getElementById('demoNewSport').value=presetSport;
+ if(quickManual)document.getElementById('demoNewStatus').value='Terminée';
+ document.getElementById('demoSessionTitle').textContent=quickManual?'Saisir une activité manuellement':'Ajouter une séance';
+ document.getElementById('demoSessionDate').textContent=day+' '+frenchMonths[monthDate.getMonth()]+' '+monthDate.getFullYear()+' · '+(quickManual?'saisie manuelle par discipline':'ajout au calendrier')+' · données fictives';
+ refreshDemoManualOptions();
  demoSessionDialog.showModal();
 }
+document.getElementById('demoNewSport').addEventListener('change',refreshDemoManualOptions);
+document.querySelectorAll('.manual-entry-sport').forEach(button=>button.addEventListener('click',()=>{
+ openDemoSessionDialog(selectedDay,button.dataset.manualSport,true);
+}));
 document.getElementById('homeWeek').addEventListener('click',e=>{const b=e.target.closest('button[data-day]');if(b)selectHomeWeekDay(Number(b.dataset.day))});
 document.getElementById('homeWeekAdd').addEventListener('click',()=>{monthDate=new Date(2026,11,1);selectedDay=10;openDemoSessionDialog(10)});
 document.getElementById('calendarAddSelected').addEventListener('click',()=>openDemoSessionDialog(selectedDay));
@@ -989,7 +1022,17 @@ document.getElementById('demoSessionForm').addEventListener('submit',e=>{
  const distance=safe(document.getElementById('demoNewDistance').value);
  const duration=safe(document.getElementById('demoNewDuration').value);
  const details=[distance,duration].filter(Boolean).join(' · ')||'Durée et distance à compléter';
- const record={sport,title:(status==='Terminée'?'Effectuée':'Prévue')+' · '+(distance||duration||weekSportNames[sport]),status,details};
+ const rawElevation=document.getElementById('demoManualElevation').value.trim();
+ const manualInfo={
+  type:document.getElementById('demoManualType').value,
+  terrain:document.getElementById('demoManualTerrain').value,
+  weather:document.getElementById('demoManualWeather').value,
+  weatherLabel:document.getElementById('demoManualWeather').selectedOptions[0]?.textContent||'',
+  rpe:document.getElementById('demoManualRpe').value,
+  elevation:rawElevation===''?'':String(Math.max(0,Math.min(20000,Number(rawElevation)||0))),
+  comment:String(document.getElementById('demoManualComment').value||'').trim().slice(0,400)
+ };
+ const record={sport,title:(status==='Terminée'?'Effectuée':'Prévue')+' · '+(distance||duration||weekSportNames[sport]),status,details,manualInfo};
  const k=demoDateKey(demoSessionTarget.year,demoSessionTarget.month,demoSessionTarget.day);
  (demoExtraSessions[k]||(demoExtraSessions[k]=[])).push(record);
  monthDate=new Date(demoSessionTarget.year,demoSessionTarget.month,1);selectedDay=demoSessionTarget.day;
@@ -1090,17 +1133,17 @@ function renderDay(d){
    const planned=x.status==='Prévue',rest=x.sport==='Repos',completed=['Terminée','Rapprochée'].includes(x.status);
    const details=String(x.details||'');
    const md=details.match(/(\d+(?:[.,]\d+)?)\s*(km|m)\b/i),mt=details.match(/(\d+\s*h(?:\s*\d+\s*min)?|\d+\s*min|\d+:\d{2})\b/i),mc=details.match(/(\d+)\s*bpm/i);
-   const tenDemo=d===10&&m===11&&y===2026&&x.sport==='CAP'&&completed;
+   const tenDemo=d===10&&m===11&&y===2026&&x.sport==='CAP'&&completed&&!x.manualInfo;
    const distance=md?md[1].replace('.',',')+' '+md[2]:'—';
    const duration=tenDemo?'51:08':mt?mt[0].trim():'—';
    const bpm=tenDemo?'146 bpm':mc?mc[1]+' bpm':'—';
    const hour=tenDemo?'08:42':'Non renseignée';
    const pace=tenDemo?'6:01 /km':'—',maxBpm=tenDemo?'174 bpm':'—';
-   const cadence=tenDemo?'170 ppm':'—',elevation=tenDemo?'72 m':'—',rpe=tenDemo?'4 / 10':'—';
-   const weather=tenDemo?'Frais · Nuageux (démo)':planned?'À définir':'À compléter';
-   const terrain=planned?'À définir':'À compléter';
-   const kind=tenDemo?'Endurance fondamentale':planned?'Séance planifiée':'À compléter';
-   const origin=tenDemo?'Fichier Garmin d’origine · source prioritaire (démonstration)':planned?'Séance planifiée (démonstration)':'Activité de démonstration';
+   const cadence=tenDemo?'170 ppm':'—',elevation=tenDemo?'72 m':x.manualInfo?.elevation?x.manualInfo.elevation+' m':'—',rpe=tenDemo?'4 / 10':x.manualInfo?.rpe?x.manualInfo.rpe+' / 10':'—';
+   const weather=tenDemo?'Frais · Nuageux (démo)':x.manualInfo?.weather?x.manualInfo.weatherLabel:planned?'À définir':'À compléter';
+   const terrain=x.manualInfo?.terrain|| (planned?'À définir':'À compléter');
+   const kind=tenDemo?'Endurance fondamentale':x.manualInfo?.type|| (planned?'Séance planifiée':'À compléter');
+   const origin=x.manualInfo?'Saisie manuelle · démonstration':tenDemo?'Fichier Garmin d’origine · source prioritaire (démonstration)':planned?'Séance planifiée (démonstration)':'Activité de démonstration';
    const headerStatus=rest?'Repos':planned?'◷ Prévue':completed?'✓ '+x.status:x.status;
    if(rest){
      return '<article class="calendar-session-card rest-session" style="--calendar-sport:'+meta.color+'"><div class="calendar-session-head"><div class="calendar-sport-badge">'+meta.icon+'</div><div class="calendar-session-title"><div class="calendar-session-overline">'+escapeDemo(name)+' · Récupération</div><h3>Journée de repos</h3><p>Une vraie place pour le repos dans ton calendrier.</p></div><span class="calendar-status">Repos</span></div><p class="calendar-session-comment">'+escapeDemo(details)+'</p></article>';
@@ -1123,7 +1166,7 @@ function renderDay(d){
       infoItem('Ressenti RPE',planned?'À venir':rpe,false)+infoItem('Équipement','Non renseigné',false)+
      '</div><p class="sub">Les informations manquantes doivent être signalées, pas inventées par l’application.</p></section></div>'+
      '<h4 class="calendar-data-heading">Informations sur la séance</h4><div class="calendar-session-metrics">'+metrics+'</div>'+
-     '<div class="calendar-session-foot"><div><div class="calendar-session-meta">📅 '+escapeDemo(name)+'　🕒 '+escapeDemo(hour)+'　 '+meta.icon+' '+meta.name+'</div><p class="calendar-session-comment">'+escapeDemo(details)+'</p></div><div class="calendar-card-actions">'+
+     '<div class="calendar-session-foot"><div><div class="calendar-session-meta">📅 '+escapeDemo(name)+'　🕒 '+escapeDemo(hour)+'　 '+meta.icon+' '+meta.name+'</div><p class="calendar-session-comment">'+escapeDemo(details)+(x.manualInfo?.comment?' · '+escapeDemo(x.manualInfo.comment):'')+'</p></div><div class="calendar-card-actions">'+
      '<button type="button" class="btn small" data-activity-section="zones">Voir les zones</button><button type="button" class="btn small" data-activity-section="efforts">Meilleurs efforts</button><button type="button" class="btn primary" data-activity-section="apercu">Ouvrir la fiche complète →</button></div></div>'+
      '<div class="calendar-coach-note"><span>⚡</span><span><b>Lecture Dopamine :</b> '+(planned?'la séance n’a pas encore été effectuée : aucune performance n’est calculée.':'la météo, le terrain et les données complémentaires restent distincts des mesures Garmin, avec alertes si des champs manquent.')+'</span></div>'+
      '</article>';
