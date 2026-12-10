@@ -339,6 +339,31 @@
 .calendar-list-item{display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:100%;text-align:left;background:#10273c;border:1px solid #31546c;color:#ecf7ff;padding:10px;border-radius:9px;margin:6px 0}
 .calendar-list-item>b{min-width:72px}.calendar-list-session{display:inline-flex;align-items:center;gap:6px;font-size:12px}
 
+
+#page-calendrier .selected-session-top{align-items:center;justify-content:flex-start}
+#page-calendrier .selected-session-top .selected-state{margin-left:auto}
+.calendar-rich-layout{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(295px,1fr);gap:15px;margin-top:20px}
+.calendar-rich-map,.calendar-rich-extras{border:1px solid #395c73;border-radius:13px;background:#0b1c2d;padding:15px;min-width:0}
+.calendar-rich-layout h4,.calendar-data-heading{font-size:15px;color:#f8fbff;margin:0 0 12px}
+.calendar-route-map{background:#9eb9a3;border:1px solid #547783;border-radius:11px;overflow:hidden;min-height:180px;display:grid;align-items:center}
+.calendar-route-map svg{display:block;width:100%;height:auto}
+.calendar-map-disclaimer{margin:8px 0 0;font-size:11px;line-height:1.5;color:#d4dfd9}
+.calendar-route-empty{min-height:190px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:9px;text-align:center;padding:20px;background:#10293e;border:1px dashed #416079;border-radius:10px;color:#c4daea;font-size:13px}
+.calendar-route-empty strong{font-size:14px}.calendar-route-empty span{max-width:330px;font-size:12px;line-height:1.5}
+.calendar-extras-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.calendar-extra-item{min-width:0;background:#112940;border:1px solid #33526d;border-radius:9px;padding:11px;display:flex;flex-direction:column;gap:6px}
+.calendar-extra-item small{font-size:10px;color:#a8bed2;text-transform:uppercase;letter-spacing:.04em}
+.calendar-extra-item strong{font-size:12px;color:#eff8ff;line-height:1.4;overflow-wrap:anywhere}
+.calendar-extra-item.is-missing{border-color:#a76631;background:#3a2a19}
+.calendar-extra-item.is-missing strong{color:#ffd3a0}
+.calendar-rich-extras .sub{line-height:1.55;margin-top:10px}
+.calendar-data-heading{margin:20px 0 10px}
+#page-calendrier .calendar-session-metrics{margin:10px 0 19px}
+.calendar-card-actions{display:flex;justify-content:flex-end;align-items:center;gap:7px;flex-wrap:wrap}
+@media(max-width:1050px){.calendar-rich-layout{grid-template-columns:1fr}}
+@media(max-width:720px){.calendar-extras-grid{grid-template-columns:1fr 1fr}.calendar-card-actions{justify-content:stretch}.calendar-card-actions .btn{flex:1}}
+@media(max-width:520px){.calendar-extras-grid{grid-template-columns:1fr}}
+
 </style>
 </head>
 <body>
@@ -846,9 +871,8 @@ function renderDay(d){
  const all=demoDaySessions(y,m,d);
  const items=all.filter(x=>(sportFilter==='Tous sports'||x.sport===sportFilter)&&(statusFilter==='Tous statuts'||x.status===statusFilter));
  document.getElementById('dayTitle').textContent=name;
- document.getElementById('fullDayHeading').textContent='Séance du '+name;
- const brief=document.getElementById('dayDetails');
- const full=document.getElementById('fullDayBody');
+ document.getElementById('fullDayHeading').textContent='Séances du '+name;
+ const brief=document.getElementById('dayDetails'),full=document.getElementById('fullDayBody');
  if(!items.length){
   brief.innerHTML='<div class="calendar-day-empty"><span aria-hidden="true">📆</span><b>Aucune séance pour ce jour</b><p>Tu peux planifier une séance ou consulter un autre jour.</p></div>';
   full.innerHTML='<div class="calendar-day-empty"><span aria-hidden="true">📆</span><b>Rien de programmé</b><p>Choisis un autre jour ou ajoute une séance de démonstration.</p></div>';
@@ -857,51 +881,64 @@ function renderDay(d){
  }
  brief.innerHTML=items.map(x=>{
   const meta=calSportMeta[x.sport]||calSportMeta.Autres,planned=x.status==='Prévue',rest=x.sport==='Repos';
-  return '<button type="button" class="selected-session" data-jump-session="true" style="--calendar-sport:'+meta.color+'"><span class="selected-session-top">'+meta.icon+' '+meta.name+'<span class="selected-state">'+(rest?'Repos':planned?'Prévue':'✓ Terminée')+'</span></span><strong>'+escapeDemo(x.title)+'</strong><span>Afficher la fiche détaillée ↓</span></button>';
+  const mark='<span class="discipline-dot '+(['Terminée','Rapprochée'].includes(x.status)?'done':'planned')+'" style="--discipline:'+meta.color+'" aria-hidden="true"></span>';
+  return '<button type="button" class="selected-session" data-jump-session="true" style="--calendar-sport:'+meta.color+'"><span class="selected-session-top">'+mark+meta.icon+' '+meta.name+'<span class="selected-state">'+(rest?'Repos':planned?'Prévue':escapeDemo(x.status))+'</span></span><strong>'+escapeDemo(x.title)+'</strong><span>Afficher la fiche détaillée ↓</span></button>';
  }).join('');
  const primary=items.find(x=>x.sport!=='Repos')||items[0];
  const planned=primary.status==='Prévue',rest=primary.sport==='Repos';
  document.getElementById('dayCoachText').textContent=rest?'Respecter le repos et la récupération : ce sont aussi des étapes de progression.':planned?'Adapter les séances prévues à la fatigue et aux activités précédentes.':'Après l’effort, comparer le ressenti, la FC, l’allure et la récupération avant la prochaine séance.';
- full.innerHTML=items.map((x,index)=>{
-  const meta=calSportMeta[x.sport]||calSportMeta.Autres;
-  const planned=x.status==='Prévue',rest=x.sport==='Repos',completed=x.status==='Terminée';
-  const details=String(x.details||'');
-  const matchDistance=details.match(/(\d+(?:[.,]\d+)?)\s*(km|m)\b/i);
-  const matchDuration=details.match(/(\d+\s*h(?:\s*\d+\s*min)?|\d+\s*min|\d+:\d{2})\b/i);
-  const matchBpm=details.match(/(\d+)\s*bpm/i);
-  const distance=matchDistance?matchDistance[1].replace('.',',')+' '+matchDistance[2]:'—';
-  let duration=matchDuration?matchDuration[0].trim(): '—';
-  if(d===10&&y===2026&&m===11&&x.sport==='CAP'&&completed)duration='51:08';
-  const bpm=matchBpm?matchBpm[1]+' bpm':'—';
-  const tenDecDemo=d===10&&m===11&&y===2026&&x.sport==='CAP'&&completed;
-  const hour=tenDecDemo?'08:42':'Non renseignée';
-  const maxBpm=tenDecDemo?'174 bpm':'—';
-  const pace=tenDecDemo?'6:01 /km':'—';
-  const cadence=tenDecDemo?'170 ppm':'—';
-  const elevation=tenDecDemo?'72 m':'—';
-  const rpe=tenDecDemo?'4 / 10':'—';
-  const origin=completed?'Fichier Garmin d’origine · source prioritaire (démonstration)':planned?'Séance planifiée (démonstration)':'Journée de récupération';
-  let headerStatus=rest?'Repos':planned?'Planifiée':'✓ Terminée';
-  if(rest){
-   return '<article class="calendar-session-card rest-session" style="--calendar-sport:'+meta.color+'"><div class="calendar-session-head"><div class="calendar-sport-badge">'+meta.icon+'</div><div><div class="calendar-session-overline">'+escapeDemo(name)+' · Récupération</div><h3>Journée de repos</h3><p>Une vraie place pour le repos dans ton calendrier.</p></div><span class="calendar-status">'+headerStatus+'</span></div><p class="calendar-session-comment">'+escapeDemo(details)+'</p></article>';
-  }
-  const metrics=[
-   metricCell('Distance',distance,true),metricCell('Durée',duration,true),
-   metricCell('FC moyenne',planned?'À venir':bpm,false),metricCell('Dénivelé +',planned?'À venir':elevation,false),
-   metricCell('Allure',planned?'À venir':pace,false),metricCell('FC max',planned?'À venir':maxBpm,false),
-   metricCell('Cadence',planned?'À venir':cadence,false),metricCell('Ressenti RPE',planned?'À venir':rpe,false)
-  ].join('');
-  return '<article class="calendar-session-card" style="--calendar-sport:'+meta.color+'">'+
-   '<div class="calendar-session-head"><div class="calendar-sport-badge">'+meta.icon+'</div><div class="calendar-session-title"><div class="calendar-session-overline">'+escapeDemo(name)+' · '+meta.name+' · '+escapeDemo(hour)+'</div><h3>'+escapeDemo(x.title)+'</h3><p>'+escapeDemo(origin)+'</p></div><span class="calendar-status">'+headerStatus+'</span></div>'+
-   '<div class="calendar-session-metrics">'+metrics+'</div>'+
-   '<div class="calendar-session-foot"><div><div class="calendar-session-meta">📅 '+escapeDemo(name)+'　🕒 '+escapeDemo(hour)+'　 '+meta.icon+' '+meta.name+'</div><p class="calendar-session-comment">'+escapeDemo(details)+'</p></div><button type="button" class="btn primary" data-open-activity="true">Ouvrir l’analyse complète →</button></div>'+
-   '<div class="calendar-coach-note"><span>⚡</span><span><b>Lecture Dopamine :</b> '+(planned?'la séance n’a pas encore été effectuée. Aucune valeur de FC ou de performance n’est calculée.':'fiche de démonstration. La version réelle affichera les données de l’activité Garmin et les champs complémentaires autorisés.')+'</span></div>'+
-   '</article>';
+ const infoItem=(label,value,missing=false)=>'<div class="calendar-extra-item'+(missing?' is-missing':'')+'"><small>'+escapeDemo(label)+'</small><strong>'+escapeDemo(value)+'</strong></div>';
+ full.innerHTML=items.map(x=>{
+   const meta=calSportMeta[x.sport]||calSportMeta.Autres;
+   const planned=x.status==='Prévue',rest=x.sport==='Repos',completed=['Terminée','Rapprochée'].includes(x.status);
+   const details=String(x.details||'');
+   const md=details.match(/(\d+(?:[.,]\d+)?)\s*(km|m)\b/i),mt=details.match(/(\d+\s*h(?:\s*\d+\s*min)?|\d+\s*min|\d+:\d{2})\b/i),mc=details.match(/(\d+)\s*bpm/i);
+   const tenDemo=d===10&&m===11&&y===2026&&x.sport==='CAP'&&completed;
+   const distance=md?md[1].replace('.',',')+' '+md[2]:'—';
+   const duration=tenDemo?'51:08':mt?mt[0].trim():'—';
+   const bpm=tenDemo?'146 bpm':mc?mc[1]+' bpm':'—';
+   const hour=tenDemo?'08:42':'Non renseignée';
+   const pace=tenDemo?'6:01 /km':'—',maxBpm=tenDemo?'174 bpm':'—';
+   const cadence=tenDemo?'170 ppm':'—',elevation=tenDemo?'72 m':'—',rpe=tenDemo?'4 / 10':'—';
+   const weather=tenDemo?'Frais · Nuageux (démo)':planned?'À définir':'À compléter';
+   const terrain=planned?'À définir':'À compléter';
+   const kind=tenDemo?'Endurance fondamentale':planned?'Séance planifiée':'À compléter';
+   const origin=tenDemo?'Fichier Garmin d’origine · source prioritaire (démonstration)':planned?'Séance planifiée (démonstration)':'Activité de démonstration';
+   const headerStatus=rest?'Repos':planned?'◷ Prévue':completed?'✓ '+x.status:x.status;
+   if(rest){
+     return '<article class="calendar-session-card rest-session" style="--calendar-sport:'+meta.color+'"><div class="calendar-session-head"><div class="calendar-sport-badge">'+meta.icon+'</div><div class="calendar-session-title"><div class="calendar-session-overline">'+escapeDemo(name)+' · Récupération</div><h3>Journée de repos</h3><p>Une vraie place pour le repos dans ton calendrier.</p></div><span class="calendar-status">Repos</span></div><p class="calendar-session-comment">'+escapeDemo(details)+'</p></article>';
+   }
+   const metrics=[
+     metricCell('Distance',distance,true),metricCell('Durée',duration,true),
+     metricCell('Allure',planned?'À venir':pace,false),metricCell('FC moyenne',planned?'À venir':bpm,false),
+     metricCell('FC max',planned?'À venir':maxBpm,false),metricCell('Dénivelé +',planned?'À venir':elevation,false),
+     metricCell('Cadence',planned?'À venir':cadence,false),metricCell('Ressenti RPE',planned?'À venir':rpe,false)
+   ].join('');
+   const mapContent=tenDemo?'<div class="calendar-route-map" data-calendar-map="demo"></div><p class="calendar-map-disclaimer">Carte illustrative : coordonnées Garmin réelles non chargées dans la preview.</p>':
+     '<div class="calendar-route-empty">🗺️<strong>'+(planned?'Parcours à définir':'Trajet GPS non disponible')+'</strong><span>Le vrai tracé n’apparaîtra que lorsqu’il sera fourni par la séance d’origine.</span></div>';
+   const missingType=kind==='À compléter',missingTerrain=terrain==='À compléter',missingWeather=weather==='À compléter';
+   return '<article class="calendar-session-card" style="--calendar-sport:'+meta.color+'">'+
+     '<div class="calendar-session-head"><div class="calendar-sport-badge">'+meta.icon+'</div><div class="calendar-session-title"><div class="calendar-session-overline">'+escapeDemo(name)+' · '+meta.name+' · '+escapeDemo(hour)+'</div><h3>'+escapeDemo(x.title)+'</h3><p>'+escapeDemo(origin)+'</p></div><span class="calendar-status">'+escapeDemo(headerStatus)+'</span></div>'+
+     '<div class="calendar-rich-layout"><section class="calendar-rich-map"><h4>🗺 Parcours GPS</h4>'+mapContent+'</section>'+
+     '<section class="calendar-rich-extras"><h4>Infos annexes</h4><div class="calendar-extras-grid">'+
+      infoItem('Météo',weather,missingWeather)+infoItem('Terrain',terrain,missingTerrain)+
+      infoItem('Type d’activité',kind,missingType)+infoItem('Heure',hour,false)+
+      infoItem('Ressenti RPE',planned?'À venir':rpe,false)+infoItem('Équipement','Non renseigné',false)+
+     '</div><p class="sub">Les informations manquantes doivent être signalées, pas inventées par l’application.</p></section></div>'+
+     '<h4 class="calendar-data-heading">Informations sur la séance</h4><div class="calendar-session-metrics">'+metrics+'</div>'+
+     '<div class="calendar-session-foot"><div><div class="calendar-session-meta">📅 '+escapeDemo(name)+'　🕒 '+escapeDemo(hour)+'　 '+meta.icon+' '+meta.name+'</div><p class="calendar-session-comment">'+escapeDemo(details)+'</p></div><div class="calendar-card-actions">'+
+     '<button type="button" class="btn small" data-activity-section="zones">Voir les zones</button><button type="button" class="btn small" data-activity-section="efforts">Meilleurs efforts</button><button type="button" class="btn primary" data-activity-section="apercu">Ouvrir la fiche complète →</button></div></div>'+
+     '<div class="calendar-coach-note"><span>⚡</span><span><b>Lecture Dopamine :</b> '+(planned?'la séance n’a pas encore été effectuée : aucune performance n’est calculée.':'la météo, le terrain et les données complémentaires restent distincts des mesures Garmin, avec alertes si des champs manquent.')+'</span></div>'+
+     '</article>';
  }).join('');
+ const sourceSvg=document.querySelector('#activity-apercu svg[aria-label*="parcours GPS"]');
+ full.querySelectorAll('[data-calendar-map="demo"]').forEach(target=>{
+   if(sourceSvg){const svg=sourceSvg.cloneNode(true);svg.setAttribute('aria-label','Aperçu de démonstration du trajet, non issu des coordonnées GPS réelles');target.append(svg);}
+ });
 }
 document.getElementById('jumpDayDetails').addEventListener('click',()=>document.getElementById('selectedDayFull').scrollIntoView({behavior:'smooth',block:'start'}));
 document.getElementById('dayDetails').addEventListener('click',e=>{if(e.target.closest('[data-jump-session]'))document.getElementById('selectedDayFull').scrollIntoView({behavior:'smooth',block:'start'})});
-document.getElementById('fullDayBody').addEventListener('click',e=>{if(e.target.closest('[data-open-activity]'))goPage('activite')});
+document.getElementById('fullDayBody').addEventListener('click',e=>{const b=e.target.closest('[data-activity-section], [data-open-activity]');if(!b)return;goPage('activite');activityTab(b.dataset.activitySection||'apercu')});
 document.getElementById('prevMonth').addEventListener('click',()=>{monthDate=new Date(monthDate.getFullYear(),monthDate.getMonth()-1,1);selectedDay=1;calendarRender();renderDay(1)});document.getElementById('nextMonth').addEventListener('click',()=>{monthDate=new Date(monthDate.getFullYear(),monthDate.getMonth()+1,1);selectedDay=1;calendarRender();renderDay(1)});document.getElementById('todayBtn').addEventListener('click',()=>{monthDate=new Date(2026,11,1);selectedDay=10;calendarRender();renderDay(10);toast('Retour au 10 décembre 2026 · date de cette maquette')});document.querySelectorAll('#calSport,#calStatus').forEach(x=>x.addEventListener('change',()=>{calendarRender();renderDay(selectedDay)}));document.getElementById('planBtn').addEventListener('click',()=>openDemoSessionDialog(selectedDay));calendarRender();renderDay(10);
 // Feed
 let liked=false;
