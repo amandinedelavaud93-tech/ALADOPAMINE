@@ -18786,6 +18786,57 @@ window.DopamineFitReader=Object.freeze({readFitMessages,readFitUnsignedField,rea
 })();
 
 </script>
+<script id="dopamine-garmin-zip-v928">
+/* ZIP Garmin original : extraction privee dans le navigateur, sans televersement du ZIP. */
+(function(root){
+  'use strict';
+  function fail(reason){throw new Error(reason);}
+  const number=(view,offset,size)=>size===2?view.getUint16(offset,true):view.getUint32(offset,true);
+  function crc32(data){
+    let crc=0xffffffff;
+    for(const byte of data){crc^=byte;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}
+    return (crc^0xffffffff)>>>0;
+  }
+  async function extract(blob,label='original'){
+    if(!blob||blob.size<30||blob.size>3500000)fail('Archive Garmin absente ou trop volumineuse (limite 3,5 Mo). Télécharge le FIT directement depuis Garmin.');
+    const bytes=new Uint8Array(await blob.arrayBuffer()),view=new DataView(bytes.buffer);
+    // Le repertoire central est obligatoire. Pas de ZIP64, d'archives chiffrees ni de chemins non fiables.
+    let eocd=-1;
+    for(let i=bytes.length-22;i>=Math.max(0,bytes.length-65557);i--)if(number(view,i,4)===0x06054b50&&i+22+number(view,i+20,2)===bytes.length){eocd=i;break;}
+    if(eocd<0)fail('Archive Garmin ZIP invalide ou non prise en charge.');
+    const records=number(view,eocd+10,2),start=number(view,eocd+16,4),total=number(view,eocd+12,4),directorySize=number(view,eocd+12,4);
+    if(!records||records>100||start+directorySize>eocd||number(view,eocd+8,2)!==records)fail('Contenu ZIP Garmin inattendu.');
+    let offset=start;const matches=[];
+    for(let i=0;i<records;i++){
+      if(offset+46>eocd||number(view,offset,4)!==0x02014b50)fail('Répertoire ZIP illisible.');
+      const flags=number(view,offset+8,2),method=number(view,offset+10,2),crc=number(view,offset+16,4),compressed=number(view,offset+20,4),size=number(view,offset+24,4),nameLength=number(view,offset+28,2),extra=number(view,offset+30,2),comment=number(view,offset+32,2),disk=number(view,offset+34,2),local=number(view,offset+42,4);
+      if(offset+46+nameLength+extra+comment>eocd)fail('Répertoire ZIP incomplet.');
+      const name=new TextDecoder('utf-8',{fatal:false}).decode(bytes.slice(offset+46,offset+46+nameLength));
+      offset+=46+nameLength+extra+comment;
+      if(/\.fit$/i.test(name)&&!name.endsWith('/')){
+        if(!/^[a-zA-Z0-9._ -]+\.fit$/i.test(name)||name.includes('..'))fail('Nom de fichier FIT inattendu dans le ZIP.');
+        if(flags&1||disk!==0||![0,8].includes(method)||size<20||size>8*1024*1024||compressed>3500000)fail('Fichier FIT chiffré, compressé ou trop volumineux.');
+        matches.push({name,flags,method,crc,compressed,size,local});
+      }
+    }
+    if(matches.length!==1)fail(matches.length?'Plusieurs FIT trouvés : extrais l’archive Garmin puis choisis celui de la bonne activité.':'Aucun fichier FIT original dans cette archive Garmin.');
+    const f=matches[0],pos=f.local;
+    if(pos+30>start||number(view,pos,4)!==0x04034b50)fail('En-tête FIT du ZIP invalide.');
+    const dataStart=pos+30+number(view,pos+26,2)+number(view,pos+28,2);
+    if(dataStart+f.compressed>start)fail('Le contenu FIT dépasse sa zone autorisée dans le ZIP.');
+    const raw=bytes.slice(dataStart,dataStart+f.compressed);
+    let output=raw;
+    if(f.method===8){
+      if(typeof DecompressionStream!=='function')fail('Ce navigateur ne sait pas ouvrir les ZIP Garmin. Télécharge puis extrais le FIT.');
+      try{output=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());}
+      catch(_){fail('Décompression ZIP impossible : extrais le FIT original depuis les téléchargements.');}
+    }
+    if(output.length!==f.size||crc32(output)!==f.crc)fail('Archive Garmin corrompue : taille ou somme de contrôle incorrecte.');
+    return new File([output],f.name,{type:'application/octet-stream',lastModified:Date.now()});
+  }
+  root.DopamineGarminZip=Object.freeze({extract,version:1});
+})(window);
+</script>
 <script id="dopamine-direct-import-script">
 (function () {
   'use strict';
@@ -19133,11 +19184,15 @@ window.DopamineFitReader=Object.freeze({readFitMessages,readFitUnsignedField,rea
     status('');show('dai-pick',false);show('dai-form',true);lock(false);steps(2);duplicates();emit('preview');$('dai-activity-title').focus();
   }
   async function read(){
-    const file=$('dai-file').files?.[0];if(!file)return;
+    let file=$('dai-file').files?.[0];if(!file)return;
     if(!stillCurrent()){invalidate();return;}
     const mine=++seq; parsed=null;hash='';lock(true);status('Lecture du fichier sur cet appareil…');emit('reading');
     try{
-      if(/\.zip$/i.test(file.name))throw new Error('Ce fichier est un ZIP : fais un clic droit dessus dans tes téléchargements, puis « Extraire tout ». Choisis ensuite le fichier .fit, .gpx ou .tcx obtenu.');
+      if(/\.zip$/i.test(file.name)){
+        file=await window.DopamineGarminZip.extract(file);
+        if(mine!==seq||!modal.open||!stillCurrent())return;
+        const transfer=new DataTransfer();transfer.items.add(file);$('dai-file').files=transfer.files;
+      }
       if(!/\.(fit|gpx|tcx)$/i.test(file.name))throw new Error('Choisis un fichier FIT, GPX ou TCX original.');
       if(file.size>C.MAX_BYTES)throw new Error('Le fichier dépasse la limite de 8 Mo.');
       const contents=/\.fit$/i.test(file.name)?await file.arrayBuffer():await file.text();if(mine!==seq||!modal.open)return;if(!stillCurrent()){invalidate();return;}
@@ -21503,19 +21558,40 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     const id=inspectId(record);if(!id)return;
     const actions=make('div',null,'dgp-actions');
     const importSummary=make('button','Comparer / importer','dgp-primary');
+    const importComplete=make('button','Importer le FIT complet','dgp-primary');
     const info=make('button','Détails');
     const segment=make('button','Préparer un segment','dgp-segment-action');
     const download=make('button','ZIP original','dgp-zip');
-    for(const b of [importSummary,info,segment,download])b.type='button';
+    for(const b of [importSummary,importComplete,info,segment,download])b.type='button';
     const supportsSegment=['run','ride'].includes(summarize(record).sport);
     segment.disabled=!supportsSegment;
     segment.title=supportsSegment?'Utiliser le FIT Garmin ou la trace GPS déjà conservée, sans créer de doublon':'Segments extérieurs en course à pied ou à vélo uniquement';
     importSummary.title='Vérifier si la séance existe déjà avant de créer ou compléter son résumé';
-    actions.append(importSummary,info,segment,download);container.append(actions);
+    actions.append(importSummary,importComplete,info,segment,download);container.append(actions);
     importSummary.addEventListener('click',()=>{
       if(window.DopamineGarminReconciliation?.show){
         window.DopamineGarminReconciliation.show(record,id);
       }else status('La préparation de l’import n’est pas disponible dans cette version de l’index.',true);
+    });
+    importComplete.addEventListener('click',async()=>{
+      if(busy)return;
+      const originalOwner=owner;
+      busy=true;importComplete.disabled=true;
+      try{
+        status('Récupération du FIT Garmin original. Le ZIP n’est pas publié ni envoyé à une IA…');
+        const zip=await request('download',id,true);
+        if(!modal.open||owner!==originalOwner||owner!==currentUser())return;
+        const file=await window.DopamineGarminZip.extract(zip,id);
+        if(!modal.open||owner!==originalOwner||owner!==currentUser())return;
+        if(!window.openDopamineDirectImport)throw new Error('Importateur FIT indisponible.');
+        modal.close();
+        window.openDopamineDirectImport();
+        const picker=document.getElementById('dai-file');
+        if(!picker||picker.disabled)throw new Error('Connecte-toi pour importer le FIT.');
+        const transfer=new DataTransfer();transfer.items.add(file);picker.files=transfer.files;
+        picker.dispatchEvent(new Event('change',{bubbles:true}));
+      }catch(e){if(modal.open)status(e.message||'FIT Garmin indisponible.',true);else alert(e.message||'FIT Garmin indisponible.');}
+      finally{busy=false;importComplete.disabled=false;}
     });
     segment.addEventListener('click',()=>prepareSegment(record,id,segment));
     info.setAttribute('aria-expanded','false');
