@@ -7772,6 +7772,7 @@ loadStravaActivityDetails(session).catch(err => {
         if (!sheet) return;
         sheet.dataset.sport = sportMap[sp] || sp || 'run';
         syncTerrainOptionsBySport(sp, document.getElementById('ad-extra-terrain')?.value || session.terrain || '', sheet);
+        window.DopamineTerrainSuggestions?.mount(session,sheet);
       };
 
       // Titre, Date & Heure Strava/locale
@@ -18828,8 +18829,20 @@ window.DopamineFitReader=Object.freeze({readFitMessages,readFitUnsignedField,rea
     let output=raw;
     if(f.method===8){
       if(typeof DecompressionStream!=='function')fail('Ce navigateur ne sait pas ouvrir les ZIP Garmin. Télécharge puis extrais le FIT.');
-      try{output=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());}
-      catch(_){fail('Décompression ZIP impossible : extrais le FIT original depuis les téléchargements.');}
+      try{
+        const reader=new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+        const chunks=[];let totalBytes=0;
+        try{
+          while(true){
+            const item=await reader.read();if(item.done)break;
+            totalBytes+=item.value.length;
+            if(totalBytes>f.size||totalBytes>8*1024*1024)fail('Le ZIP dépasse la taille FIT annoncée.');
+            chunks.push(item.value);
+          }
+        }finally{reader.releaseLock();}
+        output=new Uint8Array(totalBytes);let cursor=0;
+        for(const chunk of chunks){output.set(chunk,cursor);cursor+=chunk.length;}
+      }catch(_){fail('Décompression ZIP impossible ou fichier FIT trop volumineux. Extrais le fichier original depuis Garmin Connect.');}
     }
     if(output.length!==f.size||crc32(output)!==f.crc)fail('Archive Garmin corrompue : taille ou somme de contrôle incorrecte.');
     return new File([output],f.name,{type:'application/octet-stream',lastModified:Date.now()});
@@ -30193,5 +30206,63 @@ dialog.dn89-panel.dn-center.dn-comparison[open]>.dn-head{flex:0 0 auto!important
 dialog.dn89-panel.dn-center.dn-comparison[open]>.dn-body{flex:1 1 auto!important;min-height:0!important;max-height:none!important;overflow-y:auto!important;overscroll-behavior:contain;scrollbar-gutter:stable}
 @media(max-width:600px){dialog.dn89-panel.dn-center.dn-comparison[open]{width:calc(100vw - 12px)!important;max-width:calc(100vw - 12px)!important;height:calc(100dvh - 12px)!important;max-height:calc(100dvh - 12px)!important}}
 </style>
+<script id="dopamine-terrain-suggestion-v928">
+(function(root,doc){
+  'use strict';
+  const compact=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/\s+/g,' ');
+  const number=value=>{const n=Number(value);return Number.isFinite(n)&&n>0?n:null;};
+  function distance(a,b){
+    const rad=Math.PI/180,dy=(b[0]-a[0])*rad,dx=(b[1]-a[1])*rad;
+    return 12742000*Math.asin(Math.sqrt(Math.min(1,Math.max(0,Math.sin(dy/2)**2+Math.cos(a[0]*rad)*Math.cos(b[0]*rad)*Math.sin(dx/2)**2))));
+  }
+  function trace(s){
+    if(s?.source!=='direct_import'||s?.provenance?.originalDeviceFile!==true||!s.routePolyline||typeof root.DopamineActivityTracks?.decodePolyline!=='function')return null;
+    try{const pts=root.DopamineActivityTracks.decodePolyline(s.routePolyline);return pts.length>=5&&pts.length<=15000?pts:null;}catch(_){return null;}
+  }
+  function sameRoute(a,b){
+    if(!a||!b)return false;
+    return [0,.25,.5,.75,1].every(f=>distance(a[Math.round(f*(a.length-1))],b[Math.round(f*(b.length-1))])<=120);
+  }
+  function mount(session,sheet){
+    const select=sheet?.querySelector('#ad-extra-terrain');
+    if(!select)return;
+    sheet.querySelector('[data-dopamine-terrain-suggestion]')?.remove();
+    if(String(session?.terrain||'').trim()||select.value)return;
+    const uid=String(typeof activeUserId!=='undefined'?activeUserId||'':'');
+    if(!uid)return;
+    const d=number(session?.distanceKm),current=trace(session),place=compact(session.location||session.lieu),title=compact(session.title);
+    const sport=String(session?.sport||session?.discipline||'');
+    const votes=new Map();
+    for(const s of root.appData?.sessionsHistory||[]){
+      if(!s||String(s.id)===String(session.id)||String(s.user_id||uid)!==uid||String(s.sport||s.discipline||'')!==sport||!String(s.terrain||'').trim())continue;
+      if(s.source==='strava'||s.stravaActivityId&&!s.provenance?.originalDeviceFile)continue;
+      const od=number(s.distanceKm);
+      if(!d||!od||Math.abs(od-d)>Math.max(.35,d*.12))continue;
+      if(!sameRoute(current,trace(s))&&!(place.length>=5&&place===compact(s.location||s.lieu)&&title.length>=8&&title===compact(s.title)))continue;
+      const terrain=String(s.terrain).trim();
+      if(!Array.from(select.options).some(opt=>opt.value===terrain))continue;
+      votes.set(terrain,(votes.get(terrain)||0)+1);
+    }
+    const ranking=[...votes].sort((a,b)=>b[1]-a[1]);
+    if(!ranking.length||ranking.length>1&&ranking[0][1]===ranking[1][1])return;
+    const [suggested,count]=ranking[0],wrap=doc.createElement('div'),action=doc.createElement('button'),note=doc.createElement('small');
+    wrap.dataset.dopamineTerrainSuggestion='1';wrap.style.cssText='display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px';
+    action.type='button';action.textContent='Proposer : '+suggested;
+    action.style.cssText='background:#123d35;color:#e5fff5;border:1px solid #34d399;border-radius:8px;padding:7px 10px;cursor:pointer;font:inherit;font-size:12px';
+    note.textContent='Terrain d’une sortie personnelle comparable ('+count+' correspondance(s)). À vérifier avant enregistrement.';
+    note.style.color='#afc2d4';
+    action.onclick=()=>{
+      select.value=suggested;select.dispatchEvent(new Event('change',{bubbles:true}));
+      const editor=doc.getElementById('edit-session-terrain');
+      if(editor){editor.value=suggested;editor.dispatchEvent(new Event('change',{bubbles:true}));}
+      note.textContent='Terrain proposé dans le formulaire ; valide la séance pour le conserver.';
+      action.disabled=true;
+    };
+    wrap.append(action,note);
+    select.insertAdjacentElement('afterend',wrap);
+  }
+  root.DopamineTerrainSuggestions=Object.freeze({mount});
+})(window,document);
+</script>
 </body>
 </html>
