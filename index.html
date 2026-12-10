@@ -2626,6 +2626,21 @@ body:has(#view-profile:not(.hidden)) #d46-live-sport-tabs,body:has(#view-profile
 @media(max-width:900px){.d46-calendar-layout{grid-template-columns:1fr}.d46-day-panel{position:static}.d46-calendar-mobile-list{display:block}}
 @media(max-width:540px){.d46-calendar-bar{gap:8px}.d46-calendar-bar label{flex:1 1 43%}.d46-calendar-native .calendar-controls{flex-wrap:wrap}#view-calendar .calendar-grid-week-mini{overflow-x:auto;min-width:0}#view-calendar .cal-day-cell-mini{min-width:37px}.d46-day-panel{padding:13px}}
 </style>
+
+<style id="d46-feed-live-styles">
+#view-feed .dashboard-layout{grid-template-columns:minmax(0,1fr)!important}
+#view-feed .main-dashboard-box{width:100%;max-width:1300px;margin:0 auto}
+.d46-feed-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:12px 0 18px}
+.d46-feed-tabs>button{padding:11px 8px;min-height:44px;background:linear-gradient(130deg,#142c40,#0c1a2c);border:1px solid #2f516c;border-radius:11px;color:#d9ecf8;font-size:.81rem;font-weight:800;cursor:pointer}
+.d46-feed-tabs>button[aria-selected="true"]{border:2px solid #f59839;background:linear-gradient(120deg,#173952,#22263c);color:#fff}
+#view-feed .df-post{max-width:1040px;margin:14px auto;border-color:#37556b;background:#102234}
+#view-feed .df-post-photo{max-height:430px;object-fit:contain}
+#view-feed .df-composer{max-width:1040px;margin:14px auto}
+.d46-feed-advice{border-radius:13px;border:1px solid #386177;background:#102d40;padding:18px;line-height:1.55;color:#cee4ef}
+.d46-feed-advice h3{margin:0 0 7px;color:#f5f9fe;font-size:1.1rem}
+.d46-feed-advice p{margin:0 0 10px}
+@media(max-width:850px){.d46-feed-tabs{display:flex;overflow-x:auto}.d46-feed-tabs>button{flex:0 0 155px}}
+</style>
 </head>
 <body>
 
@@ -3610,7 +3625,14 @@ body:has(#view-profile:not(.hidden)) #d46-live-sport-tabs,body:has(#view-profile
 <main id="view-feed" class="app-page hidden">
   <section class="dashboard-layout"><div class="main-dashboard-box">
     <div class="card-title-flex"><h2><i class="fa-solid fa-users" style="color:var(--bike-orange)"></i> Fil Dopamine</h2><button class="medal-tab" type="button" onclick="refreshDopamineFeed()"><i class="fa-solid fa-rotate"></i> Actualiser</button></div>
-    <p style="color:var(--text-sub);font-size:.84rem;margin:6px 0 14px;">Les séances, publications et encouragements de la communauté.</p>
+    <p style="color:var(--text-sub);font-size:.84rem;margin:6px 0 14px;">Tes amis, tes groupes, tes publications et les records partagés volontairement. Pas de fil général public.</p>
+    <div id="d46-feed-tabs" class="d46-feed-tabs" role="tablist" aria-label="Rubriques du Fil Dopamine">
+      <button type="button" data-d46-feed="friends" role="tab" aria-selected="true">Mes amis</button>
+      <button type="button" data-d46-feed="groups" role="tab" aria-selected="false">Mes groupes</button>
+      <button type="button" data-d46-feed="mine" role="tab" aria-selected="false">Mes publications</button>
+      <button type="button" data-d46-feed="records" role="tab" aria-selected="false">Segments &amp; records</button>
+      <button type="button" data-d46-feed="tips" role="tab" aria-selected="false">Conseils Dopamine</button>
+    </div>
     <div id="v923-feed-privacy-note" class="v923-feed-privacy-note" role="status">Publication automatique : en préparation. Elle sera activée uniquement après choix explicite du sportif et vérification des règles Supabase (profil vérifié, visibilité, absence de doublons). Aucune publication forcée.</div>
     <div id="dopamine-feed-page-content"><div class="df-empty">Chargement du fil…</div></div>
   </div></section>
@@ -10755,12 +10777,14 @@ async function refreshFriendHub(){
         request={};dopamineFeedState={user:null,posts:[],sessions:[],loading:true,context:ctx,request,autoPublish:false};
         content.innerHTML='<div class="df-empty">Chargement du Fil Dopamine…</div>';
         const user=await S.verify(ctx);
-        const [postRes,prefRes]=await Promise.all([
+        const [postRes,prefRes,friendRes]=await Promise.all([
           ctx.client.from('feed_posts')
             .select('id,user_id,session_id,sport,title,distance,duration,elevation_m,photo_url,comment,created_at,audience')
             .order('created_at',{ascending:false}).limit(70),
           ctx.client.from('dopamine_feed_preferences')
-            .select('auto_publish,enabled_at').eq('user_id',ctx.owner).maybeSingle()
+            .select('auto_publish,enabled_at').eq('user_id',ctx.owner).maybeSingle(),
+          ctx.client.from('friendships').select('sender_id,receiver_id,status')
+            .eq('status','accepted').or('sender_id.eq.'+ctx.owner+',receiver_id.eq.'+ctx.owner).limit(300)
         ]);
         S.assert(ctx);if(dopamineFeedState.request!==request)return;
         if(postRes.error)throw new Error('Lecture du fil indisponible : '+postRes.error.message);
@@ -10795,6 +10819,8 @@ async function refreshFriendHub(){
         dopamineFeedState={user,context:ctx,request,loading:true,sessions:[],
           autoPublish:prefRes.data?.auto_publish===true,
           extraProfiles:authors,
+          friendIds:!friendRes.error?(friendRes.data||[]).map(r=>String(r.sender_id)===ctx.owner?String(r.receiver_id):String(r.sender_id)):[],
+          friendReadError:!!friendRes.error,
           posts:posts.map(p=>({...p,author:authors[String(p.user_id)]||{username:'Sportif'},
             likes:likes.filter(l=>String(l.post_id)===String(p.id)),
             comments:comments.filter(c=>String(c.post_id)===String(p.id))}))};
@@ -10802,6 +10828,24 @@ async function refreshFriendHub(){
       }catch(error){
         if(!ctx||S.sameAccount(ctx))content.innerHTML='<div class="df-error">'+dopamineEscape(error.message||'Fil indisponible.')+'</div><button class="df-btn" type="button" onclick="refreshDopamineFeed()">Réessayer</button>';
       }finally{if(dopamineFeedState.request===request)dopamineFeedState.loading=false;}
+    }
+
+
+    function d46FeedFilterPosts(state){
+      const mode=window.d46FeedMode||'friends';
+      const owner=String(state.user?.id||'');
+      if(mode==='mine')return state.posts.filter(p=>String(p.user_id)===owner);
+      if(mode==='friends'){const ids=new Set(state.friendIds||[]);return state.posts.filter(p=>ids.has(String(p.user_id)));}
+      if(mode==='records')return state.posts.filter(p=>/segment|record|classement|rad|rdm|rdf|ad[l]/i.test(String(p.title||'')+' '+String(p.comment||'')));
+      return [];
+    }
+    function d46FeedEmpty(state){
+      const mode=window.d46FeedMode||'friends';
+      if(mode==='groups')return '<div class="df-empty">Les groupes seront disponibles lorsque leur gestion et leurs autorisations seront activées sur Supabase. Aucune publication fictive.</div>';
+      if(mode==='tips')return '<div class="d46-feed-advice"><h3>Conseils Dopamine</h3><p>Augmente progressivement ton volume, adapte l’effort au ressenti du jour et prévois des séances de récupération.</p><p>Les conseils personnalisés sont consultables dans ton espace Coach lorsque tu en as autorisé l’utilisation et que l’origine de tes activités est admissible.</p></div>';
+      if(mode==='mine')return '<div class="df-empty">Tu n’as pas encore de publication personnelle dans ce fil.</div>';
+      if(mode==='records')return '<div class="df-empty">Aucune publication volontaire de segment ou record visible.</div>';
+      return state.friendReadError?'<div class="df-empty">Impossible de vérifier les relations d’amitié. Actualise le fil.</div>':'<div class="df-empty">Aucune publication autorisée de tes amis pour le moment.</div>';
     }
 
     function renderDopamineFeed() {
@@ -10820,7 +10864,7 @@ async function refreshFriendHub(){
           Désactiver rend privées les anciennes publications communautaires, même en cas de réactivation ultérieure. Tes séances restent enregistrées.
         </div>
       </section>`;
-      const cards=state.posts.map(post=>{
+      const cards=d46FeedFilterPosts(state).map(post=>{
         const author=post.author||{},avatar=dopamineSafeUrl(author.avatar_url||author.photo_url);
         const liked=post.likes.some(l=>String(l.user_id)===String(state.user?.id));
         const date=post.created_at?new Date(post.created_at).toLocaleString('fr-FR',{dateStyle:'medium',timeStyle:'short'}):'';
@@ -10851,8 +10895,8 @@ async function refreshFriendHub(){
             <form class="df-comment-form" onsubmit="addDopamineComment(event,'${dopamineEscape(post.id)}')"><input maxlength="500" required placeholder="Écrire un commentaire…" aria-label="Écrire un commentaire"><button class="df-btn primary" type="submit">Envoyer</button></form></div>
           </article>`;
       }).join('');
-      content.innerHTML=preference+(cards||'<div class="df-empty">Aucune publication communautaire pour le moment. Active le partage uniquement si tu souhaites publier tes prochaines séances admissibles.</div>');
-      window.DopamineSegmentExtras?.renderFeed?.();
+      content.innerHTML=(window.d46FeedMode==='mine'?preference:'')+(cards||d46FeedEmpty(state));
+      if(window.d46FeedMode==='records')window.DopamineSegmentExtras?.renderFeed?.();
     }
 
     async function setDopamineAutoFeed(enabled){
@@ -30334,6 +30378,22 @@ window.d46OpenActivities=function(){
 window.d46OpenProfileHelp=function(){if(typeof showPage==='function')showPage('profile')};
 document.addEventListener('DOMContentLoaded',mountCalendar,{once:true});
 window.d46RefreshDayCalendar=updateDay;
+})();
+</script>
+
+<script id="d46-feed-live-events">
+(function(){
+'use strict';window.d46FeedMode='friends';
+document.addEventListener('DOMContentLoaded',()=>{
+ const nav=document.getElementById('d46-feed-tabs');if(!nav)return;
+ nav.addEventListener('click',event=>{
+  const btn=event.target.closest('button[data-d46-feed]');if(!btn)return;
+  window.d46FeedMode=btn.dataset.d46Feed;
+  nav.querySelectorAll('button[data-d46-feed]').forEach(x=>x.setAttribute('aria-selected',String(x===btn)));
+  if(typeof renderDopamineFeed==='function'&&typeof dopamineFeedState!=='undefined'&&Array.isArray(dopamineFeedState.posts)&&!dopamineFeedState.loading)renderDopamineFeed();
+  else if(typeof refreshDopamineFeed==='function')refreshDopamineFeed();
+ });
+});
 })();
 </script>
 </body>
