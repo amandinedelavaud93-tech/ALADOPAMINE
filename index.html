@@ -2721,7 +2721,7 @@ header .nav-actions {gap:5px!important;min-width:0;}
             </ol>
             <div class="dopamine-home-actions">
               <button type="button" onclick="window.DopamineWelcome?.open?.({restart:true})"><i class="fa-solid fa-route"></i> Visite guidée</button>
-              <button type="button" onclick="window.DopamineHelp?.open?.() || window.DopamineHelpCenter?.open?.()" class="dopamine-home-help"><i class="fa-solid fa-circle-question"></i> Aide & FAQ</button>
+              <button type="button" onclick="window.DopamineHelp?.open?.()" class="dopamine-home-help"><i class="fa-solid fa-circle-question"></i> Aide & FAQ</button>
             </div>
           </aside>
         </div>
@@ -6065,6 +6065,20 @@ async function deleteSession(id) {
       });
     }
 
+    // Correspondance visuelle rétrocompatible pour les trophées existants.
+    // Les données et critères gagnés ne sont jamais réécrits lors de l'affichage.
+    function dopamineMedallionRank(legacyTier) {
+      const tiers={
+        'fer':'Bois','bois':'Bois','bronze':'Bronze','cuivre':'Cuivre',
+        'argent':'Argent','silver':'Argent','or':'Or','gold':'Or',
+        'platine':'Platine','platinum':'Platine','emeraude':'Saphir',
+        'saphir':'Saphir','diamant':'Diamant','diamond':'Diamant',
+        'master':'Élite','elite':'Élite','grand master':'Légendaire',
+        'legendaire':'Légendaire','challenger':'Mythique','mythique':'Mythique'
+      };
+      const key=String(legacyTier||'').trim().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase();
+      return tiers[key]||'Bois';
+    }
     function renderTrophiesAndRanks() {
       renderRanks();
       const grid = document.getElementById('trophies-grid-container');
@@ -6077,7 +6091,7 @@ async function deleteSession(id) {
       const progress=document.getElementById('trophy-progress'); if(progress) progress.style.width=(unlocked/600*100)+'%';
       visible.forEach(t => {
         const hiddenSecret=t.isSecret&&!t.unlocked; const title=hiddenSecret?'❓ Trophée secret':t.title; const desc=hiddenSecret?'Un trophée secret est à découvrir. Sa condition sera révélée après validation.':t.desc;
-        grid.innerHTML += `<div class="trophy-card ${t.unlocked ? 'unlocked' : ''}" title="${desc}"><div class="trophy-icon"><i class="fa-solid ${hiddenSecret?'fa-question':t.icon}"></i></div><div style="flex:1;"><div style="display:flex;justify-content:space-between;align-items:center;"><strong style="font-size:.75rem;color:var(--text-main);">${title}</strong><span style="font-size:.55rem;padding:1px 5px;border-radius:4px;background:rgba(255,255,255,.1);color:${t.unlocked?'var(--xp-gold)':'var(--text-sub)'};">${hiddenSecret?'SECRET':(t.isSecret?t.tier:'PUBLIC')}</span></div><div style="font-size:.65rem;color:var(--text-sub);margin-top:2px;">${desc}</div>${!hiddenSecret&&t.isSecret?`<div style="font-size:.62rem;color:var(--xp-gold);margin-top:3px;">+${t.xp} XP</div>`:''}</div></div>`;
+        grid.innerHTML += `<div class="trophy-card ${t.unlocked ? 'unlocked' : ''}" data-dopamine-rank="${dopamineMedallionRank(t.tier)}" title="${desc}"><div class="trophy-icon"><i class="fa-solid ${hiddenSecret?'fa-question':t.icon}"></i></div><div style="flex:1;"><div style="display:flex;justify-content:space-between;align-items:center;"><strong style="font-size:.75rem;color:var(--text-main);">${title}</strong><span style="font-size:.55rem;padding:1px 5px;border-radius:4px;background:rgba(255,255,255,.1);color:${t.unlocked?'var(--xp-gold)':'var(--text-sub)'};">${hiddenSecret?'SECRET':dopamineMedallionRank(t.tier)}</span></div><div style="font-size:.65rem;color:var(--text-sub);margin-top:2px;">${desc}</div>${!hiddenSecret&&t.isSecret?`<div style="font-size:.62rem;color:var(--xp-gold);margin-top:3px;">+${t.xp} XP</div>`:''}</div></div>`;
       });
     }
 
