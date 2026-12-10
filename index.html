@@ -1880,7 +1880,7 @@ try{
 const pages=['accueil','saisie','calendrier','activite','bilan','fil','trophees','cartes','profil-sportif','aide'];
 const toastEl=document.getElementById('toast');let toastTimer;
 function toast(msg){toastEl.textContent=msg;toastEl.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toastEl.classList.remove('show'),3200)}
-function goPage(page){if(!pages.includes(page))page='accueil';document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id==='page-'+page));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));location.hash=page;window.scrollTo({top:0,behavior:'instant'});document.title='À LA DOPAMINE — '+(document.querySelector('#page-'+page+' h1')?.textContent||'Preview');document.getElementById('helpBtn')?.classList.toggle('active',page==='aide');manualMenuOpen(page==='saisie');}
+function goPage(page){previewReleaseBlockingLayers();if(!pages.includes(page))page='accueil';document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id==='page-'+page));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));location.hash=page;window.scrollTo({top:0,behavior:'instant'});document.title='À LA DOPAMINE — '+(document.querySelector('#page-'+page+' h1')?.textContent||'Preview');document.getElementById('helpBtn')?.classList.toggle('active',page==='aide');manualMenuOpen(page==='saisie');}
 document.querySelectorAll('[data-page]').forEach(x=>x.addEventListener('click',()=>goPage(x.dataset.page)));
 document.querySelectorAll('[data-go]').forEach(x=>x.addEventListener('click',()=>goPage(x.dataset.go)));
 document.querySelectorAll('[data-page-link]').forEach(x=>x.addEventListener('click',e=>{e.preventDefault();goPage(x.dataset.pageLink)}));
@@ -2939,6 +2939,25 @@ document.getElementById('tourClose').addEventListener('click',closeTour);
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!guidedPanel.hidden)closeTour()});
 document.querySelectorAll('.nav [data-page]').forEach(button=>button.addEventListener('click',()=>{if(guidedPanel.hidden)return;let idx=guidedSteps.findIndex(step=>step.page===button.dataset.page);if(idx>=0){guidedIndex=idx;previewTourState.index=idx;savePreviewTour();redrawTour()}}));
 refreshWelcomeState();
+/* Navigation du preview : aucune fenetre ne doit bloquer definitivement le reste du site. */
+function previewReleaseBlockingLayers(){
+  document.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());
+  document.querySelectorAll('#previewQuickActions[open], #segWorkTools[open]').forEach(menu=>{menu.open=false;});
+}
+document.querySelectorAll('dialog').forEach(dialog=>{
+  dialog.addEventListener('pointerdown',event=>{
+    if(event.target!==dialog)return;
+    const rect=dialog.getBoundingClientRect();
+    const outside=event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom;
+    if(outside)dialog.close();
+  });
+});
+document.addEventListener('pointerdown',event=>{
+  for(const id of ['previewQuickActions','segWorkTools']){
+    const menu=document.getElementById(id);
+    if(menu?.open&&!menu.contains(event.target))menu.open=false;
+  }
+});
 document.getElementById('faqBtn').addEventListener('click',()=>document.getElementById('faqSection').scrollIntoView({behavior:'smooth',block:'start'}));
 </script>
 
