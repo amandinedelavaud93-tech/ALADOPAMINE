@@ -31008,12 +31008,12 @@ function questProgress(type,week){const all=sumWeek(fromIso(week)).activities,we
  const bySport={};for(const s of all){const f=family(s);bySport[f]??={km:0,count:0,mins:0};bySport[f].km+=distance(s);bySport[f].count++;bySport[f].mins+=duration(s);}if(type==='minutes')return weekMinutes;if(type==='km')return weekKm;if(type==='sessions')return weekCount;if(type.startsWith('sport:'))return bySport[type.slice(6)]?.count||0;return 0;}
 function questDefinitions(){const a=data(),recent=history().filter(s=>{const d=fromIso(String(s.date||'').slice(0,10));return Number.isFinite(d.getTime())&&d>=plusDays(new Date(),-28)&&d<=new Date();});const count={};for(const s of recent){const f=family(s);count[f]=(count[f]||0)+1;}const focusSport=Object.entries(count).sort((a,b)=>b[1]-a[1])[0]?.[0]||((a.user?.favoriteSports||[])[0])||'course';const sport=sportMeta[focusSport]?focusSport:'course';const baseline=Math.max(1,recent.length/4);const personal=[{type:'sport:'+sport,goal:Math.min(5,Math.max(1,Math.ceil(baseline*.6))),name:'R\u00e9aliser des s\u00e9ances de '+sportMeta[sport][2]},{type:'sessions',goal:Math.min(5,Math.max(1,Math.ceil(baseline*.75))),name:'Cumuler des activit\u00e9s sportives'},{type:'minutes',goal:Math.max(45,Math.round((recent.reduce((n,s)=>n+duration(s),0)/4)*.7/15)*15||60),name:'Bouger r\u00e9guli\u00e8rement'}];return personal;}
 function questSet(week){
- const q=questData();if(q.v938?.week===week&&q.v938.personal?.length===2)return q.v938;
+ const q=questData();if(q.v938?.week===week&&q.v938.personal?.length>=1)return q.v938;
  const defs=questDefinitions(),hist=q.v938?.history||q.personalHistory||[];
  const seed=week.split('-').reduce((n,t)=>n+Number(t),0),used=new Set(hist.slice(-5).map(x=>x.type));
  const choices=[...defs.filter(x=>!used.has(x.type)),...defs.filter(x=>used.has(x.type))];
  const first=choices[seed%choices.length]||defs[0],second=choices.find(x=>x.type!==first?.type)||defs[1]||first;
- q.v938={week,personal:[{...first},{...second}],replaced: false,history:[...hist,{week,type:first.type},{week,type:second.type}].slice(-30)};
+ q.v938={week,personal:[{...first}],replaced:false,history:[...hist,{week,type:first.type}].slice(-30)};
  save();return q.v938;
 }
 function changePersonal(week,index){
@@ -31043,8 +31043,8 @@ function renderQuests(){
   const host=$(id);if(!host)continue;host.replaceChildren();const head=make('div','ad32-panel-head');
   const end=plusDays(fromIso(week),6);head.innerHTML=`<div><h3>Quêtes Flash de la semaine</h3><small>Du ${esc(fromIso(week).toLocaleDateString('fr-FR',{day:'numeric',month:'long'}))} au ${esc(end.toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'}))} · 1 changement personnel / semaine</small></div>`;
   host.append(head);const cards=make('div','ad32-quest-grid ad38-quest-grid');
-  q.personal.forEach((v,i)=>questCard(cards,'Quête personnelle '+(i+1),v,questProgress(v.type,week),week,true,i));
-  commons.forEach((v,i)=>questCard(cards,'Quête commune '+(i+1),v,questProgress(v.type,week),week,false,i));host.append(cards);
+  q.personal.slice(0,1).forEach((v,i)=>questCard(cards,'Quête personnelle',v,questProgress(v.type,week),week,true,i));
+  commons.slice(0,1).forEach((v,i)=>questCard(cards,'Quête commune',v,questProgress(v.type,week),week,false,i));host.append(cards);
  }
  const personal=q.personal[0], oldTitle=$('quest-title-text'),oldText=$('quest-desc-text'),oldProgress=$('quest-progress-text'),oldBar=$('quest-bar');
  if(oldTitle)oldTitle.textContent='Quête Flash personnelle';if(oldText)oldText.textContent=personal.name;
@@ -33662,8 +33662,8 @@ function laurels(){
  if(!$('ad42-rarity-note')){const note=el('p','ad42-rarity-note','Rareté et top % : affichage prévu uniquement avec des classements anonymisés et des sportifs éligibles vérifiés. Aucun pourcentage estimé ou inventé.');note.id='ad42-rarity-note';grid.before(note);}
 }
 function tips(){
- const bar=$('ad31-feed-tabs');if(!bar||$('ad42-tips-tab'))return;
- const groups=bar.querySelector('[data-ad31-feed-tab="groups"]'),button=el('button',groups?.className||'ad31-tab','Conseils Dopamine');
+ const bar=$('ad31-feed-tabs')?.querySelector('.ad31-feed-tabs')||$('ad31-feed-tabs');if(!bar||$('ad42-tips-tab'))return;
+ const groups=bar.querySelector('[data-ad32-feed-tab="groups"],[data-ad31-feed-tab="groups"]'),button=el('button',groups?.className||'ad31-tab','Conseils Dopamine');
  button.type='button';button.id='ad42-tips-tab';button.dataset.ad31FeedTab='tips';button.setAttribute('role','tab');button.setAttribute('aria-selected','false');
  button.onclick=()=>root.DopamineRefonteFeed?.selectTab?.('tips');
  if(groups)groups.before(button);else bar.append(button);
