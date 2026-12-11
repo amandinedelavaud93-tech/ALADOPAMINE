@@ -5,7 +5,7 @@
 <!-- A LA DOPAMINE V9.4.4: Fichier Garmin reutilisable en memoire et complement verifie apres lecture Supabase. -->
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>À LA DOPAMINE — V9.40.4 | Publications Garmin</title>
+  <title>À LA DOPAMINE — V9.40.5 | Ajustements Fil, quêtes et calendrier</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22%3E%3Crect width=%22128%22 height=%22128%22 rx=%2224%22 fill=%22%230b1422%22/%3E%3Cpath d=%22M68 13 29 70h27l-5 45 48-65H70z%22 fill=%22%23f97316%22 stroke=%22%23ffd08a%22 stroke-width=%223%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
   <script id="dopamine-source-isolation">
@@ -4262,7 +4262,7 @@ dialog.dn-inbox[open]{border-color:#506985!important;box-shadow:0 30px 100px #00
       <li><a href="#" onclick="document.getElementById('legal-terms-modal').style.display='flex'">Mentions légales &amp; Confidentialité</a></li>
       <li><a href="#" onclick="alert('Contact')">Contact</a></li>
     </ul>
-    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Version V9.40.3 - 11/12/2026 - Correctif Garmin/Strava sur V9.40.2</span></div>
+    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Version V9.40.5 - 11/12/2026 - Fil, quêtes, filtres et calendrier</span></div>
   </div>
 
   <!-- MODALE MENTIONS LÉGALES & POLITIQUE DE CONFIDENTIALITÉ -->
@@ -31010,7 +31010,7 @@ function questSet(week){
  save();return q.v938;
 }
 function changePersonal(week,index){
- const q=questSet(week);if(q.replaced)return;
+ const q=questSet(week);if(q.replaced)return;const chosen=q.personal[index];if(!chosen)return;if(questProgress(chosen.type,week)>=chosen.goal){alert('Objectif atteint : une quête terminée ne peut plus être remplacée.');return;}
  const defs=questDefinitions(),now=q.personal[index],used=new Set(q.personal.map(x=>x.type)),recent=new Set(q.history.slice(-4).map(x=>x.type));
  const next=defs.find(x=>!used.has(x.type)&&!recent.has(x.type))||defs.find(x=>!used.has(x.type));
  if(!next){alert('Aucune autre quête adaptée disponible cette semaine.');return;}
@@ -31024,7 +31024,7 @@ function questCard(target,title,quest,progress,week,isPersonal,index){
  const card=make('article','ad32-quest ad38-quest');
  card.innerHTML=`<span class="ad32-quest-kicker">${esc(title)}</span><h4>${esc(quest.name)}</h4><p><strong>${fmt(progress,1)}</strong> / ${fmt(quest.goal,1)} ${quest.type==='minutes'?'minutes':quest.type==='km'?'km':'séance(s)'}</p><div class="ad32-bar"><span style="width:${pct}%"></span></div><small>${achieved?'Quête accomplie':'En cours'} · Aucun XP distribué automatiquement</small>`;
  if(quest.alts?.length){const hints=quest.alts.map(a=>fmt(questProgress(a.type,week),1)+' / '+fmt(a.goal,1)+' '+(a.type==='km'?'km':a.type==='sessions'?'séances':'minutes'));card.append(make('p','ad32-alt-progress','Autre possibilité : '+hints.join(' ou ')));}
- if(isPersonal){const q=questSet(week),btn=make('button','ad32-secondary-btn',q.replaced?'Changement utilisé cette semaine':'Changer cette quête');btn.disabled=!!q.replaced;btn.onclick=()=>changePersonal(week,index);card.append(btn);}
+ if(isPersonal&&!achieved){const q=questSet(week),btn=make('button','ad32-secondary-btn',q.replaced?'Changement utilisé cette semaine':'Changer cette quête');btn.disabled=!!q.replaced;btn.onclick=()=>changePersonal(week,index);card.append(btn);}
  target.append(card);
 }
 function renderQuests(){
@@ -31067,16 +31067,15 @@ function mountTrophies(){const view=$('view-trophies');if(!view)return;const con
 function guardEdit(){const modal=$('edit-session-modal');if(!modal)return;let dirty=false;modal.addEventListener('input',e=>{if(e.target.matches('input,textarea,select')&&modal.style.display!=='none')dirty=true;},true);modal.addEventListener('change',e=>{if(e.target.matches('input,textarea,select')&&modal.style.display!=='none')dirty=true;},true);
  const oldOpen=root.openEditSession,oldClose=root.closeEditSession;if(typeof oldOpen==='function')root.openEditSession=function(...args){dirty=false;return oldOpen.apply(this,args);};if(typeof oldClose==='function')root.closeEditSession=function(...args){const saved=!!args[0]?.alreadySaved;if(dirty&&!saved&&!confirm('Tu as des modifications non enregistr\u00e9es. Quitter sans enregistrer ?'))return false;dirty=false;return oldClose.apply(this,args);};
 }
-function mountFeed(){const container=$('ad31-feed-tabs');if(!container)return;const intro=container.querySelector('.ad31-feed-intro p');if(intro)intro.textContent='Mes amis, mes publications, les records et les conseils. Aucun fil g\u00e9n\u00e9ral.';
- const tabs=container.querySelector('.ad31-feed-tabs');if(!tabs)return;tabs.innerHTML=`<button type="button" data-ad31-feed-tab="friends" role="tab" aria-selected="true">Mes amis</button><button type="button" data-ad31-feed-tab="mine" role="tab" aria-selected="false">Mes publications</button><button type="button" data-ad32-feed-tab="records" role="tab" aria-selected="false">Segments &amp; records</button><button type="button" data-ad32-feed-tab="tips" role="tab" aria-selected="false">Conseils Dopamine</button><button type="button" data-ad32-feed-tab="groups" role="tab" aria-selected="false">Mes groupes</button>`;
+function mountFeed(){const container=$('ad31-feed-tabs');if(!container)return;const intro=container.querySelector('.ad31-feed-intro p');if(intro)intro.textContent='Mes amis, mes publications et les records. Aucun fil g\u00e9n\u00e9ral.';
+ const tabs=container.querySelector('.ad31-feed-tabs');if(!tabs)return;tabs.innerHTML=`<button type="button" data-ad31-feed-tab="friends" role="tab" aria-selected="true">Mes amis</button><button type="button" data-ad31-feed-tab="mine" role="tab" aria-selected="false">Mes publications</button><button type="button" data-ad32-feed-tab="records" role="tab" aria-selected="false">Segments &amp; records</button><button type="button" data-ad32-feed-tab="groups" role="tab" aria-selected="false">Mes groupes</button>`;
  const view=$('view-feed'),records=$('ad31-friend-records'),post=$('dopamine-feed-page-content'),group=$('ad31-group-area'),filters=$('ad31-feed-filters'),notice=$('ad31-feed-status');const extra=make('section','ad32-feed-extras');extra.id='ad32-feed-extras';extra.hidden=true;container.append(extra);
- let selectedTab='friends';const display=tab=>{selectedTab=tab;for(const b of tabs.querySelectorAll('button'))b.setAttribute('aria-selected',String((b.dataset.ad31FeedTab||b.dataset.ad32FeedTab)===tab));if(group)group.hidden=true;if(post)post.hidden=!['friends','mine'].includes(tab);if(filters)filters.hidden=!['friends','mine'].includes(tab);if(records)records.hidden=!['friends','records'].includes(tab);if(notice)notice.hidden=!['friends','mine'].includes(tab);extra.hidden=['friends','mine'].includes(tab);extra.replaceChildren();if(tab==='groups')extra.innerHTML='<div class="ad32-coming"><i class="fa-solid fa-people-group" aria-hidden="true"></i><h3>Mes groupes \u2014 En construction</h3><p>Les groupes ouverts et priv\u00e9s, les sorties collectives, les d\u00e9fis et le calendrier des groupes arriveront plus tard. Aucune donn\u00e9e de groupe fictive n\u2019est affich\u00e9e.</p></div>';
- if(tab==='tips')extra.innerHTML='<h3>Conseils Dopamine</h3><div class="ad32-tips"><article><b>Varier les intensit\u00e9s</b><p>Alterne les s\u00e9ances faciles et soutenues selon ton niveau et ta r\u00e9cup\u00e9ration.</p></article><article><b>Pr\u00e9server les donn\u00e9es</b><p>Compl\u00e8te une s\u00e9ance avec son fichier original Garmin pour obtenir les mesures disponibles, sans doublons.</p></article><article><b>Bien utiliser les segments</b><p>Le nombre de passages compte, sans imposer un classement fond\u00e9 sur la vitesse pour chaque r\u00e9compense.</p></article><article><b>Lire sa charge</b><p>RPE et dur\u00e9e donnent un rep\u00e8re, pas un diagnostic de forme.</p></article></div>';
+  let selectedTab='friends';const display=tab=>{if(!['friends','mine','records','groups'].includes(tab))tab='friends';selectedTab=tab;for(const b of tabs.querySelectorAll('button'))b.setAttribute('aria-selected',String((b.dataset.ad31FeedTab||b.dataset.ad32FeedTab)===tab));if(group)group.hidden=true;if(post)post.hidden=!['friends','mine'].includes(tab);if(filters)filters.hidden=!['friends','mine'].includes(tab);if(records)records.hidden=!['friends','records'].includes(tab);if(notice)notice.hidden=!['friends','mine'].includes(tab);extra.hidden=['friends','mine'].includes(tab);extra.replaceChildren();if(tab==='groups')extra.innerHTML='<div class="ad32-coming"><i class="fa-solid fa-people-group" aria-hidden="true"></i><h3>Mes groupes \u2014 En construction</h3><p>Les groupes ouverts et priv\u00e9s, les sorties collectives, les d\u00e9fis et le calendrier des groupes arriveront plus tard. Aucune donn\u00e9e de groupe fictive n\u2019est affich\u00e9e.</p></div>';
  if(tab==='records'){extra.innerHTML='<h3>Segments &amp; records</h3><p class="ad32-secondary">Performances de tes amis et les tiennes, publi\u00e9es volontairement. Les records des autres sportifs ne sont pas expos\u00e9s sans autorisation.</p>';if(records)extra.append(records);}
  if(tab==='friends'&&records)container.append(records);
  };
  // Existing secure feed controller is used for friends/mine, without any world-feed fallback.
- const original=root.DopamineRefonteFeed;for(const b of tabs.querySelectorAll('button'))b.addEventListener('click',e=>{const tab=b.dataset.ad31FeedTab||b.dataset.ad32FeedTab;if(['records','tips','groups'].includes(tab)){e.stopImmediatePropagation();e.preventDefault();original?.selectTab?.('friends');display(tab);}else{original?.selectTab?.(tab);display(tab);}},true);
+ const original=root.DopamineRefonteFeed;for(const b of tabs.querySelectorAll('button'))b.addEventListener('click',e=>{const tab=b.dataset.ad31FeedTab||b.dataset.ad32FeedTab;if(['records','groups'].includes(tab)){e.stopImmediatePropagation();e.preventDefault();original?.selectTab?.('friends');display(tab);}else{original?.selectTab?.(tab);display(tab);}},true);
  doc.addEventListener('dopamine:feed-refreshed',()=>display(selectedTab));display('friends');
 }
 function mount(){mountCalendar();mountTrophies();mountFeed();guardEdit();const input=$('ad32-days');if(!input)return;for(const ev of ['dopamine:activity-saved','dopamine:session-saved','dopamine:auth-changed'])doc.addEventListener(ev,()=>setTimeout(()=>{render();renderSeasons();},40));doc.addEventListener('click',e=>{if(e.target.closest('#nav-calendar'))setTimeout(render,40);if(e.target.closest('#nav-trophies'))setTimeout(()=>{renderSeasons();renderQuests();},40);});}
@@ -31608,8 +31607,14 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
   const bar=$('history-list-container')?.closest('.history-box')?.querySelector('.card-title-flex');if(!bar)return;
   const controls=bar.querySelector('div');if(!controls)return;
   controls.classList.add('ad36-filter-bar');bar.classList.add('ad36-history-header');
-  const kinds=['all','natation','velo','course','hiit','marche','competition','incomplete'];
-  [...controls.querySelectorAll('button')].forEach((b,i)=>{b.dataset.ad36Filter=kinds[i]||'other';b.setAttribute('aria-label','Afficher les séances : '+b.textContent.trim());});
+  [...controls.querySelectorAll('button')].forEach((b)=>{
+   const action=b.getAttribute('onclick')||'';const matched=action.match(/filterHistory\(['\"]([^'\"]+)/);
+   const key=matched?.[1]==='hiit-autres'?'hiit':matched?.[1]||'other';
+   b.dataset.ad36Filter=key;
+   if(key==='marche')b.textContent='Marche';
+   if(key==='hiit')b.textContent='HIIT & autres sports';
+   b.setAttribute('aria-label','Afficher les séances : '+b.textContent.trim());
+  });
  }
  function setupCoach(){
   const fitness=$('dopamine-fitness-section');if(!fitness||$('ad36-coach-layout'))return;
@@ -31901,7 +31906,7 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
    if(s.startsWith('marche'))return 'marche';if(s.startsWith('competition'))return 'competition';
    if(s.includes('completer'))return 'incomplete';return 'other';
   };
-  buttons.forEach(b=>b.dataset.ad36Filter=fromLabel(b));
+   buttons.forEach(b=>{const action=(b.getAttribute('onclick')||'').match(/filterHistory\(['\"]([^'\"]+)/)?.[1];b.dataset.ad36Filter=action==='hiit-autres'?'hiit':(action||fromLabel(b));if(b.dataset.ad36Filter==='marche')b.textContent='Marche';if(b.dataset.ad36Filter==='hiit')b.textContent='HIIT & autres sports';});
   for(const key of sportOrder)for(const b of buttons)if(b.dataset.ad36Filter===key)controls.append(b);
  }
  function showComparison(pair){
@@ -31988,7 +31993,7 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
   }
   const summary=$('ad32-week-summary');if(summary){
    const cells=[...summary.querySelectorAll('.ad32-summary-strip>div')];
-   for(const c of cells){const small=c.querySelector('small');if(small&&small.textContent==='Repos')small.textContent='Jours de repos declares';}
+   for(const c of cells){const small=c.querySelector('small');if(small&&small.textContent==='Repos')small.textContent='Jours de repos déclarés';}
   }
  }
  function segmentsToolbar(){
@@ -33226,5 +33231,71 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
 })(window,document);
 
 </script>
+
+<style id="dopamine-v9405-finitions">
+/* V9.40.5: compact quest identity at the right of each title. */
+#ad32-calendar .ad40-quests .ad32-quest,
+#ad32-trophy-quests.ad40-quests .ad32-quest {
+  grid-template-columns:minmax(0,1fr) max-content!important;
+  column-gap:9px!important;row-gap:2px!important;
+  align-content:center!important;min-height:79px!important;
+}
+#ad32-calendar .ad40-quests .ad32-quest>h4,
+#ad32-trophy-quests.ad40-quests .ad32-quest>h4 {
+  grid-row:1!important;grid-column:1!important;min-width:0!important;
+}
+#ad32-calendar .ad40-quests .ad32-quest>.ad32-quest-kicker,
+#ad32-trophy-quests.ad40-quests .ad32-quest>.ad32-quest-kicker {
+  grid-row:1!important;grid-column:2!important;align-self:start!important;
+  text-align:right!important;text-transform:none!important;
+  font-size:.62rem!important;letter-spacing:0!important;white-space:nowrap!important;
+}
+#ad32-calendar .ad40-quests .ad32-quest>p:not(.ad32-alt-progress),
+#ad32-trophy-quests.ad40-quests .ad32-quest>p:not(.ad32-alt-progress) {
+  grid-row:2!important;grid-column:1!important;
+}
+#ad32-calendar .ad40-quests .ad32-quest>.ad40-quest-state,
+#ad32-trophy-quests.ad40-quests .ad32-quest>.ad40-quest-state {
+  grid-row:2!important;grid-column:2!important;margin:0!important;
+}
+#ad32-calendar .ad40-quests .ad32-quest>.ad32-bar,
+#ad32-trophy-quests.ad40-quests .ad32-quest>.ad32-bar {
+  grid-row:3!important;grid-column:1/-1!important;
+}
+#ad32-calendar .ad40-quests .ad32-quest>small,
+#ad32-trophy-quests.ad40-quests .ad32-quest>small {
+  grid-row:4!important;grid-column:1!important;
+}
+#ad32-calendar .ad40-quests .ad32-quest>.ad32-secondary-btn,
+#ad32-trophy-quests.ad40-quests .ad32-quest>.ad32-secondary-btn {
+  grid-row:4!important;grid-column:2!important;
+}
+#ad32-calendar .ad40-quests .ad32-quest>.ad32-alt-progress,
+#ad32-trophy-quests.ad40-quests .ad32-quest>.ad32-alt-progress {
+  grid-row:5!important;grid-column:1/-1!important;
+}
+/* Keep the selected-day detail footprint, so the weekly summary doesn't jump. */
+@media (min-width:761px){
+ #view-calendar #ad38-day-layout{align-items:stretch!important;}
+ #view-calendar #ad38-day-layout #ad32-session-detail,
+ #view-calendar #ad38-day-layout #ad32-session-detail.ad40-detail-empty {
+  height:390px!important;min-height:390px!important;max-height:390px!important;
+  overflow-y:auto!important;box-sizing:border-box!important;
+ }
+ #view-calendar #ad38-day-layout #ad32-session-detail.ad40-detail-empty {
+  display:flex!important;align-items:center!important;justify-content:center!important;
+  padding:15px!important;
+ }
+}
+@media (max-width:760px){
+ #view-calendar #ad38-day-layout #ad32-session-detail.ad40-detail-empty {
+  min-height:135px!important;max-height:none!important;
+  display:flex!important;align-items:center!important;justify-content:center!important;
+ }
+ #ad32-calendar .ad40-quests .ad32-quest>.ad32-quest-kicker,
+ #ad32-trophy-quests.ad40-quests .ad32-quest>.ad32-quest-kicker{white-space:normal!important;text-align:right!important;}
+}
+</style>
+
 </body>
 </html>
