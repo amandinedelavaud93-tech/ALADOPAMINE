@@ -23955,6 +23955,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     const action=$('dcs-moderation-action').value,note=$('dcs-moderation-note').value.trim();
     if(!owner||!c||!segmentId||!state.moderating)return;
     const row=segmentById(segmentId);
+    if(!reportId&&row&&String(row.created_by)===owner&&state.reviewerRole!=='admin'){$('dcs-moderation-status').textContent='Un modérateur ne peut pas valider son propre segment. Ce droit est réservé au rôle admin vérifié dans Supabase.';return;}
     if((action==='suspend'||reportId)&&state.reviewerRole==='validator'){
       $('dcs-moderation-status').textContent='Ce droit est réservé à un modérateur ou administrateur.';return;
     }
@@ -23965,7 +23966,8 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     try{
       await verifyUser(owner);
       const checklist=Object.fromEntries(['name','distance','points','danger','privacy','duplicates'].map(k=>[k,!!$('p910-check-'+k)?.checked]));
-      const request=reportId?c.rpc('dcs_resolve_segment_report',{p_report_id:reportId,p_resolution:action,p_note:note}):c.rpc('dcs_moderate_segment_checked_v910',{p_segment_id:segmentId,p_action:action,p_note:note,p_expected_revision:row.review_revision,p_checks:checklist});
+      const adminOwn=!reportId&&state.reviewerRole==='admin'&&String(row?.created_by)===owner&&['approve','reject'].includes(action);
+      const request=reportId?c.rpc('dcs_resolve_segment_report',{p_report_id:reportId,p_resolution:action,p_note:note}):adminOwn?c.rpc('dcs_admin_review_own_segment_v942',{p_segment_id:String(segmentId),p_action:action,p_note:note,p_expected_revision:Number(row.review_revision)||0,p_checks:checklist}):c.rpc('dcs_moderate_segment_checked_v910',{p_segment_id:segmentId,p_action:action,p_note:note,p_expected_revision:row.review_revision,p_checks:checklist});
       const {error}=await request;if(account()!==owner)return;if(error)throw error;
       $('dcs-moderation-dialog').close();status('Décision enregistrée et auditée.','success');
       document.dispatchEvent(new Event('dopamine:segment-review-updated'));
@@ -28155,12 +28157,7 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
    $('d910-mobile-back')?.addEventListener('click',()=>{$('d99-tab-explore')?.click();reset();});
    btn.addEventListener('click',async()=>{
       if(!reviewPermission())return;
-      if(root.matchMedia('(max-width:850px)').matches){
-        mobile.hidden=false;$('view-gps').dataset.d910MobileReview='1';
-        btn.classList.add('is-active');btn.setAttribute('aria-pressed','true');
-        $('d99-tab-explore')?.classList.remove('is-active');$('d99-tab-mine')?.classList.remove('is-active');
-        await readOnlyReview();return;
-      }
+      // Mobile et ordinateur : memes actions et controles serveur.
       reset();original.click();setTimeout(()=>{if(!$('dcs-reviewer-panel')?.hidden){btn.classList.add('is-active');btn.setAttribute('aria-pressed','true');}},250);
    });
    $('dcs-reviewer-close')?.addEventListener('click',reset);
@@ -28194,7 +28191,7 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
      if(action.value==='approve'&&CHECKS.some(([id])=>!$('p910-check-'+id)?.checked)){
        e.preventDefault();e.stopImmediatePropagation();$('dcs-moderation-status').textContent='Confirme les six contrôles avant d’approuver le segment.';return;
      }
-     if(root.matchMedia('(max-width:850px)').matches){e.preventDefault();e.stopImmediatePropagation();$('dcs-moderation-status').textContent='Décision réservée à l’ordinateur.';}
+     // Aucune restriction par taille d'ecran : le serveur decide des droits.
    },true);
    update();
  }
@@ -28204,7 +28201,7 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
   for(const id of controls)$(id)?.addEventListener('click',e=>{if(root.matchMedia('(max-width:850px)').matches){e.preventDefault();e.stopImmediatePropagation();}},true);
   root.addEventListener('resize',refresh);refresh();
  }
- function start(){if(!regroup()){setTimeout(start,350);return;}addIdentityStatus();addPrivateLocation();ensureMapTools();setupReview();guidedChecklist();mobileBlock();bindMap();loadLocation();
+ function start(){if(!regroup()){setTimeout(start,350);return;}addIdentityStatus();addPrivateLocation();ensureMapTools();setupReview();guidedChecklist();bindMap();loadLocation();
    doc.addEventListener('visibilitychange',()=>{if(!doc.hidden){updateIdentity();if(uid()!==owner)loadLocation();}});
    if(c()?.auth?.onAuthStateChange)c().auth.onAuthStateChange(()=>setTimeout(()=>{updateIdentity();if(uid()!==owner)loadLocation();},650));
    let tries=0;const locateWhenOpening=()=>{const page=$('view-gps');if(!page||page.classList.contains('hidden')||uid()===autoCentered||!uid()||root.DopamineSetupV911?.allows?.('map_city_auto')!==true)return;
@@ -30044,7 +30041,7 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
  const uid=()=>String((typeof activeUserId!=='undefined'?activeUserId:'')||'');
  const colors={A_B:'#eaa13f',B_A:'#847bff'};
  const statusNames={pending:'En attente',needs_changes:'Corrections demandées',approved:'Validé (non publié)',rejected:'Refusé',withdrawn:'Retiré'};
- let dlg=null,list=null,detail=null,info=null,rows=[],proposals=[],alerts=[],selectedPairId='',dir='A_B',seq=0,renderVersion=0,maps=[],busy=false,reviewer=false;
+ let dlg=null,list=null,detail=null,info=null,rows=[],proposals=[],alerts=[],selectedPairId='',dir='A_B',seq=0,renderVersion=0,maps=[],busy=false,reviewer=false,reviewerRole='';
  function cleanPoints(raw){return Array.isArray(raw)?raw.filter(p=>Array.isArray(p)&&p.length>=2&&Number.isFinite(Number(p[0]))&&Number.isFinite(Number(p[1]))&&Math.abs(Number(p[0]))<=90&&Math.abs(Number(p[1]))<=180).map(p=>[Number(p[0]),Number(p[1])]):[];}
  function km(m){return Number.isFinite(Number(m))?(Number(m)/1000).toLocaleString('fr-FR',{maximumFractionDigits:2})+' km':'—';}
  function message(t,error=false){if(!info)return;info.textContent=t;info.style.color=error?'#ffb8ae':'#cfeeff';}
@@ -30061,7 +30058,7 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
  async function auth(){const c=db(),id=uid();if(!id||!c?.auth)return false;
    const r=await c.auth.getUser();if(r.error||String(r.data?.user?.id||'')!==id)return false;
    const role=await c.from('dopamine_segment_reviewers').select('role').eq('user_id',id).maybeSingle();
-   return !role.error&&['admin','moderator','validator'].includes(String(role.data?.role||''));
+   reviewerRole=role.error?'':String(role.data?.role||'');return ['admin','moderator','validator'].includes(reviewerRole);
  }
  async function load(){if(!dlg?.open)return;const token=++seq,c=db(),id=uid();list.replaceChildren(E('p','Chargement des dossiers…'));detail.replaceChildren();dismantleMaps();
    try{
@@ -30102,17 +30099,24 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
  }
  function makeReviewActions(pr){const wrap=E('section',null,'v927-mod-actions');if(!pr)return wrap;
    const description=E('span',(pr.direction==='A_B'?'A → B':'B → A')+' · '+(statusNames[pr.review_status]||pr.review_status));wrap.append(description);
+   const pairOwner=rows.find(p=>String(p.id)===String(pr.pair_id));
+   const ownProposal=!!pairOwner&&String(pairOwner.created_by)===uid();
+   if(ownProposal&&reviewerRole!=='admin'){
+     wrap.append(E('p','Ton rôle Supabase est « '+(reviewerRole||'non reconnu')+' ». Seul un administrateur peut valider sa propre proposition. Demande à un autre responsable ou vérifie ton rôle dans dopamine_segment_reviewers.'));
+     return wrap;
+   }
+   if(ownProposal)wrap.append(E('p','Administrateur : validation de ton propre segment possible après migration SQL V9.42. Justification obligatoire de 20 caractères minimum ; décision auditée.'));
    const note=E('textarea');note.placeholder='Motif (obligatoire en cas de refus ou de correction)';note.maxLength=1200;note.setAttribute('aria-label','Justification de la décision');wrap.append(note);
    for(const [text,act,cls] of [['Approuver ce sens','approve','primary'],['Demander correction','needs_changes',''],['Refuser ce sens','reject','danger']]){
      const b=E('button',text,cls);b.type='button';b.disabled=!['pending','needs_changes'].includes(pr.review_status);
      b.onclick=async()=>{
        if(busy||!['pending','needs_changes'].includes(pr.review_status))return;
-       const reason=note.value.trim();if(act!=='approve'&&reason.length<5){message('Une justification d’au moins cinq caractères est requise.',true);note.focus();return;}
+       const reason=note.value.trim();if(ownProposal&&reason.length<20){message('Administrateur : justifie ta propre décision en au moins 20 caractères.',true);note.focus();return;}if(act!=='approve'&&reason.length<5){message('Une justification d’au moins cinq caractères est requise.',true);note.focus();return;}
        if(!root.confirm('Décision sur '+(pr.direction==='A_B'?'A → B':'B → A')+' uniquement : '+text+' ?\nCette action ne publie PAS le segment.'))return;
        busy=true;wrap.querySelectorAll('button').forEach(x=>x.disabled=true);message('Décision de modération en cours…');
        try{
          const c=db();if(!await auth())throw Error('Authentification modérateur expirée.');
-         const result=await c.rpc('dcs_review_pair_proposal_v927',{p_proposal_id:pr.id,p_action:act,p_note:reason||null});
+         const result=ownProposal&&reviewerRole==='admin' ? await c.rpc('dcs_admin_review_own_pair_v942',{p_proposal_id:String(pr.id),p_action:act,p_note:reason}) : await c.rpc('dcs_review_pair_proposal_v927',{p_proposal_id:pr.id,p_action:act,p_note:reason||null});
          if(result.error)throw result.error;
          if(result.data?.ok!==true||result.data?.published!==false)throw Error('Réponse serveur inattendue. Actualise les décisions avant toute nouvelle action.');
          message('Décision enregistrée. La proposition reste privée : publication séparée après homologation GPS.');
@@ -30759,7 +30763,7 @@ function info(text,kind='info'){const host=$('ad31-feed-status');if(host){host.t
 function state(){try{return typeof dopamineFeedState!=='undefined'?dopamineFeedState:undefined;}catch(_){return undefined;}}
 function updateCards(){const my=own();const content=$('dopamine-feed-content');if(!content)return;let visible=0;for(const post of content.querySelectorAll('article.df-post')){const author=post.dataset.ad31Author||'',mine=author===my,isMine=post.dataset.ad31Owner==='true'||mine;
  const linked=!!(isMine&&root.DopamineFeedV938?.hasConfirmedFriend?.(post));
- const show=(active==='friends'?(!isMine&&friendOwners.has(author))||linked:active==='mine'&&isMine)&&(sport==='all'||sport===post.dataset.ad31Sport||(sport==='hiit'&&post.dataset.ad31Sport==='autres'));post.hidden=!show;if(show)visible++;}
+ const show=(active==='friends'?(isMine||friendOwners.has(author)):active==='mine'&&isMine)&&(sport==='all'||sport===post.dataset.ad31Sport||(sport==='hiit'&&post.dataset.ad31Sport==='autres'));post.hidden=!show;if(show)visible++;}
  let empty=$('ad31-feed-empty');if(empty){empty.hidden=visible!==0||active==='groups';const h=empty.querySelector('h3'),p=empty.querySelector('p');if(h)h.textContent=active==='mine'?'Aucune publication personnelle':'Le Fil de tes amis est encore calme';if(p)p.textContent=active==='mine'?'Tu retrouveras ici les séances et records que tu as volontairement publiés.':'Ajoute des coéquipiers, puis retrouve leurs activités et records partagés avec toi.';}
  const prefs=content.querySelector('.df-composer');if(prefs){let wrap=$('ad31-feed-settings');if(!wrap){wrap=el('details','ad31-panel');wrap.id='ad31-feed-settings';wrap.append(el('summary',null,'Préférences de partage existantes · à vérifier'));content.prepend(wrap);}if(prefs.parentElement!==wrap)wrap.append(prefs);}
  const legacy=$('dsv9-community-feed');if(legacy)legacy.hidden=true;
@@ -33361,5 +33365,22 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
 })(window,document);
 </script>
 
+
+<style id="dopamine-v942-mobile-review">
+/* Outils de moderation identiques sur mobile, permissions toujours cote Supabase. */
+@media(max-width:850px){
+ #view-gps[data-d99-view="review"] #dcs-reviewer-panel{display:block!important;max-width:100%;width:100%;padding:12px!important;overflow:visible}
+ #view-gps[data-d99-view="review"] #dcs-review-list{max-height:none!important;overflow:visible!important;grid-template-columns:minmax(0,1fr)!important}
+ #view-gps .dcs-review-actions{display:flex!important;flex-wrap:wrap;gap:8px}
+ #view-gps .dcs-review-actions button,#view-gps .dcs-button{min-height:44px;font-size:.88rem}
+ #view-gps .dcs-panel,#view-gps .dcs-card{max-width:100%;min-width:0}
+ #dcs-moderation-dialog:modal,#dcs-edit-dialog:modal{width:calc(100vw - 16px)!important;max-width:none!important;max-height:calc(100dvh - 16px)!important;margin:8px auto!important;padding:14px!important;overflow:auto!important}
+ #dcs-moderation-dialog .dcs-row{position:sticky;bottom:0;background:#111c2c;padding:9px 0;z-index:2}
+ #dcs-moderation-dialog .dcs-row button{min-height:45px}
+ .v927-moderation-dialog{height:94dvh;max-height:94dvh;width:calc(100vw - 12px);max-width:calc(100vw - 12px)}
+ .v927-mod-actions button,.v927-mod-bottom button{min-height:44px}
+ .v927-mod-actions textarea{min-height:80px;width:100%;font-size:16px}
+}
+</style>
 </body>
 </html>
