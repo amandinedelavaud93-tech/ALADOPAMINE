@@ -7366,30 +7366,79 @@ function refreshEditSessionFriendSuggestions() {
     window.syncActivityTypeOptionsBySport(sport);
   }}
 
+    // V9.32: verify the current DOM values AFTER automatic indoor locks have run.
+    // Never infer a workout type for Strava or write anything to the session.
     function syncMissingFieldHighlights(root = document) {
-      const race = findDopamineSessionById(getActiveEditingSessionId());
-      if (race && ['triathlon','duathlon'].includes(race.competitionDetails?.kind || race.eventKind)) return;
-      const emptyTokens = ['', 'non renseigné', 'non renseignée', 'non renseigné / autre', 'non renseignée / autre', '--', '—'];
-      const targets = root.querySelectorAll('#ad-extra-terrain, #ad-extra-weather, #ad-extra-activity-type');
-      let missingLabels = [];
-      targets.forEach((el) => {
-        if (!el) return;
-        const rawVal = String(el.value ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-        const isMissing = emptyTokens.map(v => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '')).includes(rawVal);
-        el.classList.toggle('ad-field-missing', isMissing);
-        if (isMissing) {
-          const label = el.closest('.ad-stat')?.querySelector('span')?.textContent || el.id;
-          missingLabels.push(label.replace(/\s*\(.+?\)\s*/g, '').trim());
-        }
-      });
-      const alertBox = root.querySelector('#ad-incomplete-alert') || document.getElementById('ad-incomplete-alert');
-      if (alertBox) {
-        alertBox.style.display = missingLabels.length ? 'block' : 'none';
-        alertBox.innerHTML = missingLabels.length
-          ? `<strong>⚠ Séance à compléter :</strong> il manque ${missingLabels.map(stravaSafeText).join(', ')}. Ces informations peuvent être nécessaires pour valider certains trophées et affiner le bilan.`
-          : 'Séance complète : les informations utiles aux trophées sont renseignées.';
+      const scope = root && typeof root.querySelector === 'function' ? root : document;
+      const sheet = scope.querySelector('#dopamine-session-sheet') ||
+        (scope.id === 'dopamine-session-sheet' ? scope : document.getElementById('dopamine-session-sheet'));
+      if (!sheet) return {missing: [], warnings: []};
+      const sport = String(sheet.querySelector('#ad-extra-sport')?.value || '').trim().toLowerCase();
+      const source = String(sheet.querySelector('#ad-extra-source')?.value || '').trim().toLowerCase();
+      const terrain = sheet.querySelector('#ad-extra-terrain');
+      const weather = sheet.querySelector('#ad-extra-weather');
+      const kind = sheet.querySelector('#ad-extra-activity-type');
+      const fields = [terrain, weather, kind];
+      const normalize = value => String(value == null ? '' : value)
+        .trim().toLocaleLowerCase('fr').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      const empties = new Set(['', 'non renseigne', 'non renseignee',
+        'non renseigne / autre', 'non renseignee / autre', '--', '\u2014']);
+      const missing = [], warnings = [];
+      const nice = el => ({
+        'ad-extra-terrain': 'Terrain / environnement',
+        'ad-extra-weather': 'M\u00e9t\u00e9o / conditions',
+        'ad-extra-activity-type': 'Type de s\u00e9ance'
+      }[el.id] || el.id);
+      for (const el of fields) {
+        if (!el) continue;
+        const blank = empties.has(normalize(el.value));
+        el.classList.toggle('ad-field-missing', blank);
+        if (blank) missing.push(nice(el));
       }
+      // V9.33: check incompatible legacy terrain values across ALL disciplines.
+      // A title, Strava import or prior activity must NEVER silently decide the
+      // real training location. Existing data remain untouched until the athlete
+      // confirms an explicit terrain/weather selection.
+      const terrainValue = normalize(terrain?.value);
+      const weatherValue = normalize(weather?.value);
+      const isGenericMachine = /tapis\s*\/\s*home[- ]?trainer|home[- ]?trainer|hometrainer/.test(terrainValue);
+      const isIndoorTerrain = /salle|interieur|indoor|home[- ]?trainer|hometrainer|tapis|gymnase/.test(terrainValue);
+      const isLegacyTreadmill = isGenericMachine && ['marche','hiit','natation','competition'].includes(sport);
+      const terrainNeedsReview = isLegacyTreadmill;
+      const weatherNeedsReview = weatherValue === 'interieur' && !!terrainValue && !isIndoorTerrain &&
+        ['marche','course','velo','hiit','competition'].includes(sport);
+      if (terrain) terrain.classList.toggle('ad-field-needs-review-v932', terrainNeedsReview);
+      if (weather) weather.classList.toggle('ad-field-needs-review-v932', weatherNeedsReview);
+      if (isLegacyTreadmill && sport === 'marche') warnings.push(
+        'Marche : le terrain \"Tapis / Home-trainer\" est ambigu pour cette discipline. Pour une sortie dehors, choisis Route / Bitume ou Chemin / Sous-bois ; pour une marche sur tapis, choisis \"Tapis de marche\". Aucune valeur n\u2019est chang\u00e9e automatiquement.'
+      );
+      else if (isLegacyTreadmill && sport === 'hiit') warnings.push(
+        'HIIT / renforcement : v\u00e9rifie le terrain \"Tapis / Home-trainer\". S\u2019il s\u2019agit de musculation en salle, choisis \"Salle / Int\u00e9rieur\".'
+      );
+      else if (isLegacyTreadmill) warnings.push(
+        'V\u00e9rifie le terrain \"Tapis / Home-trainer\" : il ne correspond pas clairement \u00e0 cette discipline.'
+      );
+      if (weatherNeedsReview) warnings.push(
+        'Conditions \"Int\u00e9rieur\" avec un terrain non int\u00e9rieur : v\u00e9rifie ce choix avant de sauvegarder.'
+      );
+      const typeLabel = kind?.closest('.ad-stat')?.querySelector(':scope > span');
+      if (typeLabel) typeLabel.textContent = source === 'strava'
+        ? 'Type de s\u00e9ance (classement manuel) \u00b7 4 familles'
+        : 'Type d\u2019activit\u00e9 (Coach IA) \u00b7 4 familles adapt\u00e9es';
+      const alertBox = sheet.querySelector('#ad-incomplete-alert');
+      if (alertBox) {
+        const notices = [];
+        if (missing.length) notices.push('\u00c0 renseigner : ' + missing.join(', ') + '.');
+        notices.push(...warnings);
+        if (source === 'strava' && missing.includes('Type de s\u00e9ance')) {
+          notices.push('Le choix du type est manuel et facultatif : les donn\u00e9es Strava ne sont pas analys\u00e9es par le Coach IA.');
+        }
+        alertBox.style.display = notices.length ? 'block' : 'none';
+        alertBox.textContent = notices.join(' ');
+      }
+      return {missing, warnings};
     }
+    window.refreshDopamineMissingFields = syncMissingFieldHighlights;
 
     function syncTerrainOptionsBySport(sportValue, preferredValue = '', root = document) {
       const scope = root && typeof root.querySelector === 'function' ? root : document;
@@ -7429,6 +7478,7 @@ function refreshEditSessionFriendSuggestions() {
           { value: 'Route / Bitume', label: 'Route / Bitume' },
           { value: 'Chemin / Sous-bois', label: 'Chemin / Sous-bois' },
           { value: 'Trail / Montagne', label: 'Randonnée / Montagne' },
+          { value: 'Tapis de marche', label: 'Tapis de marche (intérieur)' },
           { value: 'Autre terrain', label: 'Autre terrain' }
         ],
         hiit: [
@@ -7460,7 +7510,8 @@ function refreshEditSessionFriendSuggestions() {
       const rawCandidate = String(preferredValue || select.value || '').trim();
       const aliases={natation:{piscine:'Piscine','eau-libre':'Eau libre',lac:'Eau libre'},velo:{route:'Route / Bitume',foret:'Forêt / Bois',montagne:'Trail / Montagne',hometrainer:'Tapis / Home-trainer'},course:{route:'Route / Bitume',foret:'Chemin / Sous-bois',trail:'Trail / Montagne',tapis:'Tapis / Home-trainer'},marche:{sentier:'Chemin / Sous-bois',montagne:'Trail / Montagne',urbain:'Route / Bitume'},hiit:{interieur:'Salle / Intérieur',exterieur:'Extérieur'}};
       const candidate=aliases[normalizedKey]?.[rawCandidate.toLowerCase()]||rawCandidate;
-      if(candidate&&!options.some(o=>o.value.toLowerCase()===candidate.toLowerCase()))options.push({value:candidate,label:candidate});
+      if(candidate&&!options.some(o=>o.value.toLowerCase()===candidate.toLowerCase()))
+        options.push({value:candidate,label:candidate+' (ancien choix : à vérifier pour ce sport)'});
       const allowedValues = new Set(options.map((o) => o.value.toLowerCase()));
       const nextValue = allowedValues.has(candidate.toLowerCase()) ? candidate : '';
 
@@ -7776,7 +7827,7 @@ window.syncActivityTypeOptionsBySport = function(sportValue, root = document, pr
       ['4 · Préparation et compétition', ['Échauffement','Retour au calme','Compétition','Autre entraînement']]
     ],
     marche: [
-      ['1 · Endurance et récupération', ['Marche active / EF','Randonnée / Sortie longue','Récupération / Retour au calme']],
+      ['1 · Endurance et récupération', ['Marche active / EF','Balade / Sortie en famille','Randonnée / Sortie longue','Récupération / Retour au calme']],
       ['2 · Intensité et vitesse', ['Marche rapide / Tempo','Marche progressive','Côtes / Répétitions']],
       ['3 · Technique et terrain', ['Technique / Éducatifs','Marche nordique','Terrain vallonné / Trail']],
       ['4 · Préparation et compétition', ['Échauffement','Retour au calme','Compétition','Autre entraînement']]
@@ -8448,6 +8499,20 @@ const performance = [
     ['Vitesse maximale', metric('km/h', maxSpeedKmh)]
 ];
 
+const rawSportTypeV932 = window.getDopamineOfficialSportType(session) ||
+    (session.source === 'direct_import' ? 'Non transmis dans le r\u00e9sum\u00e9 FIT' : '\u2014');
+const sportTypeLabelsV932 = {
+    HighIntensityIntervalTraining: 'HIIT / fractionn\u00e9 intense',
+    WeightTraining: 'Musculation / renforcement',
+    StrengthTraining: 'Renforcement musculaire',
+    Workout: 'Entra\u00eenement divers',
+    Crossfit: 'CrossFit',
+    VirtualRide: 'V\u00e9lo virtuel',
+    VirtualRun: 'Course sur tapis',
+    IndoorCycling: 'V\u00e9lo en salle'
+};
+const readableRawSportV932 = sportTypeLabelsV932[rawSportTypeV932] ||
+    String(rawSportTypeV932).replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z])([A-Z][a-z])/g, '$1 $2');
 const sensors = [
     ['FC moyenne', metric('bpm',
         avgHr,
@@ -8457,9 +8522,7 @@ const sensors = [
         summary.average_heartrate
     )],
 
-    ['Type brut',
-        window.getDopamineOfficialSportType(session) || (session.source==='direct_import' ? 'Non transmis dans le résumé FIT' : '—')
-    ],
+    ['Type source', readableRawSportV932],
 
     ['Puissance moyenne', metric('W',
         watts,
@@ -8504,7 +8567,7 @@ const renderGroup = (title, items) => `
             ${items.map(([label, value]) => `
                 <div class="ad-stat">
                     <span>${escapeHTML(label)}</span>
-                    <strong>${escapeHTML(String(value))}</strong>
+                    <strong ${label === 'Type source' ? `title="${escapeHTML(String(rawSportTypeV932))}"` : ''}>${escapeHTML(String(value))}</strong>
                 </div>
             `).join('')}
         </div>
@@ -8685,7 +8748,8 @@ if (extraSource) {
 };
           }
           const bindMissingHighlight = (el) => {
-            if (!el) return;
+            if (!el || el.dataset.v932MissingBound === '1') return;
+            el.dataset.v932MissingBound = '1';
             el.addEventListener('change', () => syncMissingFieldHighlights(sheet));
             el.addEventListener('input', () => syncMissingFieldHighlights(sheet));
           };
@@ -15256,6 +15320,9 @@ if (label && !label.contains(el)) {
         indoorWeather,
         'Météo intérieure automatique'
     );
+    // Auto-synchronisation can set \"Int\u00e9rieur\" after the initial
+    // completeness check. Refresh the alert without editing saved activity data.
+    window.refreshDopamineMissingFields?.(document.getElementById('dopamine-session-sheet') || document);
 }
 
 window.refreshDopamineAutomaticLocks = locks;
@@ -33838,5 +33905,11 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
  root.addEventListener('dopamine:auth-changed',()=>{seq++;clean();});
 })(window,document);
 </script>
+<style id="dopamine-v932-validation-style">
+/* V9.33 uses the same non-destructive warning styling for all sports. */
+#dopamine-session-sheet .ad-field-needs-review-v932{border-color:#f59e0b!important;box-shadow:0 0 0 1px #f59e0b55}
+#dopamine-session-sheet .dopamine-metric-cells .ad-stat strong{overflow-wrap:anywhere;word-break:normal;line-height:1.35}
+#dopamine-session-sheet #ad-incomplete-alert{white-space:normal;overflow-wrap:anywhere;line-height:1.55}
+</style>
 </body>
 </html>
