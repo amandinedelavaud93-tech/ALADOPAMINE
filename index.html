@@ -33521,5 +33521,172 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
  #ad42-dashboard-dialog .ad42-settings-row{flex-wrap:wrap}
 }
 </style>
+
+<script id="dopamine-v942-harmonie-js">
+/* À LA DOPAMINE V9.42 — ergonomie additive; ne touche ni aux sessions ni aux XP. */
+(function(root,doc){
+'use strict';
+if(root.DopamineErgoV942)return;
+const $=id=>doc.getElementById(id);
+const el=(tag,cls,label)=>{const a=doc.createElement(tag);if(cls)a.className=cls;if(label!=null)a.textContent=String(label);return a;};
+const api=()=>root.DopamineUiV935;
+const user=()=>{try{return typeof activeUserId!=='undefined'?String(activeUserId||''):'';}catch(_){return '';}};
+const data=()=>{try{return typeof appData!=='undefined'?appData:root.appData||{};}catch(_){return root.appData||{};}};
+function sessions(){const x=data()?.sessionsHistory;if(!Array.isArray(x))return [];try{return root.DopamineDataV937?.canonical?.(x)?.kept||x;}catch(_){return x;}}
+function posts(){try{return typeof dopamineFeedState!=='undefined'&&Array.isArray(dopamineFeedState.posts)?dopamineFeedState.posts:[];}catch(_){return [];}}
+function txt(id){return String($(id)?.textContent||'').trim();}
+function visibleValues(module){
+ const items=[],add=(name,value)=>{const text=String(value??'').trim();if(text&&text!=='—'&&text!=='undefined')items.push([name,text.slice(0,95)]);};
+ if(module==='stats'){add('Séances de mon historique',sessions().length);add('Dernière activité',txt('ad31-last-session')||'À consulter');add('Vue complète','Bilan & tendances');add('Détails','Allure, zones et efforts');}
+ if(module==='calendar'){add('Prochaine séance',txt('ad31-next-session')||'Aucune prévue');add('Mon agenda','Semaine · Mois · Année');add('Organisation','Planifier / gérer');add('Quêtes','Progrès hebdomadaires');}
+ if(module==='trophies'){add('Niveau sportif',txt('user-level-num')||'À consulter');const cards=doc.querySelectorAll('#trophies-grid-container .trophy-card');if(cards.length)add('Trophées obtenus',doc.querySelectorAll('#trophies-grid-container .trophy-card.unlocked').length+' / '+cards.length);add('Rangs','Bois à Mythique');add('Rareté','Classements vérifiés à venir');}
+ if(module==='feed'){const own=posts().filter(p=>String(p.user_id)===user());add('Mes publications',own.length);add('Dernière sortie',own[0]?.title||'À consulter');add('Mes amis','Publications partagées');add('Segments','Records volontaires');}
+ if(module==='gps'){const list=data()?.segments||data()?.personalSegments||data()?.dopaminePersonalSegments;if(Array.isArray(list))add('Mes segments',list.length);add('Cartographie','Voir les parcours');add('Modération','Suivre mes demandes');add('Classements','RAD · RDM · RDF · ADL · PR');}
+ if(module==='profile'){add('Mon niveau',txt('user-level-num')||'À consulter');add('Identité','Profil sportif');add('Sports','Mes disciplines');add('Confidentialité','Mes autorisations');}
+ if(module==='notifications'){add('Notifications',String($('dn-center-bell')?.dataset.count||'0'));add('Invitations','Amis et activités');add('Segments','Validations et records');add('Préférences','Personnaliser les alertes');}
+ return items;
+}
+function enrichCards(){
+ const host=$('ad35-home-cards'),config=api()?.getCards?.();if(!host||!Array.isArray(config))return;
+ for(const card of host.querySelectorAll(':scope > .ad35-card')){
+  const index=Number(card.dataset.slot),module=config[index]?.module;
+  if(!module)continue;
+  const span=Number(config[index].span)||1;card.dataset.ad42Span=String(span);
+  let extras=card.querySelector('.ad42-card-extras');if(!extras){extras=el('div','ad42-card-extras');const footer=card.querySelector('.ad35-card-open');if(footer)footer.before(extras);else card.append(extras);}
+  const values=visibleValues(module).slice(0,span===3?4:3);
+  const fingerprint=JSON.stringify(values);if(extras.dataset.ad42Fingerprint===fingerprint)continue;
+  extras.dataset.ad42Fingerprint=fingerprint;extras.replaceChildren();
+  for(const [label,value] of values){const b=el('div','ad42-card-extra');b.append(el('small',null,label),el('strong',null,value));extras.append(b);}
+ }
+}
+let settings=null;
+function settingsDialog(){
+ if(settings)return settings;
+ settings=el('dialog');settings.id='ad42-dashboard-dialog';settings.setAttribute('aria-labelledby','ad42-dashboard-title');
+ const head=el('header'),h=el('h3',null,'Personnaliser ma journée sportive');h.id='ad42-dashboard-title';
+ const close=el('button',null,'Fermer');close.type='button';close.onclick=()=>settings.close();
+ head.append(h,close);settings.append(head,el('p',null,'Ajoute, retire et redimensionne tes modules. Chaque discipline reste accessible depuis son menu, même si tu masques une carte.'));
+ const list=el('section');list.id='ad42-dashboard-list';settings.append(list);
+ const addArea=el('div','ad42-add-row'),select=el('select');select.id='ad42-dashboard-add-select';select.setAttribute('aria-label','Module à ajouter');
+ const add=el('button',null,'+ Ajouter');add.type='button';add.onclick=()=>{
+   const value=select.value,configs=api()?.getCards?.()||[];
+   if(!value||configs.some(x=>x.module===value)||configs.length>=7)return;
+   api()?.configureCards?.([...configs,{module:value,span:1}]);renderSettings();enrichCards();
+ };
+ addArea.append(select,add);settings.append(addArea);
+ const footer=el('footer'),reset=el('button',null,'Rétablir les 6 cartes initiales');reset.type='button';
+ reset.onclick=()=>{if(!root.confirm('Rétablir les six modules et leurs largeurs initiales sur cet appareil ?'))return;api()?.configureCards?.(['stats','calendar','trophies','feed','gps','profile'].map(module=>({module,span:1})));renderSettings();enrichCards();};
+ footer.append(el('small',null,'Réglages propres à ton compte sur cet appareil.'),reset);settings.append(footer);
+ doc.body.append(settings);return settings;
+}
+function renderSettings(){
+ const dia=settingsDialog(),list=$('ad42-dashboard-list'),select=$('ad42-dashboard-add-select'),configs=api()?.getCards?.()||[],catalog=api()?.catalog?.()||[];
+ list.replaceChildren();
+ for(const [i,item] of configs.entries()){
+   const row=el('div','ad42-settings-row'),label=el('strong',null,catalog.find(x=>x.id===item.module)?.title||item.module);
+   const width=el('select');width.setAttribute('aria-label','Largeur de '+label.textContent);
+   for(const [n,title] of [[1,'1 colonne'],[2,'2 colonnes'],[3,'3 colonnes']]){const opt=el('option',null,title);opt.value=String(n);width.append(opt);}width.value=String(item.span);
+   width.onchange=()=>{const next=api()?.getCards?.()||[];if(!next[i])return;next[i].span=Number(width.value);api()?.configureCards?.(next);renderSettings();enrichCards();};
+   const remove=el('button',null,'Retirer');remove.type='button';remove.disabled=configs.length<=1;
+   remove.onclick=()=>{api()?.configureCards?.(configs.filter((_,k)=>k!==i));renderSettings();enrichCards();};
+   row.append(label,width,remove);list.append(row);
+ }
+ select.replaceChildren();for(const m of catalog){if(configs.some(x=>x.module===m.id))continue;const op=el('option',null,m.title);op.value=m.id;select.append(op);}
+ select.disabled=configs.length>=7||!select.options.length;
+ dia.querySelector('.ad42-add-row button').disabled=select.disabled;
+}
+function home(){
+ const grid=$('ad35-home-cards'),section=grid?.closest('section.ad31-section');if(!grid||!section||!api()?.getCards)return;
+ const head=section.querySelector('.ad31-row.between')||section.querySelector('h2')?.parentElement;
+ if(head&&!$('ad42-dashboard-open')){
+   const b=el('button','ad42-dashboard-open','⚙ Personnaliser mes modules');b.id='ad42-dashboard-open';b.type='button';
+   b.onclick=e=>{e.preventDefault();e.stopPropagation();renderSettings();settingsDialog().showModal();};
+   head.append(b);
+ }
+ if(!grid.dataset.ad42Watch){grid.dataset.ad42Watch='1';new MutationObserver(enrichCards).observe(grid,{childList:true});}
+ enrichCards();
+}
+function plans(){
+ const area=doc.querySelector('#home-calendar .card-title-flex');
+ for(const b of area?.querySelectorAll('button[onclick]')||[]){
+   const fn=b.getAttribute('onclick')||'';
+   if(/DopamineQuickAdd/.test(fn))b.classList.add('ad42-action-add');
+   else if(/openPlanModal/.test(fn))b.classList.add('ad42-action-plan');
+   else if(/openTrainingPlanModal/.test(fn))b.classList.add('ad42-action-generate');
+   else if(/openMyPlans/.test(fn))b.classList.add('ad42-action-manage');
+ }
+ const calendar=$('ad32-calendar'),bar=calendar?.querySelector('.ad32-toolbar');
+ if(bar&&!$('ad42-calendar-planbar')){
+   const actions=el('div','ad42-calendar-planbar');actions.id='ad42-calendar-planbar';
+   const manage=el('button','ad42-plan-button','Gérer / supprimer mes plans');manage.type='button';manage.onclick=()=>root.openMyPlans?.();
+   const generate=el('button','ad42-plan-button','Générer un plan');generate.type='button';generate.onclick=()=>root.openTrainingPlanModal?.();
+   actions.append(manage,generate);bar.after(actions);
+ }
+}
+function history(){
+ const host=$('history-list-container');if(!host)return;
+ for(const row of host.querySelectorAll('.ad35-history-row')){
+   if(row.dataset.ad42Context)continue;
+   const when=row.querySelector('.ad35-h-when'),icons=when?.querySelector('.ad35-h-icons');
+   const oldDate=when?.querySelector(':scope > span:not(.ad35-h-time)'),oldTime=when?.querySelector(':scope > .ad35-h-time');
+   if(!when||!oldDate||!oldTime)continue;
+   const dateLine=el('div','ad42-date-line'),timeLine=el('div','ad42-time-line');
+   dateLine.append(oldDate);timeLine.append(oldTime);
+   for(const icon of Array.from(icons?.querySelectorAll('i')||[])){
+     const isWeather=/fa-cloud|fa-sun|fa-snowflake|fa-umbrella/.test(icon.className);
+     icon.classList.add(isWeather?'ad42-weather-icon':'ad42-terrain-icon');
+     (isWeather?dateLine:timeLine).append(icon);
+   }
+   icons?.remove();when.append(dateLine,timeLine);row.dataset.ad42Context='1';
+   const title=row.querySelector('.ad35-h-title'),person=row.querySelector('.ad35-h-dot i');const clazz=String(person?.className||'');
+   const sport=/fa-person-swimming/.test(clazz)?'Natation':/fa-person-biking/.test(clazz)?'Vélo':/fa-person-running/.test(clazz)?'Course à pied':/fa-person-walking/.test(clazz)?'Marche':/fa-trophy/.test(clazz)?'Compétition':'HIIT & autres';
+   if(title&&!title.querySelector('.ad42-sport-tag'))title.querySelector('.ad35-h-name')?.after(el('span','ad42-sport-tag',sport));
+ }
+ if(!host.dataset.ad42Watch){host.dataset.ad42Watch='1';new MutationObserver(history).observe(host,{childList:true});}
+}
+function unifyBilan(){
+ const overview=$('ad35-stats-overview'),caption=$('ad38-period-caption');if(!overview||!caption)return;
+ let head=$('ad42-bilan-unified');if(!head){head=el('header');head.id='ad42-bilan-unified';head.append(el('strong',null,'Objectifs & volumes sportifs'));overview.append(head);}
+ if(caption.parentElement!==head)head.append(caption);
+}
+function laurels(){
+ const svgNs='http://www.w3.org/2000/svg';
+ for(const medal of doc.querySelectorAll('#view-trophies #ad32-rank-gallery .ad40-rank .ad32-medal, #view-trophies #ranks-grid-container .rank-card .trophy-icon')){
+   if(medal.querySelector('.ad42-laurel-svg'))continue;
+   const svg=doc.createElementNS(svgNs,'svg');svg.setAttribute('viewBox','0 0 120 120');svg.setAttribute('aria-hidden','true');svg.classList.add('ad42-laurel-svg');
+   svg.innerHTML='<g stroke-width="1.8" fill="none" stroke-linecap="round"><path d="M37 99 C13 82 15 45 39 22"/><ellipse cx="22" cy="85" rx="8" ry="3.5" transform="rotate(-42 22 85)"/><ellipse cx="19" cy="71" rx="8" ry="3.5" transform="rotate(-64 19 71)"/><ellipse cx="21" cy="56" rx="8" ry="3.5" transform="rotate(-70 21 56)"/><ellipse cx="27" cy="42" rx="7.5" ry="3.5" transform="rotate(-48 27 42)"/><ellipse cx="36" cy="29" rx="7" ry="3.1" transform="rotate(-27 36 29)"/></g><g transform="translate(120 0) scale(-1 1)" stroke-width="1.8" fill="none" stroke-linecap="round"><path d="M37 99 C13 82 15 45 39 22"/><ellipse cx="22" cy="85" rx="8" ry="3.5" transform="rotate(-42 22 85)"/><ellipse cx="19" cy="71" rx="8" ry="3.5" transform="rotate(-64 19 71)"/><ellipse cx="21" cy="56" rx="8" ry="3.5" transform="rotate(-70 21 56)"/><ellipse cx="27" cy="42" rx="7.5" ry="3.5" transform="rotate(-48 27 42)"/><ellipse cx="36" cy="29" rx="7" ry="3.1" transform="rotate(-27 36 29)"/></g>';
+   medal.prepend(svg);
+ }
+ const grid=$('trophies-grid-container');if(!grid)return;
+ for(const card of grid.querySelectorAll('.trophy-card')){if(card.dataset.ad42Rarity)return;card.dataset.ad42Rarity='1';card.title=(card.title?card.title+' · ':'')+'Part des utilisateurs éligibles : statistique non disponible tant que le calcul communautaire vérifié n’est pas opérationnel.';}
+ if(!$('ad42-rarity-note')){const note=el('p','ad42-rarity-note','Rareté et top % : affichage prévu uniquement avec des classements anonymisés et des sportifs éligibles vérifiés. Aucun pourcentage estimé ou inventé.');note.id='ad42-rarity-note';grid.before(note);}
+}
+function tips(){
+ const bar=$('ad31-feed-tabs');if(!bar||$('ad42-tips-tab'))return;
+ const groups=bar.querySelector('[data-ad31-feed-tab="groups"]'),button=el('button',groups?.className||'ad31-tab','Conseils Dopamine');
+ button.type='button';button.id='ad42-tips-tab';button.dataset.ad31FeedTab='tips';button.setAttribute('role','tab');button.setAttribute('aria-selected','false');
+ button.onclick=()=>root.DopamineRefonteFeed?.selectTab?.('tips');
+ if(groups)groups.before(button);else bar.append(button);
+ const area=el('section');area.id='ad42-tips-area';area.hidden=true;
+ const entries=[
+ ['Trouver ton équilibre','Alterne sorties exigeantes et entraînements faciles. La régularité compte davantage qu’une performance isolée.'],
+ ['Découvrir les segments','Un passage sur un segment est une occasion de progresser, pas une obligation de vitesse. Vérifie la sécurité du parcours avant de te lancer.'],
+ ['Partager une sortie','Une photo, un parcours GPS autorisé et ton ressenti racontent mieux ta séance qu’une simple série de chiffres.'],
+ ['Écouter tes sensations','Le ressenti et la récupération apportent un contexte utile aux courbes. Adapte les séances à ton niveau et à ta fatigue.']];
+ for(const [name,info] of entries){const card=el('article','ad42-tip');card.append(el('h3',null,name),el('p',null,info));area.append(card);}
+ const body=$('dopamine-feed-page-content');if(body)body.after(area);else bar.after(area);
+}
+let tick=false;
+function refresh(){if(tick)return;tick=true;root.requestAnimationFrame(()=>{tick=false;try{home();plans();history();unifyBilan();laurels();tips();}catch(e){console.warn('Harmonie V9.42 :',e?.message||e);}});}
+function init(){
+ refresh();root.setTimeout(refresh,600);
+ doc.addEventListener('click',e=>{if(e.target.closest?.('#nav-home,#nav-stats,#nav-calendar,#nav-trophies,#nav-feed,[data-ad31-feed-tab],#ad42-dashboard-open,#ad32-days,.ad32-session-main'))root.setTimeout(refresh,100);},true);
+ for(const ev of ['dopamine:session-saved','dopamine:activity-saved','dopamine:feed-refreshed'])doc.addEventListener(ev,refresh);
+ root.addEventListener?.('dopamine:auth-changed',()=>root.setTimeout(refresh,300));
+}
+root.DopamineErgoV942=Object.freeze({refresh});
+if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})(window,document);
+</script>
 </body>
 </html>
