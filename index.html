@@ -23622,6 +23622,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
          const role=await c.from(REVIEWS).select('role').eq('user_id',owner).maybeSingle();
          if(account()!==owner)return;
          state.reviewerRole=role?.data?.role||'';
+         const roleNote=$('dcs-reviewer-role-note');if(roleNote)roleNote.textContent='Rôle confirmé dans Supabase : '+(state.reviewerRole||'aucun')+'. Auto-validation autorisée uniquement avec le rôle admin après migration V9.42. Sur téléphone, les mêmes décisions sont proposées.';
          $('dcs-reviewer-toggle').textContent=state.reviewerRole==='validator'?'Mes validations':state.reviewerRole==='moderator'?'Modération':'Administration des segments';
          $('dcs-reviewer-toggle').hidden=!['admin','moderator','validator'].includes(state.reviewerRole);
       }
@@ -30104,6 +30105,24 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
    const description=E('span',(pr.direction==='A_B'?'A → B':'B → A')+' · '+(statusNames[pr.review_status]||pr.review_status));wrap.append(description);
    const pairOwner=rows.find(p=>String(p.id)===String(pr.pair_id));
    const ownProposal=!!pairOwner&&String(pairOwner.created_by)===uid();
+   if((ownProposal||reviewerRole==='admin')&&['pending','needs_changes'].includes(pr.review_status)){
+     const rename=E('button','Modifier le nom de ce sens');rename.type='button';
+     rename.onclick=async()=>{
+       if(busy)return;const fresh=root.prompt('Nouveau nom de ce sens (3 à 100 caractères) :',String(pr.title||''));if(fresh===null)return;
+       const name=fresh.trim();if(name.length<3||name.length>100){message('Nom invalide : saisis entre 3 et 100 caractères.',true);return;}
+       if(name===String(pr.title||''))return;
+       busy=true;rename.disabled=true;message('Enregistrement du nouveau nom…');
+       try{
+         const c=db();if(!await auth())throw Error('Connexion expirée.');
+         const result=await c.rpc('dcs_edit_pair_title_v942',{p_proposal_id:String(pr.id),p_title:name});
+         if(result.error||result.data?.ok!==true)throw result.error||Error('Enregistrement non confirmé.');
+         message('Nom corrigé et audité. Le parcours et la distance sont inchangés.');
+         await load();
+       }catch(error){message('Modification impossible : '+String(error?.message||error).slice(0,200),true);}
+       finally{busy=false;rename.disabled=false;}
+     };
+     wrap.append(rename);
+   }
    if(ownProposal&&reviewerRole!=='admin'){
      wrap.append(E('p','Ton rôle Supabase est « '+(reviewerRole||'non reconnu')+' ». Seul un administrateur peut valider sa propre proposition. Demande à un autre responsable ou vérifie ton rôle dans dopamine_segment_reviewers.'));
      return wrap;
