@@ -4093,7 +4093,7 @@ header .nav-actions {gap:5px!important;min-width:0;}
       <li><button type="button" class="dh-entry" data-help-topic="help-auto">Aide & FAQ</button></li>
       <li><button type="button" class="dh-entry" onclick="window.DopamineWelcome?.open({restart:true})">Tutoriel de bienvenue</button></li>
       <li><a href="#" onclick="document.getElementById('legal-terms-modal').style.display='flex'">Mentions légales &amp; Confidentialité</a></li>
-      <li><a href="#" onclick="alert('Contact')">Contact</a></li>
+      <li><a href="mailto:ALADOPAMINE@hotmail.com?subject=Contact%20%C3%80%20LA%20DOPAMINE">Contact</a></li>
     </ul>
     <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Prévisualisation V9.24 · Coach 4 familles et import FIT privé à confirmer</span></div>
   </div>
@@ -8895,7 +8895,9 @@ const mapBox = document.getElementById('ad-map-box');
       }
 
       const summary=document.getElementById('ad-map-summary');if(summary){
-        const vals=[['Distance',getSessionDistanceKm(session),'km'],['D+ total',d.totalElevationGain??session.elevationM,'m'],['Altitude max.',d.elevHigh??session.stravaSummary?.elevationHigh,'m'],['Altitude min.',d.elevLow??session.stravaSummary?.elevationLow,'m']];
+        const garminElevation=session.metricSources?.elevationM==='garmin_personal_api'&&Number.isFinite(Number(session.elevationM))?Number(session.elevationM):null;
+        const chosenElevation=garminElevation??(Number.isFinite(Number(session.elevationM))&&session.elevationM!==null&&session.elevationM!==''?Number(session.elevationM):null)??d.totalElevationGain;
+        const vals=[['Distance',getSessionDistanceKm(session),'km'],['D+ total',chosenElevation,'m'],['Altitude max.',d.elevHigh??session.stravaSummary?.elevationHigh,'m'],['Altitude min.',d.elevLow??session.stravaSummary?.elevationLow,'m']];
         summary.replaceChildren();summary.classList.add('ad-map-metrics');
         vals.filter(x=>x[1]!=null&&x[1]!==''&&Number.isFinite(Number(x[1]))).forEach(([name,value,unit])=>{const card=document.createElement('span');card.className='ad-map-stat';const k=document.createElement('small');k.textContent=name;const v=document.createElement('strong');v.textContent=Number(value).toLocaleString('fr-FR',{maximumFractionDigits:unit==='km'?2:0})+' '+unit;card.append(k,v);summary.append(card);});
         if(!summary.childNodes.length)summary.textContent='Aucune mesure GPS complémentaire disponible.';
@@ -9158,7 +9160,7 @@ const mapBox = document.getElementById('ad-map-box');
     let dopamineActivityLeafletMap = null;
     window.refreshDopamineActivityMapSize=function(){
       const map=dopamineActivityLeafletMap;if(!map)return;
-      const refresh=()=>{if(!map.getContainer||!map.getContainer().isConnected)return;try{map.invalidateSize({animate:false,pan:false});}catch(e){try{map.invalidateSize();}catch(_){}}};
+      const refresh=()=>{if(!map.getContainer||!map.getContainer().isConnected)return;try{map.invalidateSize({animate:false,pan:false});map._dopamineRefreshForVisibility?.();}catch(e){try{map.invalidateSize();}catch(_){}}};
       requestAnimationFrame(()=>{refresh();setTimeout(refresh,120);setTimeout(refresh,450);});
     };
     document.addEventListener('click',event=>{
@@ -9192,7 +9194,7 @@ const mapBox = document.getElementById('ad-map-box');
         window.L.circleMarker(points[points.length-1], {radius:6,color:'#450a0a',weight:2,fillColor:'#ef4444',fillOpacity:1}).bindTooltip('Arrivée').addTo(map);
         window.L.control.scale({metric:true,imperial:true,position:'bottomleft'}).addTo(map);
         let highlight=null;
-        const fit = () => {if(highlight){highlight.remove();highlight=null;} map.fitBounds(route.getBounds(), {padding:[22,22]});}; fit();
+        const fit = () => {if(highlight){highlight.remove();highlight=null;} map.invalidateSize({animate:false}); map.fitBounds(route.getBounds(), {padding:[22,22],animate:false});};
         if(distances.length===points.length && points.length===rawPoints.length && distances.every((v,i)=>v!=null&&Number.isFinite(Number(v))&&(!i||Number(v)>=Number(distances[i-1])))) window.adLapGps=(from,to,hover=false)=>{
           if(dopamineActivityLeafletMap!==map || !container.contains(map.getContainer())) return false;
           const selected=points.filter((p,i)=>Number(distances[i])>=from&&Number(distances[i])<=to);
@@ -9200,7 +9202,15 @@ const mapBox = document.getElementById('ad-map-box');
           if(highlight)highlight.remove(); highlight=window.L.polyline(selected,{color:'#ff7900',weight:8}).addTo(map);if(!hover)map.fitBounds(highlight.getBounds(),{padding:[35,35],maxZoom:15,animate:false});return true;
         };
         container.querySelector('[data-gps-recenter]')?.addEventListener('click', fit);
-        const refreshMapSize=()=>{if(!container.isConnected||dopamineActivityLeafletMap!==map)return;try{map.invalidateSize({animate:false,pan:false});}catch(_){try{map.invalidateSize();}catch(__){}}try{map.fitBounds(route.getBounds(),{padding:[22,22]});}catch(_){}};
+        let initialFitComplete=false;
+        const refreshMapSize=()=>{
+          if(!container.isConnected||dopamineActivityLeafletMap!==map)return;
+          try{map.invalidateSize({animate:false,pan:false});}catch(_){try{map.invalidateSize();}catch(__){}}
+          if(!initialFitComplete&&map.getContainer().getBoundingClientRect().width>90&&map.getContainer().getBoundingClientRect().height>90){
+            try{map.fitBounds(route.getBounds(),{padding:[22,22],animate:false});initialFitComplete=true;}catch(_){}
+          }
+        };
+        map._dopamineRefreshForVisibility=refreshMapSize;
         requestAnimationFrame(()=>{refreshMapSize();setTimeout(refreshMapSize,180);setTimeout(refreshMapSize,650);});
         tiles.once('load',refreshMapSize);
         let tileLoaded = false;
@@ -14413,6 +14423,11 @@ document.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;co
         suspend:'Segment suspendu',report_dismissed:'Signalement examiné',segment_pending:'Nouveau segment à valider',report_open:'Nouveau signalement sur un segment'};
       const heading=names[row.action]||'Décision de modération du segment';
       const c=card('sport',heading,String(row.note||'Consulte la décision et le parcours.').slice(0,500),'Suivi des segments',friendlyDate(row.created_at));
+      if(!row.segment_id&&/^pair-review-v927:/.test(String(row.event_key||''))){
+        c.actions.append(button('Voir ma demande',()=>closeTo(()=>{
+          window.showPage?.('gps');window.DopamineSegmentsV99?.mine?.();
+        }),'dn-action-primary'));
+      }
       if(row.segment_id){
         const link=button('Voir le segment',()=>closeTo(()=>{
           Promise.resolve(window.DopamineCommunitySegments?.openSegment?.(row.segment_id)).catch(()=>{});
@@ -14435,10 +14450,14 @@ document.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;co
         if(pending)return;pending=true;mark.disabled=true;c.status.hidden=true;
         try{
           await verifiedUser(id,epoch);const stamp=new Date().toISOString();
-          const result=await supabaseClient.from('dopamine_staff_notifications')
-            .update({read_at:stamp}).eq('id',row.id).eq('recipient_id',id).select('id');
+          const result=await supabaseClient.rpc('dcs_mark_staff_notice_read_v929',{p_notice_id:row.id});
           if(!current(id,epoch))return;
-          if(result.error||!result.data?.some(item=>String(item.id)===String(row.id)))throw new Error('Lecture non enregistrée');
+          if(result.error)throw result.error;
+          if(result.data!==true)throw new Error('Notification non retrouvée pour ce compte');
+          const confirm=await supabaseClient.from('dopamine_staff_notifications')
+            .select('read_at').eq('id',row.id).eq('recipient_id',id).maybeSingle();
+          if(!current(id,epoch))return;
+          if(confirm.error||!confirm.data?.read_at)throw new Error('Lecture non confirmée sur le serveur');
           row.read_at=stamp;state.notice='Décision marquée comme lue.';render();count();
         }catch(_){if(current(id,epoch))cardError(c.status,'Lecture non enregistrée. Réessaie.');}
         finally{pending=false;mark.disabled=false;}
@@ -22330,9 +22349,24 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
   return {exact,similar};
  }
  function mergeMissing(s,v){
-  // Whitelist only; NO overwrite of user text, dates, source, Strava IDs, GPS, competition, RPE or XP.
+  // Explicit user-confirmed enrichment. Garmin is authoritative for device measures
+  // on a Strava-origin activity; never overwrite manually edited/locked fields.
+  // Never touch date, GPS, source, Strava IDs, XP, RPE, comments or competition.
   const out={...s},metrics=['averageBpm','maxHr','averageCadence','averageWatts','calories','elevationM'];
-  for(const key of metrics)if((out[key]===null||out[key]===undefined||out[key]==='')&&v[key]!==null)out[key]=v[key];
+  const stravaOrigin=/strava/i.test([s?.source,s?.importPlatform,s?.provider].join(' '));
+  const sources={...(s.metricSources||{})},manual=s.manualOverrides||{};
+  for(const key of metrics){
+    const value=v[key];
+    if(value===null||value===undefined||value===''||!Number.isFinite(Number(value)))continue;
+    const userEdited=manual[key]===true||s[key+'EditedManually']===true||sources[key]==='manual';
+    if(userEdited)continue;
+    const missing=out[key]===null||out[key]===undefined||out[key]==='';
+    if(missing||stravaOrigin){
+      out[key]=Number(value);
+      sources[key]='garmin_personal_api';
+    }
+  }
+  out.metricSources=sources;
   out.garminActivityId=v.id;
   out.sourceLinks={...(out.sourceLinks||{}),garmin:{id:v.id,addedAt:new Date().toISOString(),kind:'personal_api_summary'}};
   return out;
@@ -22410,7 +22444,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
    try{writeCompactLocalCache(`dopamine_app_data_${uid}`,next,false);}catch(_){throw Error('Stockage local indisponible. Aucune modification faite. Exporte ta sauvegarde.');}
    root.appData=next;saveAppData();
    for(const fn of ['renderHistory','renderHomeCalendar','updateSummaryUI','updateAICoachAdvice','renderProfileWorkspace'])try{if(typeof root[fn]==='function')root[fn]();}catch(_){/* Saved first */}
-   status(enrich?'Séance existante enrichie : aucun XP ajouté, tes champs manuels conservés. Synchronisation cloud en attente.':'Nouvelle séance Garmin ajoutée au calendrier. Synchronisation cloud en attente.');
+   status(enrich?'Séance enrichie : mesures Garmin prioritaires sauf champs saisis manuellement ; aucun XP ajouté. Vérifie le D+ et la synchronisation cloud.':'Nouvelle séance Garmin ajoutée au calendrier. Synchronisation cloud en attente.');
    pending=null;setTimeout(()=>{if(dialog?.open)dialog.close();},350);
   }catch(e){status(e.message||'Import non confirmé.',true);}finally{busy=false;buttons();}
  }
