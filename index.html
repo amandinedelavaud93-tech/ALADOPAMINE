@@ -11992,10 +11992,11 @@ function normalizeBilanSportKey(raw) {
 
 function isSessionInBilanPeriod(s, period) {
   const rawDate = s?.date || s?.start_date_local || s?.start_date || s?.createdAt;
-  if (!rawDate) return period === 'week';
+  if (!rawDate) return false;
   const d = new Date(rawDate);
   if (Number.isNaN(d.getTime())) return false;
   const now = new Date();
+  if (period === 'year') return d.getFullYear() === now.getFullYear();
   if (period === 'month') {
     return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
   }
@@ -12034,13 +12035,15 @@ function computePeriodStats(period) {
 function getPeriodGoals(period) {
   appData.periodGoals = appData.periodGoals || {
     week: { natation: 2, velo: 120, course: 25 },
-    month: { natation: 8, velo: 450, course: 100 }
+    month: { natation: 8, velo: 450, course: 100 },
+    year: { natation: 0, velo: 0, course: 0 }
   };
+  if (!appData.periodGoals.year) appData.periodGoals.year = { natation: 0, velo: 0, course: 0 };
   return appData.periodGoals[period] || { natation: 0, velo: 0, course: 0 };
 }
 
 function setBilanPeriod(period, btnEl) {
-  window.bilanPeriod = period === 'month' ? 'month' : 'week';
+  window.bilanPeriod = ['week','month','year'].includes(period) ? period : 'week';
   document.querySelectorAll('#bilan-tab-week, #bilan-tab-month').forEach((b) => b.classList.remove('active'));
   if (btnEl) btnEl.classList.add('active');
   else {
@@ -12052,7 +12055,7 @@ function setBilanPeriod(period, btnEl) {
 
 function editPeriodGoals() {
   const period = window.bilanPeriod || 'week';
-  const periodLabel = period === 'month' ? 'Mois en cours' : 'Semaine en cours';
+  const periodLabel = period === 'year' ? 'Année en cours' : period === 'month' ? 'Mois en cours' : 'Semaine en cours';
   const current = getPeriodGoals(period);
 
   const existing = document.getElementById('period-goals-modal');
@@ -12122,7 +12125,7 @@ function renderPeriodBilanAndChart() {
   const goals = getPeriodGoals(period);
   const titleEl = document.getElementById('goals-period-title');
   if (titleEl) {
-    titleEl.textContent = period === 'month' ? 'Objectifs & bilan — Mois en cours' : 'Objectifs & bilan — Semaine en cours';
+    titleEl.textContent = period === 'year' ? 'Objectifs & bilan — Année en cours' : period === 'month' ? 'Objectifs & bilan — Mois en cours' : 'Objectifs & bilan — Semaine en cours';
   }
   const setGoalRow = (key, val) => {
     const target = Number(goals[key] || 0);
@@ -30965,7 +30968,7 @@ function renderDay(){const panel=$('ad32-day-panel'),full=$('ad32-session-detail
  const real=completed(selected),rates=real.map(load);
  const note=make('p','ad32-day-load',real.length&&rates.every(v=>v!==null)?'Charge du jour : '+rates.reduce((a,b)=>a+b,0)+' unit\u00e9s indicatives (dur\u00e9e \u00d7 RPE)':'Charge du jour : RPE incomplet, aucune charge calcul\u00e9e');panel.append(note);
  const add=make('div','ad32-day-actions');const plan=make('button','ad32-primary-btn','+ Planifier une s\u00e9ance');plan.onclick=()=>{if(typeof root.openPlanModal==='function'){root.openPlanModal();const d=$('plan-date');if(d)d.value=selected;}};add.append(plan);panel.append(add);
- if(!items.length){panel.append(make('p','ad32-secondary','Aucune s\u00e9ance pour cette journ\u00e9e avec ces filtres.'));full.innerHTML='<p class="ad32-secondary">S\u00e9lectionne une s\u00e9ance pour consulter ses indicateurs et sa fiche compl\u00e8te.</p>';return;}
+ if(!items.length){panel.append(make('p','ad32-secondary','Aucune s\u00e9ance pour cette journ\u00e9e avec ces filtres.'));full.innerHTML='<div class="ad42-calendar-placeholder"><div class="ad42-placeholder-title"><i class="fa-solid fa-chart-line" aria-hidden="true"></i><div><h3>Fiche de la journée</h3><p>Choisis une séance pour afficher ses indicateurs et son parcours.</p></div></div><div class="ad42-placeholder-stats"><span><small>Temps</small><b>—</b></span><span><small>Distance</small><b>—</b></span><span><small>D+</small><b>—</b></span><span><small>Allure</small><b>—</b></span><span><small>FC</small><b>—</b></span></div><div class="ad42-placeholder-route"><i class="fa-solid fa-route" aria-hidden="true"></i><span>Carte GPS et analyses de la séance</span></div></div>';return;}
  const list=make('div','ad32-session-list');for(const s of items){const isPlan=s.calendarStatus==='planned',isMatched=s.calendarStatus==='matched';const isDone=!isPlan;const [color,icon,name]=meta(s);const card=make('div','ad32-session-line');card.dataset.ad940SessionId=isDone?String(isMatched?s.matchedSessionId:s.id):'';card.style.borderLeftColor=color;const action=make('button','ad32-session-main');action.type='button';action.innerHTML=`<i class="fa-solid ${icon}" style="color:${color}"></i><span><b>${esc(s.title||name)}</b><small>${esc(s.time||'')} · ${isPlan?'Pr\u00e9vue':isMatched?'Rapproch\u00e9e':'R\u00e9alis\u00e9e'}${isDone?' · '+esc(source(s))+' \u00b7 Synchro : '+esc(syncStatus(s)):''}</small></span>`;action.onclick=()=>{lastSession=s;renderDetail(s);};card.append(action);
  if(isPlan){const move=make('button','ad32-mini-btn','D\u00e9placer');move.onclick=()=>openMove(s);card.append(move);}if(isMatched&&s.matchedSessionId){const info=make('button','ad32-mini-btn','Ouvrir r\u00e9alis\u00e9e');info.onclick=()=>openFull(s.matchedSessionId);card.append(info);}list.append(card);}panel.append(list);
  const fresh=items.find(s=>lastSession&&String(s.id)===String(lastSession.id)&&s.calendarStatus===lastSession.calendarStatus)||items[0];lastSession=fresh;renderDetail(fresh);}
@@ -31290,7 +31293,7 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
   return /^[a-f\d]{8}-[a-f\d-]{27,}$/i.test(value)?value:null;
  }
  function key(uid){return 'a_la_dopamine_home_cards_v935:'+uid;}
- function checkAccount(){const next=account();if(owner===next)return false;owner=next;config=defaults.map(x=>({...x}));if(next){try{const saved=JSON.parse(root.localStorage.getItem(key(next))||'null');if(Array.isArray(saved)&&saved.length===6){config=saved.map((v,i)=>({module:modules[v?.module]?v.module:defaults[i].module,span:[1,2,3].includes(Number(v?.span))?Number(v.span):1}));}}catch(_){}}return true;}
+ function checkAccount(){const next=account();if(owner===next)return false;owner=next;config=defaults.map(x=>({...x}));if(next){try{const saved=JSON.parse(root.localStorage.getItem(key(next))||'null');if(Array.isArray(saved)&&saved.length>=1&&saved.length<=7){config=saved.map((v,i)=>({module:modules[v?.module]?v.module:defaults[i].module,span:[1,2,3].includes(Number(v?.span))?Number(v.span):1}));}}catch(_){}}return true;}
  function persist(){if(!owner)return;try{root.localStorage.setItem(key(owner),JSON.stringify(config));}catch(_){/* Mode file:// ou stockage refusé : conserver en mémoire */}}
  function launch(module){
   if(module==='notifications'){$('dn-center-bell')?.click();return;}
@@ -31305,16 +31308,17 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
   return modules[module]?.caption||'';
  }
  function buildCard(item,i){
-  const info=modules[item.module];const card=make('article','ad35-card');card.style.setProperty('--ad35-accent',info.color);card.style.setProperty('--span',String(item.span));card.dataset.slot=String(i);card.setAttribute('tabindex','0');card.setAttribute('role','link');card.setAttribute('aria-label','Ouvrir '+info.title);
+  const info=modules[item.module];const card=make('article','ad35-card');card.style.setProperty('--ad35-accent',info.color);card.style.setProperty('--span',String(item.span));card.dataset.slot=String(i);card.dataset.ad42Span=String(item.span);card.setAttribute('tabindex','0');card.setAttribute('role','link');card.setAttribute('aria-label','Ouvrir '+info.title);
   const body=make('div','ad35-card-body');const icon=make('span','ad35-card-icon');icon.append(ico(info.icon));const text=make('div');const title=make('h3','ad35-card-title',info.title);const desc=make('p','ad35-card-caption',captionFor(item.module));text.append(title,desc);body.append(icon,text);
   const footer=make('span','ad35-card-open','Ouvrir '+info.title+'  ›');card.append(body,footer);
   const settings=make('div','ad35-card-settings');const toggle=make('button','ad35-card-gear');toggle.type='button';toggle.title='Personnaliser cette carte';toggle.setAttribute('aria-label','Personnaliser la carte '+(i+1));toggle.setAttribute('aria-expanded','false');toggle.append(ico('fa-gear'));
   const menu=make('div','ad35-card-menu');menu.hidden=true;menu.setAttribute('role','group');menu.setAttribute('aria-label','Options de la carte '+(i+1));
   const labelModule=make('label',null,'Module');const select=make('select');select.setAttribute('aria-label','Module affiché');for(const [id,m] of Object.entries(modules)){const opt=make('option',null,m.title);opt.value=id;select.append(opt);}select.value=item.module;labelModule.append(select);
   const labelSpan=make('label',null,'Largeur');const spans=make('select');spans.setAttribute('aria-label','Largeur de la carte');for(const width of [1,2,3]){const opt=make('option',null,width+' '+(width===1?'colonne':'colonnes'));opt.value=String(width);spans.append(opt);}spans.value=String(item.span);labelSpan.append(spans);menu.append(labelModule,labelSpan);
-  const stop=e=>e.stopPropagation();settings.addEventListener('click',stop);settings.addEventListener('keydown',stop);select.addEventListener('change',()=>{config[i].module=select.value;persist();renderCards();});spans.addEventListener('change',()=>{config[i].span=Number(spans.value);persist();renderCards();});
+  const stop=e=>e.stopPropagation();settings.addEventListener('click',stop);settings.addEventListener('keydown',stop);select.addEventListener('change',()=>{if(config.some((x,j)=>j!==i&&x.module===select.value)){alert('Ce module est déjà présent. Utilise l’engrenage général pour modifier les modules.');select.value=config[i].module;return;}config[i].module=select.value;persist();renderCards();});spans.addEventListener('change',()=>{config[i].span=Number(spans.value);persist();renderCards();});
   toggle.addEventListener('click',()=>{const was=menu.hidden;doc.querySelectorAll('.ad35-card-menu').forEach(n=>n.hidden=true);doc.querySelectorAll('.ad35-card-gear').forEach(n=>n.setAttribute('aria-expanded','false'));menu.hidden=!was;toggle.setAttribute('aria-expanded',String(was));if(was)select.focus();});
-  settings.append(toggle,menu);card.append(settings);
+  const remove=make('button','ad42-remove-card','Retirer ce module');remove.type='button';remove.disabled=config.length<=1;remove.addEventListener('click',()=>configureCards(config.filter((_,j)=>j!==i)));menu.append(remove);
+   settings.append(toggle,menu);card.append(settings);
   card.addEventListener('click',e=>{if(e.target.closest('.ad35-card-settings'))return;launch(config[i].module);});
   card.addEventListener('keydown',e=>{if(e.target!==card)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();launch(config[i].module);}});
   return card;
@@ -31409,7 +31413,16 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
  }
  function enhanceHistory(){const host=$('history-list-container');if(!host)return;const data=(typeof appData!=='undefined'&&appData?.sessionsHistory)||root.appData?.sessionsHistory||[];if(!Array.isArray(data))return;for(const old of [...host.children]){if(!old.matches?.('.history-card[data-session-id]'))continue;const s=data.find(v=>v&&String(v.id)===old.dataset.sessionId);if(s){try{old.replaceWith(displayRow(old,s));}catch(error){console.warn('Ligne historique conservée:',error);}}}}
  function mount(){home();alignStats();if(typeof root.renderHistory==='function'){const original=root.renderHistory;if(!original.__ad35){const wrapper=function(...args){const result=original.apply(this,args);enhanceHistory();if(homeReady&&checkAccount())renderCards();updateStatVisibility();return result;};wrapper.__ad35=true;root.renderHistory=wrapper;}}enhanceHistory();}
- root.DopamineUiV935=Object.freeze({mount,renderCards,enhanceHistory,updateStatVisibility});
+ function getCards(){checkAccount();return config.map(x=>({...x}));}
+  function configureCards(items){
+    checkAccount();
+    if(!Array.isArray(items)||!items.length)return false;
+    const seen=new Set(),next=[];
+    for(const entry of items){const module=String(entry?.module||'');if(!modules[module]||seen.has(module))continue;seen.add(module);next.push({module,span:[1,2,3].includes(Number(entry.span))?Number(entry.span):1});if(next.length>=7)break;}
+    if(!next.length)return false;
+    config=next;persist();renderCards();return true;
+  }
+  root.DopamineUiV935=Object.freeze({mount,renderCards,enhanceHistory,updateStatVisibility,getCards,configureCards,catalog:()=>Object.entries(modules).map(([id,m])=>({id,title:m.title,color:m.color}))});
  if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
 })(window,document);
 
@@ -32414,7 +32427,7 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
   const choose=el('div','ad38-period-choose');
   for(const [id,title] of [['week','Semaine'],['month','Mois'],['year','Année']]){
    const b=el('button',null,title);b.type='button';b.dataset.period=id;b.classList.toggle('active',statsPeriodChoice===id);
-   b.setAttribute('aria-pressed',String(statsPeriodChoice===id));b.onclick=()=>{statsPeriodChoice=id;statsRefine();};choose.append(b);
+   b.setAttribute('aria-pressed',String(statsPeriodChoice===id));b.onclick=()=>{statsPeriodChoice=id;if(typeof root.setBilanPeriod==='function')root.setBilanPeriod(id);statsRefine();};choose.append(b);
   }
   caption.append(choose);
   // Sport volumes are period-scoped, not lifetime totals mislabeled "Semaine".
@@ -32451,9 +32464,9 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
    chart.update('none');
   }
   let insight=$('ad38-goals-insight');if(!insight){insight=el('div','ad38-goals-insight');insight.id='ad38-goals-insight';goals.append(insight);}
-  const monthly=active?.id==='bilan-tab-month';const list=canonical().kept.filter(s=>{const dt=Date.parse(date(s)+'T12:00:00');if(!Number.isFinite(dt))return false;const start=new Date();start.setDate(start.getDate()-(monthly?30:7));return dt>=start.getTime()&&dt<=Date.now()+86400000;});
+  const monthly=statsPeriodChoice==='month',annual=statsPeriodChoice==='year';const list=periodSessions;
   const total=list.reduce((n,s)=>n+dur(s),0),distance=list.reduce((n,s)=>n+km(s),0);
-  insight.replaceChildren(el('strong',null,'Ton résumé '+(monthly?'des 30 derniers jours':'de la semaine')),
+  insight.replaceChildren(el('strong',null,'Ton résumé '+(annual?'de l’année':monthly?'du mois':'de la semaine')),
    el('span',null,list.length+' séance'+(list.length>1?'s':'')+' · '+fmt(distance)+' km · '+fmt(total/60)+' h de sport'));
   const coach=el('span',null,list.length?'Tu construis ta progression avec des entraînements variés. Le Coach détaille la charge plus bas.':'Aucune activité sur cette période. Prépare une prochaine séance à ton rythme.');insight.append(coach);
   const technical=$('ad36-fitness-technical');if(technical){const summary=technical.querySelector(':scope>summary');if(summary)summary.hidden=true;}
