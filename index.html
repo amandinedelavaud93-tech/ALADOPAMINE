@@ -2689,6 +2689,25 @@ dialog.dn-inbox[open]{border-color:#506985!important;box-shadow:0 30px 100px #00
 @media(max-width:560px){#home-calendar > .card-title-flex{gap:10px!important}#home-calendar > .card-title-flex > div{gap:8px!important}#home-calendar > .card-title-flex > div > .btn-add-plan:nth-child(-n+2){font-size:12px!important;padding:9px 7px!important;min-height:46px!important}#home-calendar > .card-title-flex > div > .btn-add-plan:nth-child(n+3){grid-column:1/-1!important;min-height:54px!important;font-size:15px!important}}
 @media(prefers-reduced-motion:reduce){#home-calendar > .card-title-flex > div > .btn-add-plan{transition:none!important}#home-calendar > .card-title-flex > div > .btn-add-plan:hover{transform:none!important}}
 </style>
+
+<style id="ad942-calendar-moderation-ui">
+#view-gps .v930-pair-direct{display:inline-flex!important;align-items:center!important;justify-content:center!important;min-height:39px!important;padding:8px 13px!important;border:1px solid #e6a658!important;background:#493019!important;color:#fff4dc!important;border-radius:9px!important;font-weight:800!important;white-space:normal!important;text-align:center!important}
+#view-gps .v930-pair-direct[hidden]{display:none!important}
+#view-gps .v930-pair-direct:hover{background:#63401e!important;border-color:#ffc683!important}
+#view-gps .v930-pair-direct:focus-visible{outline:3px solid #ffd47c;outline-offset:3px}
+#view-calendar #ad38-day-layout #ad32-session-detail.ad40-detail-empty:has(.ad942-empty-content){max-height:none!important;min-height:190px!important;padding:14px!important;display:block!important;overflow:visible!important}
+#view-calendar .ad942-empty-content{display:grid;align-content:center;gap:12px;min-height:185px;max-width:680px;margin:auto}
+#view-calendar .ad942-empty-content h3{margin:0;color:#ffbb83;font-size:1.04rem}
+#view-calendar .ad942-empty-content p{margin:0!important;line-height:1.55!important;color:#d9ecf8!important}
+#view-calendar .ad942-next-session{display:grid;gap:4px;background:#1a344b;padding:12px;border:1px solid #466982;border-radius:10px}
+#view-calendar .ad942-next-session strong{font-size:.84rem;color:#f0f8ff}
+#view-calendar .ad942-next-session span{font-size:.83rem;color:#c8e0f1;overflow-wrap:anywhere}
+#view-calendar .ad942-empty-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#view-calendar .ad942-empty-actions button{min-height:43px!important;border-radius:9px!important;font-size:.86rem!important;font-weight:800!important;color:#fff!important}
+#view-calendar .ad942-empty-actions .ad32-primary-btn{background:#147452!important;border:1px solid #68d9a8!important}
+#view-calendar .ad942-empty-actions .ad32-secondary-btn{background:#184668!important;border:1px solid #75bfe8!important}
+@media(max-width:600px){#view-calendar .ad942-empty-actions{grid-template-columns:1fr}#view-gps .v930-pair-direct{width:100%!important}}
+</style>
 </head>
 <body>
 
@@ -31079,14 +31098,30 @@ function renderDay(){const panel=$('ad32-day-panel'),full=$('ad32-session-detail
  const real=completed(selected),rates=real.map(load);
  const note=make('p','ad32-day-load',real.length&&rates.every(v=>v!==null)?'Charge du jour : '+rates.reduce((a,b)=>a+b,0)+' unit\u00e9s indicatives (dur\u00e9e \u00d7 RPE)':'Charge du jour : RPE incomplet, aucune charge calcul\u00e9e');panel.append(note);
  const add=make('div','ad32-day-actions');const plan=make('button','ad32-primary-btn','+ Planifier une s\u00e9ance');plan.onclick=()=>{if(typeof root.openPlanModal==='function'){root.openPlanModal();const d=$('plan-date');if(d)d.value=selected;}};add.append(plan);panel.append(add);
- if(!items.length){panel.append(make('p','ad32-secondary','Aucune s\u00e9ance pour cette journ\u00e9e avec ces filtres.'));full.innerHTML='<p class="ad32-secondary">S\u00e9lectionne une s\u00e9ance pour consulter ses indicateurs et sa fiche compl\u00e8te.</p>';return;}
+ if(!items.length){
+  panel.append(make('p','ad32-secondary','Aucune s\u00e9ance pour cette journ\u00e9e avec ces filtres.'));
+  full.replaceChildren();
+  const box=make('section','ad942-empty-content');
+  box.append(make('h3',null,conf().restDays[selected]?'Une journ\u00e9e de repos': 'Ta journ\u00e9e est libre'));
+  box.append(make('p','ad32-secondary',conf().restDays[selected]?'Une journ\u00e9e de r\u00e9cup\u00e9ration pr\u00e9vue. Tu peux conserver ce repos ou planifier une s\u00e9ance.':'Pas de s\u00e9ance ce jour : profite de cet espace pour pr\u00e9parer la suite.'));
+  let future=null;for(let d=1;d<=21&&!future;d++){const futureDay=iso(plusDays(fromIso(selected),d));const upcoming=rows(futureDay).filter(filters).find(x=>x?.calendarStatus==='planned');if(upcoming)future={day:futureDay,item:upcoming};}
+  const up=make('div','ad942-next-session');
+  up.append(make('strong',null,'Prochaine s\u00e9ance planifi\u00e9e'));
+  up.append(make('span',null,future?future.day+' \u00b7 '+String(future.item.title||'S\u00e9ance pr\u00e9vue'):'Aucune s\u00e9ance planifi\u00e9e dans les 21 prochains jours.'));
+  box.append(up);
+  const buttons=make('div','ad942-empty-actions');
+  const planBtn=make('button','ad32-primary-btn','+ Planifier une s\u00e9ance');planBtn.type='button';planBtn.onclick=()=>{root.openPlanModal?.();const input=$('plan-date');if(input)input.value=selected;};
+  const generateBtn=make('button','ad32-secondary-btn','G\u00e9n\u00e9rer un plan');generateBtn.type='button';generateBtn.onclick=()=>root.openTrainingPlanModal?.();
+  buttons.append(planBtn,generateBtn);box.append(buttons);full.append(box);
+  return;
+}
  const list=make('div','ad32-session-list');for(const s of items){const isPlan=s.calendarStatus==='planned',isMatched=s.calendarStatus==='matched';const isDone=!isPlan;const [color,icon,name]=meta(s);const card=make('div','ad32-session-line');card.dataset.ad940SessionId=isDone?String(isMatched?s.matchedSessionId:s.id):'';card.style.borderLeftColor=color;const action=make('button','ad32-session-main');action.type='button';action.innerHTML=`<i class="fa-solid ${icon}" style="color:${color}"></i><span><b>${esc(s.title||name)}</b><small>${esc(s.time||'')} · ${isPlan?'Pr\u00e9vue':isMatched?'Rapproch\u00e9e':'R\u00e9alis\u00e9e'}${isDone?' · '+esc(source(s))+' \u00b7 Synchro : '+esc(syncStatus(s)):''}</small></span>`;action.onclick=()=>{lastSession=s;renderDetail(s);};card.append(action);
  if(isPlan){const move=make('button','ad32-mini-btn','D\u00e9placer');move.onclick=()=>openMove(s);card.append(move);}if(isMatched&&s.matchedSessionId){const info=make('button','ad32-mini-btn','Ouvrir r\u00e9alis\u00e9e');info.onclick=()=>openFull(s.matchedSessionId);card.append(info);}list.append(card);}panel.append(list);
  const fresh=items.find(s=>lastSession&&String(s.id)===String(lastSession.id)&&s.calendarStatus===lastSession.calendarStatus)||items[0];lastSession=fresh;renderDetail(fresh);}
 function openFull(id){if(id===null||id===undefined||String(id)==='')return;const fn=typeof root.openEditSession==='function'?root.openEditSession:null;if(fn)fn(String(id));else alert('La fiche de cette s\u00e9ance est indisponible.');}
 function gpsPoints(s){const possibilities=[s.gpsPoints,s.routePoints,s.route?.points,s.activityStreams?.latlng,s.streams?.latlng,s.latlng,s.points];for(const v of possibilities){if(!Array.isArray(v)||v.length<2)continue;const xy=v.map(p=>Array.isArray(p)?[Number(p[0]),Number(p[1])]:[Number(p?.lat??p?.latitude),Number(p?.lng??p?.lon??p?.longitude)]).filter(p=>Math.abs(p[0])<=90&&Math.abs(p[1])<=180&&Number.isFinite(p[0])&&Number.isFinite(p[1]));if(xy.length>1)return xy.slice(0,7000);}const enc=s.routePolyline||s.route_polyline||s.polyline||s.map?.polyline||s.map?.summary_polyline;if(typeof enc!=='string'||enc.length<8)return [];const result=[];let i=0,lat=0,lng=0;try{while(i<enc.length&&result.length<7000){let shift=0,r=0,b;do{b=enc.charCodeAt(i++)-63;r|=(b&31)<<shift;shift+=5;}while(b>=32&&i<enc.length);lat+=(r&1)?~(r>>1):(r>>1);shift=0;r=0;do{b=enc.charCodeAt(i++)-63;r|=(b&31)<<shift;shift+=5;}while(b>=32&&i<enc.length);lng+=(r&1)?~(r>>1):(r>>1);if(Math.abs(lat/1e5)<=90&&Math.abs(lng/1e5)<=180)result.push([lat/1e5,lng/1e5]);}}catch(_){return [];}return result;}
 function gpsRender(s){const host=$('ad32-gps-map');if(!host)return;if(map){try{map.remove();}catch(_){}map=null;}host.replaceChildren();const pts=gpsPoints(s);if(pts.length<2){host.append(make('p','ad32-secondary','Trac\u00e9 GPS non disponible dans ce r\u00e9sum\u00e9. Consulte la fiche d\u2019activit\u00e9 pour ses donn\u00e9es originales.'));return;}
- if(root.L?.map&&root.location?.protocol!=='file:'){try{map=root.L.map(host,{attributionControl:true,zoomControl:true,scrollWheelZoom:false});root.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'&copy; OpenStreetMap contributors',maxZoom:19}).addTo(map);root.L.polyline(pts,{color:'#fb923c',weight:4,opacity:.9}).addTo(map);map.fitBounds(root.L.latLngBounds(pts),{padding:[14,14]});setTimeout(()=>map?.invalidateSize(),50);return;}catch(e){console.warn('GPS preview',e);if(map){try{map.remove();}catch(_){}map=null;}}}
+ if(root.L?.map&&root.location?.protocol!=='file:'){try{map=root.L.map(host,{attributionControl:true,zoomControl:true,scrollWheelZoom:false});root.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'&copy; OpenStreetMap contributors',maxZoom:19}).addTo(map);root.L.polyline(pts,{color:'#fb923c',weight:4,opacity:.9}).addTo(map);const bounds=root.L.latLngBounds(pts),activeMap=map;const recenter=()=>{if(map!==activeMap||!host.isConnected)return;try{activeMap.invalidateSize({animate:false,pan:false});activeMap.fitBounds(bounds,{padding:[24,24],maxZoom:16,animate:false});}catch(error){console.warn('Recentrage du GPS calendrier :',error);}};recenter();root.requestAnimationFrame?.(recenter);root.setTimeout(recenter,130);root.setTimeout(recenter,420);root.setTimeout(recenter,900);return;}catch(e){console.warn('GPS preview',e);if(map){try{map.remove();}catch(_){}map=null;}}}
  /* Standalone offline geometry preview, no third-party basemap or artificial location. */
  const w=680,h=265,pad=20,avgLat=pts.reduce((a,p)=>a+p[0],0)/pts.length,cos=Math.max(.1,Math.cos(avgLat*Math.PI/180)),coords=pts.map(p=>[p[1]*cos,p[0]]),minX=Math.min(...coords.map(p=>p[0])),maxX=Math.max(...coords.map(p=>p[0])),minY=Math.min(...coords.map(p=>p[1])),maxY=Math.max(...coords.map(p=>p[1]));
  const dx=Math.max(maxX-minX,1e-8),dy=Math.max(maxY-minY,1e-8),scale=Math.min((w-2*pad)/dx,(h-2*pad)/dy),offX=(w-dx*scale)/2,offY=(h-dy*scale)/2;
@@ -33647,7 +33682,7 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
  async function updateReviewerCounter(){const id=owner(),target=$('d910-review-count');if(!id||!target)return;try{const c=await authenticated(id);
   const role=await c.from('dopamine_segment_reviewers').select('role').eq('user_id',id).maybeSingle();if(role.error||!['admin','moderator','validator'].includes(role.data?.role)||owner()!==id)return;
   const p=await c.from('dopamine_segment_pair_proposals').select('id',{count:'exact',head:true}).in('review_status',['pending','needs_changes']);if(p.error||owner()!==id)return;
-  let label=$('v930-pair-counter');if(!label){label=node('span',null);label.id='v930-pair-counter';target.after(label);}label.textContent=' + '+(p.count||0)+' sens Garmin';
+  let label=$('v930-pair-counter');if(!label){label=node('button',null,'d99-tab v930-btn v930-pair-direct');label.id='v930-pair-counter';label.type='button';label.title='Acceder directement aux segments Garmin a examiner';label.setAttribute('aria-label','Examiner les propositions Garmin sans passer par la liste classique');label.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();root.DopaminePairModerationV927?.open?.();});target.closest('button')?.after(label);}label.textContent=(p.count||0)+' sens Garmin a examiner';label.hidden=!(p.count>0);
  }catch(_){/* Do not invent counts if permissions are unavailable. */}
  }
  function reset(){req++;notificationEpoch++;contextId='';pairs=[];proposals=[];$('v930-pairs')?.replaceChildren();$('v930-inbox')?.remove();counter()?.remove();$('v930-pair-counter')?.remove();}
