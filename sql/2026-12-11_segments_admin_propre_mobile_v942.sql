@@ -127,6 +127,48 @@ end;
 $$;
 revoke all on function public.dcs_admin_review_own_segment_v942(text,text,text,integer,jsonb) from public;
 grant execute on function public.dcs_admin_review_own_segment_v942(text,text,text,integer,jsonb) to authenticated;
+
+-- Modification du nom en attente : créateur OU administrateur, sans modifier la trace GPS.
+create or replace function public.dcs_edit_pair_title_v942(
+ p_proposal_id text, p_title text
+) returns jsonb
+language plpgsql security definer
+set search_path = pg_catalog, public
+as $
+declare
+ v_caller uuid := auth.uid();
+ v_role text;
+ v_proposal public.dopamine_segment_pair_proposals%rowtype;
+ v_pair public.dopamine_segment_pairs%rowtype;
+ v_title text := btrim(coalesce(p_title,''));
+begin
+ if v_caller is null then raise exception 'Connexion necessaire.' using errcode='42501'; end if;
+ if length(v_title)<3 or length(v_title)>100 then
+   raise exception 'Le nom doit contenir 3 a 100 caracteres.' using errcode='22023';
+ end if;
+ select * into v_proposal from public.dopamine_segment_pair_proposals
+  where id::text = p_proposal_id for update;
+ if not found then raise exception 'Proposition introuvable.' using errcode='P0002'; end if;
+ select * into v_pair from public.dopamine_segment_pairs where id=v_proposal.pair_id for update;
+ if not found then raise exception 'Paire introuvable.' using errcode='P0002'; end if;
+ select role into v_role from public.dopamine_segment_reviewers where user_id=v_caller;
+ if v_pair.created_by is distinct from v_caller and v_role is distinct from 'admin' then
+   raise exception 'Seul le createur ou un administrateur peut modifier le nom.' using errcode='42501';
+ end if;
+ if v_proposal.review_status not in ('pending','needs_changes') then
+   raise exception 'Modification indisponible sur un sens deja valide ou refuse.' using errcode='P0001';
+ end if;
+ update public.dopamine_segment_pair_proposals set title=v_title where id=v_proposal.id;
+ insert into public.dopamine_segment_admin_self_audit_v942
+   (reviewer_id,target_kind,target_id,decision,prior_status,resulting_status,note)
+ values (v_caller,'pair_direction',v_proposal.id::text,'edit_title',v_proposal.review_status,
+   v_proposal.review_status,'Ancien nom : '||left(coalesce(v_proposal.title,''),100)||' ; nouveau : '||v_title);
+ return jsonb_build_object('ok',true,'published',false,'title',v_title);
+end;
+$;
+revoke all on function public.dcs_edit_pair_title_v942(text,text) from public;
+grant execute on function public.dcs_edit_pair_title_v942(text,text) to authenticated;
+
 commit;
 -- Controle du role reel (la session SQL Editor ne fournit pas auth.uid()) :
 -- select user_id,role from public.dopamine_segment_reviewers order by role,user_id;
