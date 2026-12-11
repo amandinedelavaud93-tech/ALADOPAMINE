@@ -12,7 +12,8 @@ BEGIN
     to_regprocedure('public.dcs_is_reviewer()') IS NULL THEN
   RAISE EXCEPTION 'Pre-requis SQL06/SQL07 absents';
  END IF;
-END $check$;
+END;
+$check$;
 
 CREATE OR REPLACE FUNCTION public.dcs_review_pair_proposal_v927(
  p_proposal_id uuid,p_action text,p_note text DEFAULT NULL
