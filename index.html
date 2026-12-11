@@ -5,7 +5,7 @@
 <!-- A LA DOPAMINE V9.4.4: Fichier Garmin reutilisable en memoire et complement verifie apres lecture Supabase. -->
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>À LA DOPAMINE — V9.40.2 | Calendrier, Fil, Trophées, Fusion Garmin</title>
+  <title>À LA DOPAMINE — V9.40.3 | Correction fusion Garmin/Strava</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22%3E%3Crect width=%22128%22 height=%22128%22 rx=%2224%22 fill=%22%230b1422%22/%3E%3Cpath d=%22M68 13 29 70h27l-5 45 48-65H70z%22 fill=%22%23f97316%22 stroke=%22%23ffd08a%22 stroke-width=%223%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
   <script id="dopamine-source-isolation">
@@ -2665,6 +2665,14 @@ dialog.dn-inbox[open]{border-color:#506985!important;box-shadow:0 30px 100px #00
 }
 
 </style>
+
+<style id="dopamine-v9403-fusion-feedback">
+#ad40-reconciliation-notice{display:block!important;margin:8px 0 14px;padding:12px 14px;background:#123d32;border:1px solid #3ba982;border-radius:10px;color:#dcfce7;font-weight:750;font-size:.85rem;line-height:1.55}
+#ad40-comparison .ad40-action-error,#ad38-comparison .ad40-action-error{padding:10px 12px;border:1px solid #fb7185;background:#4b202b;color:#ffe4e6;border-radius:8px;font-size:.84rem;margin:10px 0}
+#ad38-comparison .ad40-action-error[hidden]{display:none!important}
+#ad40-reconciliation-toast{position:fixed;left:50%;bottom:22px;z-index:200001;transform:translateX(-50%);background:#123d32;border:1px solid #3ba982;color:#dcfce7;border-radius:11px;padding:12px 18px;font-weight:750;max-width:min(94vw,650px)}
+#ad40-reconciliation-toast[hidden]{display:none!important}
+</style>
 </head>
 <body>
 
@@ -4254,7 +4262,7 @@ dialog.dn-inbox[open]{border-color:#506985!important;box-shadow:0 30px 100px #00
       <li><a href="#" onclick="document.getElementById('legal-terms-modal').style.display='flex'">Mentions légales &amp; Confidentialité</a></li>
       <li><a href="#" onclick="alert('Contact')">Contact</a></li>
     </ul>
-    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Version V9.40 · préversion 1 - 11/12/2026 - Base V9.39, trophées, calendrier et terrain</span></div>
+    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Version V9.40.3 - 11/12/2026 - Correctif Garmin/Strava sur V9.40.2</span></div>
   </div>
 
   <!-- MODALE MENTIONS LÉGALES & POLITIQUE DE CONFIDENTIALITÉ -->
@@ -32171,16 +32179,78 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
    return item==='merged'?'merge':item==='separate'?'keep':'';
   }catch(_){return '';}
  }
+ // Resolve by stable IDs because Supabase hydration can replace in-memory session objects
+ // while the comparison dialog is open. Never merge against a deleted/changed activity.
+ function livePair(a,b){
+  const live=sessions();
+  const resolve=old=>{
+   if(old?.id===null||old?.id===undefined||String(old.id).trim()==='')throw Error('Identifiant de séance manquant : rapprochement impossible.');
+   const matches=live.filter(row=>row && String(row.id)===String(old.id));
+   if(matches.length!==1)throw Error('Cette séance a été modifiée ou retirée. Actualise les activités pour vérifier la paire.');
+   const current=matches[0];
+   if(source(current)!==source(old)||date(current)!==date(old))throw Error('La source ou la date a changé : ouvre à nouveau la comparaison.');
+   return current;
+  };
+  const currentA=resolve(a),currentB=resolve(b);
+  if(currentA===currentB||!isPair(currentA,currentB))throw Error('Cette paire Garmin/Strava n’est plus valide. Aucune fusion effectuée.');
+  return [currentA,currentB];
+ }
  function record(a,b,status){
   if(!uid())throw Error('Connecte-toi au compte à l’origine de ces séances.');
-  if(!sessions().includes(a)||!sessions().includes(b))throw Error('Une séance a changé. Recharge tes activités avant de prendre une décision.');
-  const store=decisionStore();store[key(a,b)]={status,date:new Date().toISOString(),ids:[String(a.id),String(b.id)],preferredSource:isPair(a,b)?'Garmin':'Origine à vérifier'};
-  try{const storage='dopamine_pair_decisions_v938:'+ownedKey(),cache=JSON.parse(root.localStorage.getItem(storage)||'{}');cache[key(a,b)]=status;root.localStorage.setItem(storage,JSON.stringify(cache));}catch(_){/* cloud profile remains primary */}
-  if(typeof root.recalculateStatsFromHistory==='function')root.recalculateStatsFromHistory();
-  if(typeof root.saveAppData==='function')root.saveAppData();
-  for(const fn of ['renderHistory','renderHomeCalendar','updateSummaryUI'])try{root[fn]?.();}catch(e){console.warn('Refreshed later:',fn,e);}
+  if(root.DopaminePersonalBackup?.requiresReload?.())throw Error('Une synchronisation nécessite un rechargement. Recharge avant de valider la fusion.');
+  if(!['merged','separate'].includes(status))throw Error('Décision inconnue.');
+  const [currentA,currentB]=livePair(a,b),pairId=key(currentA,currentB),store=decisionStore();
+  const previous=store[pairId];
+  const localKey='dopamine_pair_decisions_v938:'+ownedKey();
+  let oldLocal=null,localWritten=false;
+  store[pairId]={status,date:new Date().toISOString(),ids:[String(currentA.id),String(currentB.id)],preferredSource:'Garmin'};
+  try{
+   try{
+    oldLocal=root.localStorage.getItem(localKey);
+    const cache=oldLocal?JSON.parse(oldLocal):{};
+    cache[pairId]=status;
+    root.localStorage.setItem(localKey,JSON.stringify(cache));
+    localWritten=true;
+   }catch(error){console.warn('Sauvegarde complémentaire du choix indisponible :',error);}
+   if(typeof root.recalculateStatsFromHistory==='function')root.recalculateStatsFromHistory();
+   if(typeof root.saveAppData!=='function'&&!localWritten)throw Error('Aucun mécanisme de sauvegarde disponible.');
+   if(typeof root.saveAppData==='function'){
+    const result=root.saveAppData();
+    if(result===false||result?.reloadRequired)throw Error('La sauvegarde n’a pas pu être lancée. Recharge avant de réessayer.');
+    const detail=root.lastDopamineSaveStatus;
+    if(detail&&!detail.localSaved&&!detail.cloudQueued&&!localWritten)throw Error('Impossible de sauvegarder cette décision.');
+   }
+  }catch(error){
+   if(previous===undefined)delete store[pairId];else store[pairId]=previous;
+   if(localWritten)try{if(oldLocal===null)root.localStorage.removeItem(localKey);else root.localStorage.setItem(localKey,oldLocal);}catch(_){}
+   try{root.recalculateStatsFromHistory?.();}catch(_){}
+   throw error;
+  }
+  for(const fn of ['renderHistory','renderHomeCalendar','updateSummaryUI'])try{root[fn]?.();}catch(e){console.warn('Rafraîchissement différé :',fn,e);}
   try{root.DopamineCalendarV32?.render?.();root.DopamineUiV937?.refresh?.();}catch(_){ }
   root.refreshDopamineNotificationCount?.();
+  return {cloudQueued:!!root.lastDopamineSaveStatus?.cloudQueued};
+ }
+ function decisionFeedback(message){
+  // The notifications dialog is still open behind the comparison; a normal body toast
+  // would be hidden by that native dialog's top layer.
+  root.setTimeout(()=>{
+   root.refreshDopamineNotificationCount?.();
+   const inbox=doc.querySelector('dialog.dn-inbox[open]');
+   const body=inbox?.querySelector('.dn-body');
+   if(body){
+    let notice=body.querySelector('#ad40-reconciliation-notice');
+    if(!notice){notice=el('p','ad40-reconciliation-notice');notice.id='ad40-reconciliation-notice';notice.setAttribute('role','status');notice.setAttribute('aria-live','polite');body.prepend(notice);}
+    notice.textContent=message;
+    body.scrollTop=0;
+   }else if(typeof root.showDopamineSaveToast==='function')root.showDopamineSaveToast(message);
+   else{
+    let toast=doc.getElementById('ad40-reconciliation-toast');
+    if(!toast){toast=el('div','ad40-reconciliation-toast');toast.id='ad40-reconciliation-toast';toast.setAttribute('role','status');doc.body.append(toast);}
+    toast.textContent=message;toast.hidden=false;
+    root.setTimeout(()=>{if(toast.isConnected)toast.hidden=true;},6500);
+   }
+  },60);
  }
  function relations(){
   const d=canonical(),out=new Map();
@@ -32215,6 +32285,8 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
   header.append(el('h2',null,'Comparer deux séances'));
   const close=el('button',null,'Fermer');close.type='button';close.onclick=()=>d.close();header.append(close);d.append(header);
   const warning=el('p','ad38-dialog-notice',isPair(a,b)?'Garmin est la référence. Les données Strava ne sont pas copiées dans Garmin, le Coach IA, les segments ou le Fil Dopamine.':'Comparaison privée. Une ressemblance ne suffit pas à prouver un doublon.');d.append(warning);
+  const actionError=el('p','ad40-action-error','');actionError.hidden=true;actionError.setAttribute('role','alert');d.append(actionError);
+  const showError=error=>{actionError.textContent=String(error?.message||error||'Décision non enregistrée.');actionError.hidden=false;d.scrollTop=0;};
   const nearDate=date(a)===date(b), nearDistance=Math.abs(km(a)-km(b))<=.15, nearDuration=Math.abs(dur(a)-dur(b))<=3;
   const strength=el('div','dn39-confidence');strength.append(el('strong',null,nearDate&&nearDistance&&nearDuration?'Données proches — à confirmer':'Correspondance à vérifier attentivement'),el('span',null,'Indication fondée sur la date, la durée et la distance uniquement. Vérifie les deux activités avant de choisir.'));d.append(strength);
   const realGarmin=source(a)==='Garmin'?a:source(b)==='Garmin'?b:a;
@@ -32240,13 +32312,23 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
   const actions=el('div','ad38-options');
   const btn=(title,css,fn)=>{const b=el('button',css,title);b.type='button';b.onclick=fn;actions.append(b);return b;};
   btn('Fusionner sous Garmin','primary',()=>{
-   if(!isPair(a,b)){status.textContent='La fusion logique n’est proposée ici que pour une paire Garmin/Strava. Utilise la fiche pour vérifier les autres sources.';return;}
+   if(!isPair(a,b)){showError('La fusion logique n’est proposée ici que pour Garmin et Strava.');return;}
    if(!confirm('Confirmer le rapprochement de ces deux séances ? Garmin reste la référence. Aucune séance ne sera supprimée, aucune donnée Strava ne sera publiée.'))return;
-   try{if(uid()!==thisOwner)throw Error('Le compte vient de changer.');record(a,b,'merged');status.textContent='Rapprochement logique enregistré. Les deux originaux sont conservés, Garmin reste prioritaire.';}catch(e){status.textContent=e.message;}
+   try{
+    if(uid()!==thisOwner)throw Error('Le compte vient de changer.');
+    const result=record(a,b,'merged');
+    d.close();
+    decisionFeedback('Rapprochement Garmin/Strava enregistré : une seule activité comptabilisée, les deux originaux conservés.'+(result.cloudQueued?' Synchronisation Supabase demandée.':''));
+   }catch(e){status.textContent=String(e?.message||e);showError(e);}
   });
   btn('Garder les deux','',()=>{
    if(!confirm('Confirmer qu’il s’agit de deux séances distinctes ? Elles pourront toutes deux compter dans les statistiques après recalcul.'))return;
-   try{if(uid()!==thisOwner)throw Error('Le compte a changé.');record(a,b,'separate');status.textContent='Deux séances distinctes conservées. Ce rapprochement ne sera plus notifié.';}catch(e){status.textContent=e.message;}
+   try{
+    if(uid()!==thisOwner)throw Error('Le compte a changé.');
+    const result=record(a,b,'separate');
+    d.close();
+    decisionFeedback('Choix enregistré : les deux séances restent indépendantes et ne seront plus proposées comme doublon.'+(result.cloudQueued?' Synchronisation Supabase demandée.':''));
+   }catch(e){status.textContent=String(e?.message||e);showError(e);}
   });
   btn('Supprimer une copie','danger',async()=>{
    if(uid()!==thisOwner){status.textContent='Le compte a changé.';return;}
