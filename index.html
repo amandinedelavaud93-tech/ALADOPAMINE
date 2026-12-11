@@ -30767,23 +30767,23 @@ function state(){try{return typeof dopamineFeedState!=='undefined'?dopamineFeedS
 function updateCards(){const my=own();const content=$('dopamine-feed-content');if(!content)return;let visible=0;for(const post of content.querySelectorAll('article.df-post')){const author=post.dataset.ad31Author||'',mine=author===my,isMine=post.dataset.ad31Owner==='true'||mine;
  const linked=!!(isMine&&root.DopamineFeedV938?.hasConfirmedFriend?.(post));
  const show=(active==='friends'?(isMine||friendOwners.has(author)):active==='mine'&&isMine)&&(sport==='all'||sport===post.dataset.ad31Sport||(sport==='hiit'&&post.dataset.ad31Sport==='autres'));post.hidden=!show;if(show)visible++;}
- let empty=$('ad31-feed-empty');if(empty){empty.hidden=visible!==0||active==='groups';const h=empty.querySelector('h3'),p=empty.querySelector('p');if(h)h.textContent=active==='mine'?'Aucune publication personnelle':'Le Fil de tes amis est encore calme';if(p)p.textContent=active==='mine'?'Tu retrouveras ici les séances et records que tu as volontairement publiés.':'Ajoute des coéquipiers, puis retrouve leurs activités et records partagés avec toi.';}
+ let empty=$('ad31-feed-empty');if(empty){empty.hidden=visible!==0||active==='groups'||active==='tips';const h=empty.querySelector('h3'),p=empty.querySelector('p');if(h)h.textContent=active==='mine'?'Aucune publication personnelle':'Le Fil de tes amis est encore calme';if(p)p.textContent=active==='mine'?'Tu retrouveras ici les séances et records que tu as volontairement publiés.':'Ajoute des coéquipiers, puis retrouve leurs activités et records partagés avec toi.';}
  const prefs=content.querySelector('.df-composer');if(prefs){let wrap=$('ad31-feed-settings');if(!wrap){wrap=el('details','ad31-panel');wrap.id='ad31-feed-settings';wrap.append(el('summary',null,'Préférences de partage existantes · à vérifier'));content.prepend(wrap);}if(prefs.parentElement!==wrap)wrap.append(prefs);}
  const legacy=$('dsv9-community-feed');if(legacy)legacy.hidden=true;
 }
-function selectTab(tab){if(!['friends','mine','groups'].includes(tab))return;active=tab;const view=$('view-feed');if(view)view.dataset.ad31Tab=tab;
+function selectTab(tab){if(!['friends','mine','groups','tips'].includes(tab))return;active=tab;const view=$('view-feed');if(view)view.dataset.ad31Tab=tab;
  for(const b of doc.querySelectorAll('[data-ad31-feed-tab]')){const on=b.dataset.ad31FeedTab===tab;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;}
- const body=$('dopamine-feed-page-content'),groups=$('ad31-group-area'),filters=$('ad31-feed-filters');if(body)body.hidden=tab==='groups';if(groups)groups.hidden=tab!=='groups';if(filters)filters.hidden=tab==='groups';const empty=$('ad31-feed-empty');if(empty)empty.hidden=tab==='groups';const records=$('ad31-friend-records');if(records)records.hidden=tab==='groups';const notice=$('ad31-feed-status');if(notice)notice.hidden=tab==='groups';
- if(tab==='groups')root.DopamineRefonteGroups?.refresh?.();else{updateCards();loadRecordHighlights();}
+ const body=$('dopamine-feed-page-content'),groups=$('ad31-group-area'),filters=$('ad31-feed-filters');if(body)body.hidden=tab==='groups'||tab==='tips';if(groups)groups.hidden=tab!=='groups';const tips=$('ad42-tips-area');if(tips)tips.hidden=tab!=='tips';if(filters)filters.hidden=tab==='groups'||tab==='tips';const empty=$('ad31-feed-empty');if(empty)empty.hidden=tab==='groups'||tab==='tips';const records=$('ad31-friend-records');if(records)records.hidden=tab==='groups'||tab==='tips';const notice=$('ad31-feed-status');if(notice)notice.hidden=tab==='groups'||tab==='tips';
+ if(tab==='groups')root.DopamineRefonteGroups?.refresh?.();else if(tab==='tips'){}else{updateCards();loadRecordHighlights();}
 }
 async function loadFriends(){const id=own(),client=db();if(!id||!client)return;const serial=++token;me=id;try{const r=await client.from('friendships').select('sender_id,receiver_id').eq('status','accepted').or('sender_id.eq.'+id+',receiver_id.eq.'+id).limit(1000);
  if(serial!==token||own()!==id)return;if(r.error)throw r.error;friendOwners=new Set((r.data||[]).map(x=>String(x.sender_id)===id?String(x.receiver_id):String(x.sender_id)));info(friendOwners.size?`${friendOwners.size} coéquipier(s) accepté(s) · leurs publications autorisées uniquement`:'Ajoute des amis pour retrouver leurs publications.');updateCards();loadRecordHighlights();}
  catch(e){if(serial===token&&own()===id){friendOwners.clear();info('Impossible de vérifier les amitiés. Aucune publication communautaire n’est affichée.','error');updateCards();}}
 }
-async function loadRecordHighlights(){const host=$('ad31-friend-records'),id=own(),client=db();if(!host||active==='groups')return;host.replaceChildren();if(!id||!client)return;const current=active,serial=token;const authors=current==='mine'?[id]:[...friendOwners];if(!authors.length)return;
+async function loadRecordHighlights(){const host=$('ad31-friend-records'),id=own(),client=db();if(!host||active==='groups')return;host.replaceChildren();if(!id||!client)return;const current=active,serial=token;const authors=current==='mine'?[id]:[id,...friendOwners];if(!authors.length)return;
  const title=el('h3',null,'Records et segments partagés');host.append(title);const stateNode=el('p','ad31-muted','Chargement des performances autorisées…');host.append(stateNode);
  try{const r=await client.from('dopamine_segment_share_posts').select('id,author_id,segment_id,ranking_kind,segment_title,message,audience,created_at').in('author_id',authors).order('created_at',{ascending:false}).limit(20);
- if(own()!==id||serial!==token||current!==active)return;if(r.error)throw r.error;stateNode.remove();const rows=(r.data||[]).filter(p=>current==='mine'||friendOwners.has(String(p.author_id)));if(!rows.length){host.append(el('p','ad31-muted','Aucun record partagé dans cette rubrique pour le moment.'));return;}
+ if(own()!==id||serial!==token||current!==active)return;if(r.error)throw r.error;stateNode.remove();const rows=(r.data||[]).filter(p=>current==='mine'||String(p.author_id)===id||friendOwners.has(String(p.author_id)));if(!rows.length){host.append(el('p','ad31-muted','Aucun record partagé dans cette rubrique pour le moment.'));return;}
  for(const item of rows){const row=el('article','ad31-panel'),label=el('strong',null,`${item.ranking_kind||'Record'} · ${item.segment_title||'Segment'}`);row.append(label,el('p','ad31-muted',String(item.message||'Performance publiée volontairement.').slice(0,400)));
  const button=el('button','ad31-btn','Voir le segment');button.type='button';button.onclick=()=>root.DopamineSegmentExtras?.goSegment?.(item.segment_id);row.append(button);host.append(row);}}
  catch(e){if(own()===id&&serial===token){stateNode.textContent='Performances de segments indisponibles pour le moment.';}}
@@ -33330,7 +33330,7 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
    if(!current())return;
    const box=$('ad31-feed-empty');if(!box)return;
    const ids=root.DopamineRefonteFeed?.friendIds?.()||new Set();
-   const n=posts().filter(p=>ids.has(String(p.user_id))&&p.audience==='community').length;
+   const n=posts().filter(p=>String(p.user_id)===owner()||(ids.has(String(p.user_id))&&p.audience==='community')).length;
    if(n){$('v941-friends-note')?.remove();return;}
    let hint=$('v941-friends-note');if(!hint){
      hint=doc.createElement('div');hint.id='v941-friends-note';
