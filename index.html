@@ -3727,7 +3727,7 @@ dialog.dn-inbox[open]{border-color:#506985!important;box-shadow:0 30px 100px #00
           <label class="dcs-label" for="dcs-event">Événement (facultatif)<input id="dcs-event" class="dcs-input" maxlength="100" placeholder="Ex. Défi du dimanche"></label>
           <label class="dcs-label" for="dcs-sport">Discipline<select id="dcs-sport"><option value="course">Course à pied extérieur · 300 m à 42,2 km</option><option value="velo">Vélo extérieur · 500 m à 150 km</option></select></label>
           <div class="dcs-distance"><span>Distance tracée</span><strong id="dcs-distance" aria-live="polite">0 m</strong></div>
-          <p id="dcs-distance-rule" class="dcs-small">Au moins 300 m pour la course à pied.</p>
+          <p id="dcs-distance-rule" class="dcs-small">Au moins 300 m pour la course à pied.</p><p id="dcs-v9405-gps-warning" class="dcs-note" role="note">Précision GPS indicative : un décalage d’environ 10 à 70 mètres peut survenir selon le GPS, la carte et les points. Le pourcentage dépend de la distance totale : 70 m sur 1 km représentent 7 %. Vérifie le tracé avant de soumettre. Ce n’est pas une tolérance automatique de validation.</p>
           <div class="dcs-row"><button type="button" class="dcs-button" id="dcs-insert-point" aria-pressed="false">Insérer entre deux points</button><button type="button" class="dcs-button" id="dcs-undo">Annuler un point</button><button type="button" class="dcs-button" id="dcs-trim">Couper 250 m à chaque bout</button><button type="button" class="dcs-button dcs-button-danger" id="dcs-clear">Effacer</button></div>
           <p class="dcs-small">Distance estimée par les points dessinés : ce n'est PAS un itinéraire suivant automatiquement la route. Écart maximal de 250 m en course ou de 500 m en vélo. Conseil : tous les 50 à 100 m en course, 100 à 200 m à vélo, et toujours aux virages. Une grande ligne droite ne valide pas un chemin existant. Le D+ et la pente exigent des données altimétriques fiables.</p>
         </form>
@@ -3765,7 +3765,7 @@ dialog.dn-inbox[open]{border-color:#506985!important;box-shadow:0 30px 100px #00
   <!-- V9: Segment puis RAD / RDM / RDF / ADL / PR; aucun chrono invente. -->
   <div id="dsv9-tabs" class="dsv9-tabs" role="tablist" aria-label="Informations et distinctions du segment"><button type="button" role="tab" data-kind="Segment" aria-controls="dsv9-segment-pane" aria-selected="true" tabindex="0">🗺️ Segment</button><button type="button" role="tab" data-kind="RAD" aria-controls="dsv9-rank-pane" aria-selected="false" tabindex="-1">🏆 RAD</button><button type="button" role="tab" data-kind="RDM" aria-controls="dsv9-rank-pane" aria-selected="false" tabindex="-1">👑 RDM</button><button type="button" role="tab" data-kind="RDF" aria-controls="dsv9-rank-pane" aria-selected="false" tabindex="-1">👑 RDF</button><button type="button" role="tab" data-kind="ADL" aria-controls="dsv9-rank-pane" aria-selected="false" tabindex="-1">⚡ ADL</button><button type="button" role="tab" data-kind="PR" aria-controls="dsv9-rank-pane" aria-selected="false" tabindex="-1">🥇 PR</button></div>
   <div id="dsv9-segment-pane" class="dsv9-panel" role="tabpanel" aria-label="Segment">
-  <div id="dcs-selected-details" class="dcs-review-callout" hidden></div>
+  <div id="dcs-selected-details" class="dcs-review-callout" hidden></div><p id="dcs-v9405-selected-warning" class="dcs-small" hidden></p>
   <div id="dcs-duplicate-check" class="dcs-review-callout" hidden></div>
   <details id="dcs-altitude" class="dcs-v8-altitude" hidden aria-label="Profil altimétrique du segment"><summary>🏔️ Relief et caractéristiques du segment · IGN</summary><p id="dcs-elevation-message" class="dcs-small">Profil altimétrique en préparation…</p><div id="dcs-elevation-content"></div><button id="dcs-elevation-refresh" type="button" class="dcs-button">Actualiser les altitudes IGN</button></details>
   <details id="dcs-points-details" class="dcs-v8-points" hidden><summary id="dcs-points-summary">Points du tracé</summary><div id="dcs-points-list"></div></details>
@@ -23589,6 +23589,8 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     $('dcs-map-caption').textContent=(sportNames[r.sport]||'Sport')+' · '+fmt(number(r.distance_m))+' · '+reviewLabel(r)+' · tracé dessiné, pas de suivi routier ni temps GPS';
     $('dcs-selected-details').hidden=false;
     $('dcs-selected-details').textContent='Créateur : '+creatorLabel(r)+' · '+reviewLabel(r)+' · créé le '+date(r.created_at)+(r.review_status==='pending'?' · '+waitDescription(r):'')+(r.reviewed_at?' · décision le '+date(r.reviewed_at):'');
+    const gpsNotice=$('dcs-v9405-selected-warning');if(gpsNotice){gpsNotice.hidden=false;const length=Number(r.distance_m||0),measured=validPoints(r.points)?distance(r.points):0,diff=length>0&&measured>0?Math.abs(measured-length):0;
+      gpsNotice.textContent='Précision GPS indicative : écart possible d’environ 10 à 70 m. '+(length>0?'Pour '+fmt(length)+', 10 m représenteraient '+(1000/length).toFixed(2).replace('.',',')+' % et 70 m '+(7000/length).toFixed(2).replace('.',',')+' % (exemples, pas des erreurs mesurées). ':'')+(diff>=1?'Écart points / distance enregistrée : '+fmt(diff)+' ('+(diff/length*100).toFixed(2).replace('.',',')+' %).':'');}
     $('dcs-review-reason').hidden=!r.review_note;
     $('dcs-review-reason').textContent=r.review_note?'Décision du modérateur : '+String(r.review_note).slice(0,500):'';
     $('dcs-altitude').hidden=false;drawElevation(state.profileCache.get(id)||r.elevation_profile);
@@ -23916,6 +23918,8 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
         const issues=[];
         if(!lengthOk)issues.push('distance hors limites');
         if(difference>0.05)issues.push('distance enregistrée différente du tracé');
+        const discrepancy=Number(row.distance_m||0)>0?Math.abs(measured-Number(row.distance_m)):0;
+        box.append(node('p',discrepancy>=10?'Écart mesuré entre points et distance enregistrée : '+fmt(discrepancy)+' ('+(difference*100).toFixed(2).replace('.',',')+' %). Ce chiffre ne représente pas une mesure de l’erreur GPS.':'GPS : écart possible de 10 à 70 m selon les conditions, à vérifier avec le parcours réel.','dcs-small'));
         if(badLeg>=0)issues.push('saut excessif entre points '+badLeg+' et '+(badLeg+1));
         if(tinyLeg>=0)issues.push('points presque confondus '+tinyLeg+' et '+(tinyLeg+1));
         if((row.title||'').trim().length<3)issues.push('titre trop court');
@@ -23928,7 +23932,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
           state.selectedId=row.id;drawMapLayers();selectSegment(row.id,true);
           $('dcs-map-title').textContent='Contrôle · '+String(row.title||'Segment');
         }));
-        if(!reports.length)actions.append(button(row.review_status==='legacy'&&!row.reviewed_at?'Vérifier cet ancien segment':'Valider / rejeter',()=>openModeration(row.id,null)));
+        if(!reports.length)actions.append(button(row.review_status==='legacy'&&!row.reviewed_at?'Vérifier cet ancien segment':'Valider / demander correction / retirer',()=>openModeration(row.id,null)));
         else{
           reports.forEach(report=>actions.append(button('Traiter alerte',()=>openModeration(row.id,report.id))));
           actions.append(node('p','Résoudre les signalements avant de valider ce segment.','dcs-small'));
@@ -23945,7 +23949,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     state.moderationTarget=segmentId;state.moderationReport=reportId||null;
     $('dcs-moderation-note').value='';$('dcs-moderation-status').textContent='';
     const select=$('dcs-moderation-action');select.replaceChildren();
-    const options=reportId?[['dismissed','Classer le signalement (non fondé)'],['actioned','Suspendre le segment (danger / problème)']]:state.reviewerRole==='validator'?[['approve','Approuver'],['reject','Demander des corrections']]:[['approve','Approuver'],['reject','Demander des corrections'],['suspend','Suspendre']];
+    const options=reportId?[['dismissed','Classer le signalement (non fondé)'],['actioned','Suspendre le segment (danger / problème)']]:state.reviewerRole==='validator'?[['approve','Approuver'],['reject','Demander des corrections']]:[['approve','Approuver'],['reject','Demander des corrections'],['suspend','Retirer / suspendre le segment']];
     options.forEach(([value,label])=>{const option=node('option',label);option.value=value;select.append(option);});
     $('dcs-moderation-description').textContent=(reportId?'Traitement de signalement':'Contrôle de publication')+' · '+String(row.title||'Segment')+' · '+creatorLabel(row)+'. Toute décision est enregistrée avec le compte modérateur.';
     $('dcs-moderation-dialog').showModal();
@@ -27870,7 +27874,12 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
               if(!found){msg.textContent='Ce segment n’est plus accessible avec ce compte. Actualise Mes segments.';showMode('mine');return;}
               msg.textContent='';
             }catch(_){msg.textContent='Impossible d’ouvrir ce segment. Réessaie après actualisation.';showMode('mine');}
-          });card.append(btn);body.append(card);
+          });card.append(btn);
+          const act=async(kind)=>{if(!enterExplore({refresh:false}))return;msg.textContent='Ouverture du segment…';try{const ok=await native()?.openSpecific?.(row.id);if(!ok){msg.textContent='Segment inaccessible pour ce compte.';showMode('mine');return;}msg.textContent='';const id=kind==='info'?'dcs-edit-info':kind==='trace'?'dcs-edit-trace':'dcs-permanent-delete';const action=$(id);if(action&&!action.hidden)action.click();else msg.textContent='Action indisponible : vérifie les droits ou le statut du segment.';}catch(e){msg.textContent='Action indisponible : '+String(e?.message||'accès refusé').slice(0,120);}};
+          const actionBar=make('div',null,'dcs-row d9405-owner-actions');
+          if(type!=='retired'){for(const [kind,label] of [['info','Modifier le nom'],['trace','Modifier le tracé']]){const action=make('button',label,'dcs-button');action.type='button';action.addEventListener('click',()=>act(kind));actionBar.append(action);}}
+          const remove=make('button','Supprimer mon segment','dcs-button dcs-button-danger');remove.type='button';remove.addEventListener('click',()=>act('delete'));actionBar.append(remove);
+          card.append(actionBar);body.append(card);
         }
         group.append(body);groupHost.append(group);
       }
@@ -27946,6 +27955,10 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
  #view-gps .d99-nav-buttons .d99-tab{padding:9px 5px;font-size:.68rem}
  #p910-nearby-tools{padding:10px;align-items:flex-start}
 }
+#view-gps .d9405-owner-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+#view-gps .d9405-owner-actions .dcs-button{flex:1 1 125px;min-height:44px}
+#view-gps #dcs-v9405-selected-warning{margin:8px 0;padding:10px 12px;border:1px solid #6f6a4e;border-radius:8px;background:#302818;color:#ffdfb6}
+@media (max-width:850px){#view-gps .dcs-review-actions,#view-gps .dcs-foot-actions{flex-wrap:wrap}#view-gps .dcs-review-actions .dcs-button,#view-gps .dcs-foot-actions .dcs-button{min-height:44px;white-space:normal}#dcs-moderation-dialog,#dcs-edit-dialog{max-width:calc(100vw - 24px);width:min(580px,calc(100vw - 24px));max-height:88dvh;overflow-y:auto;box-sizing:border-box}}
 </style>
 <script id="dopamine-v910-stabilisation">
 /* A LA DOPAMINE V9.10. Private address uses RLS, not public profile records. */
@@ -28147,7 +28160,7 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
    btn.innerHTML='<i class="fa-solid fa-clipboard-check" aria-hidden="true"></i> À contrôler <span id="d910-review-count"></span>';
    bar.append(btn);
    const mobile=make('section',null);mobile.id='d910-review-mobile';mobile.hidden=true;
-   mobile.innerHTML='<h3>Segments à contrôler · lecture seule</h3><p class="p910-help">Sur téléphone, consulte les propositions. La validation, la correction du tracé et le refus sont réservés à l’ordinateur.</p><div id="d910-review-mobile-list"></div><button type="button" class="dcs-button" id="d910-mobile-back">Retour à la carte</button>';
+   mobile.innerHTML='<h3>Segments à contrôler</h3><p class="p910-help">Validation et demandes de correction accessibles sur téléphone pour les personnes habilitées.</p><div id="d910-review-mobile-list"></div><button type="button" class="dcs-button" id="d910-mobile-back">Retour à la carte</button>';
    const nav=$('d99-tab-explore')?.closest('.d99-nav');nav?.after(mobile);
    const update=()=>{btn.hidden=!reviewPermission();};update();new MutationObserver(update).observe(original,{attributes:true,attributeFilter:['hidden']});
    const reset=()=>{mobile.hidden=true;$('view-gps')?.removeAttribute('data-d910-mobile-review');btn.classList.remove('is-active');btn.setAttribute('aria-pressed','false');};
@@ -28155,12 +28168,7 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
    $('d910-mobile-back')?.addEventListener('click',()=>{$('d99-tab-explore')?.click();reset();});
    btn.addEventListener('click',async()=>{
       if(!reviewPermission())return;
-      if(root.matchMedia('(max-width:850px)').matches){
-        mobile.hidden=false;$('view-gps').dataset.d910MobileReview='1';
-        btn.classList.add('is-active');btn.setAttribute('aria-pressed','true');
-        $('d99-tab-explore')?.classList.remove('is-active');$('d99-tab-mine')?.classList.remove('is-active');
-        await readOnlyReview();return;
-      }
+      // Operational moderation queue on all viewports (same audited RPC).
       reset();original.click();setTimeout(()=>{if(!$('dcs-reviewer-panel')?.hidden){btn.classList.add('is-active');btn.setAttribute('aria-pressed','true');}},250);
    });
    $('dcs-reviewer-close')?.addEventListener('click',reset);
@@ -28194,15 +28202,14 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
      if(action.value==='approve'&&CHECKS.some(([id])=>!$('p910-check-'+id)?.checked)){
        e.preventDefault();e.stopImmediatePropagation();$('dcs-moderation-status').textContent='Confirme les six contrôles avant d’approuver le segment.';return;
      }
-     if(root.matchMedia('(max-width:850px)').matches){e.preventDefault();e.stopImmediatePropagation();$('dcs-moderation-status').textContent='Décision réservée à l’ordinateur.';}
+     /* Guided six-step approval checks remain mandatory on phones. */
    },true);
    update();
  }
  function mobileBlock(){
-  const controls=['dcs-create-toggle','dcs-edit-trace','dcs-edit-info'];
-  const refresh=()=>{const mobile=root.matchMedia('(max-width:850px)').matches;for(const id of controls){const b=$(id);if(!b)continue;if(mobile){b.dataset.p910Disabled='1';b.title='Pour dessiner ou modifier un segment, utilise un ordinateur.';if(id==='dcs-create-toggle')b.disabled=true;}else{delete b.dataset.p910Disabled;if(id==='dcs-create-toggle')b.disabled=false;}}};
-  for(const id of controls)$(id)?.addEventListener('click',e=>{if(root.matchMedia('(max-width:850px)').matches){e.preventDefault();e.stopImmediatePropagation();}},true);
-  root.addEventListener('resize',refresh);refresh();
+   // Same actions on phone and desktop. Server-side RLS stays authoritative.
+   const refresh=()=>{for(const id of ['dcs-create-toggle','dcs-edit-trace','dcs-edit-info']){const b=$(id);if(!b)continue;delete b.dataset.p910Disabled;if(b.title==='Pour dessiner ou modifier un segment, utilise un ordinateur.')b.removeAttribute('title');if(id==='dcs-create-toggle')b.disabled=false;}};
+   root.addEventListener('resize',refresh);refresh();
  }
  function start(){if(!regroup()){setTimeout(start,350);return;}addIdentityStatus();addPrivateLocation();ensureMapTools();setupReview();guidedChecklist();mobileBlock();bindMap();loadLocation();
    doc.addEventListener('visibilitychange',()=>{if(!doc.hidden){updateIdentity();if(uid()!==owner)loadLocation();}});
