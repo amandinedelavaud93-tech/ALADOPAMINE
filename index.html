@@ -33297,5 +33297,69 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
 }
 </style>
 
+
+<!-- À LA DOPAMINE V9.41 — visibilité des publications des amis. -->
+<script id="dopamine-v941-friends-refresh">
+(function(root,doc){
+ 'use strict';
+ if(root.DopamineFriendsRefreshV941)return;
+ const $=id=>doc.getElementById(id);
+ const owner=()=>{try{return String(activeUserId||'');}catch(_){return '';}};
+ const selected=()=>root.DopamineRefonteFeed?.selected?.()==='friends';
+ const current=()=>{const v=$('view-feed');return !!v&&!v.hidden&&!v.classList.contains('hidden')&&selected();};
+ const posts=()=>{try{return typeof dopamineFeedState!=='undefined'&&Array.isArray(dopamineFeedState.posts)?dopamineFeedState.posts:[];}catch(_){return [];}};
+ let inFlight=false,last=0,previous='',generation=0;
+ function note(){
+   if(!current())return;
+   const box=$('ad31-feed-empty');if(!box)return;
+   const ids=root.DopamineRefonteFeed?.friendIds?.()||new Set();
+   const n=posts().filter(p=>ids.has(String(p.user_id))&&p.audience==='community').length;
+   if(n){$('v941-friends-note')?.remove();return;}
+   let hint=$('v941-friends-note');if(!hint){
+     hint=doc.createElement('div');hint.id='v941-friends-note';
+     hint.style.cssText='max-width:640px;margin:12px auto;padding:12px;background:#10293e;color:#dcebf7;border:1px solid #496980;border-radius:10px;font-size:.84rem;line-height:1.55';
+     const message=doc.createElement('p');message.style.margin='0 0 9px';hint.append(message);
+     const btn=doc.createElement('button');btn.type='button';btn.className='df-btn';
+     btn.textContent='Revérifier les publications';btn.addEventListener('click',()=>refresh(true));hint.append(btn);box.append(hint);
+   }
+   const error=$('dopamine-feed-content')?.querySelector('.df-error');
+   hint.querySelector('p').textContent=error
+    ? 'Le Fil ne peut pas lire les publications. Vérifie la connexion et les permissions Supabase.'
+    : !ids.size
+    ? 'Aucun ami confirmé sur ce compte. Accepte une demande d’amitié pour retrouver les sorties partagées.'
+    : 'Aucune publication accessible parmi tes amis pour le moment. Une sortie doit apparaître même si son auteur a couru seul : sa visibilité et les autorisations du Fil sont à vérifier.';
+ }
+ async function refresh(force=false){
+   const uid=owner();if(!uid||!current()||inFlight)return false;
+   if(!force&&previous===uid&&Date.now()-last<20000){note();return true;}
+   inFlight=true;previous=uid;last=Date.now();const run=++generation;
+   try{
+     const S=root.DopamineSourceIsolation;if(!S)throw Error('Connexion sécurisée indisponible.');
+     const ctx=S.capture();await S.verify(ctx);S.assert(ctx);
+     if(owner()!==uid||ctx.owner!==uid)return false;
+     root.DopamineRefonteFeed?.refresh?.();
+     await root.refreshDopamineFeed?.();
+     if(owner()!==uid||run!==generation)return false;
+     root.DopamineRefonteFeed?.onContentRendered?.();
+     root.setTimeout(note,150);
+     return true;
+   }catch(e){if(owner()===uid)console.warn('Fil des amis : vérification indisponible',e?.message||e);root.setTimeout(note,150);return false;}
+   finally{inFlight=false;}
+ }
+ function start(){
+   doc.addEventListener('click',e=>{
+     if(e.target?.closest?.('[data-ad31-feed-tab="friends"]'))root.setTimeout(()=>refresh(true),180);
+     else if(e.target?.closest?.('#nav-feed'))root.setTimeout(()=>refresh(false),270);
+   },true);
+   root.addEventListener('focus',()=>{if(current())root.setTimeout(()=>refresh(false),120);});
+   root.addEventListener('dopamine:auth-changed',()=>{generation++;last=0;previous='';inFlight=false;$('v941-friends-note')?.remove();});
+   doc.addEventListener('dopamine:feed-refreshed',()=>root.setTimeout(note,150));
+   if(current())root.setTimeout(()=>refresh(),250);
+ }
+ root.DopamineFriendsRefreshV941=Object.freeze({refresh,note});
+ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',start,{once:true});else start();
+})(window,document);
+</script>
+
 </body>
 </html>
