@@ -5647,7 +5647,7 @@ const newSession = {
     athleteCount: act.athlete_count ?? 0, prCount: act.pr_count ?? 0, achievementCount: act.achievement_count ?? 0
   }
 };
-      if (typeof calculateSessionXp === 'function') newSession.xp = calculateSessionXp({ sport, isCompetition: false, durationMinutes: newSession.durationMinutes, distanceKm, elevation });
+      if (typeof calculateSessionXp === 'function') newSession.xp = calculateSessionXp({ sport, isCompetition: false, durationMinutes: newSession.durationMinutes, distanceKm, elevationM: elevation });
       if (typeof updateSessionDerivedMetrics === 'function') updateSessionDerivedMetrics(newSession);
       appData.sessionsHistory.unshift(newSession);
       importedCount++;
@@ -5757,21 +5757,116 @@ function simulateApiSync(platformName = 'Strava') {
       reader.readAsText(file);
     }
 
+    const DOPAMINE_XP_RECALC_VERSION = 'dopamine-xp-all-history-2026-12-v1';
+    function dopamineTrophyXpTotal() {
+      const ids = new Set();
+      return (Array.isArray(appData.trophies) ? appData.trophies : []).reduce((total, t) => {
+        if (!t || !t.unlocked || !t.id || ids.has(String(t.id))) return total;
+        ids.add(String(t.id));
+        return total + Math.max(0,Number(t.xp)||0);
+      },0);
+    }
     function getTotalEarnedXp() {
-      const sessionsXp = (Array.isArray(appData.sessionsHistory) ? appData.sessionsHistory : [])
-        .reduce((sum, session) => sum + Math.max(0, Number(session.xp) || 0), 0);
-      return Math.max(0, Number(appData.xpBaseTotal) || 0) + sessionsXp;
+      return (Array.isArray(appData.sessionsHistory)?appData.sessionsHistory:[])
+        .reduce((n,s)=>n+Math.max(0,Number(s?.xp)||0),dopamineTrophyXpTotal());
     }
-
     function ensureXpBaseline() {
-      if (Number.isFinite(Number(appData.xpBaseTotal))) return;
-      const currentTotal = Math.max(0, (Math.max(1, Number(appData.level) || 1) - 1) * 500 +
-        Math.max(0, Number(appData.xp) || 0));
-      const sessionXp = (Array.isArray(appData.sessionsHistory) ? appData.sessionsHistory : [])
-        .reduce((sum, session) => sum + Math.max(0, Number(session.xp) || 0), 0);
-      appData.xpBaseTotal = Math.max(0, currentTotal - sessionXp);
+      // Ne jamais recycler les anciens niveaux XP : décision de recalcul total.
+      appData.xpBaseTotal = dopamineTrophyXpTotal();
     }
-function resetManualRpeV46(sport){const el=document.getElementById(`${sport}-rpe-slider`);if(el){el.value=5;updateRPEValue(sport,5);}}
+    function dopamineRecalcInput(s) {
+      const competition = s.is_competition===true || s.isCompetition===true ||
+        s.type==='competition' || s.sport==='competition' || !!s.competitionDetails;
+      const raw = String(s.discipline || s.sport || s.sport_type || s.type || '').toLowerCase();
+      const sport = competition ? 'competition' : /natation|swim/.test(raw) ? 'natation' :
+        /velo|vélo|bike|cycl|ride|gravel/.test(raw) ? 'velo' : /course|running|run|trail/.test(raw) ? 'course' :
+        /marche|rando|hike|walk/.test(raw) ? 'marche' : /hiit|crossfit/.test(raw) ? 'hiit' : 'autres';
+      const minutes = typeof getSessionDurationMinutes==='function' ? getSessionDurationMinutes(s) : Number(s.durationMinutes)||0;
+      const directKm = s.competitionDetails?.totalDistanceKm ?? s.distanceKm;
+      const distance = directKm!==null && directKm!=='' && Number.isFinite(Number(directKm)) ?
+        Number(directKm) : (typeof getSessionDistanceKm==='function' ? getSessionDistanceKm(s) : 0);
+      const elevation = s.competitionDetails?.totalElevationM ?? s.elevationM ?? s.elevation ??
+        s.dplus ?? s.denivele ?? s.ascent ?? s.totalElevationGain ?? s.stravaSummary?.totalElevationGain ?? 0;
+      const bpm = s.averageBpm ?? s.averageHeartrate ?? s.average_heartrate ?? s.bpm ??
+        s.stravaSummary?.averageHeartrate ?? 0;
+      return { sport, isCompetition:competition, durationMinutes:Math.max(0,Number(minutes)||0),
+        distanceKm:Math.max(0,Number(distance)||0), elevationM:Math.max(0,Number(String(elevation).replace(',','.'))||0),
+        averageBpm:Math.max(0,Number(bpm)||0) };
+    }
+    function dopamineRecalcPriority(s) {
+      const src=[s?.source,s?.importPlatform,s?.provenance?.kind,s?.deviceAttribution?.manufacturer,
+        s?.provenance?.deviceAttribution?.manufacturer].join(' ').toLowerCase();
+      return /garmin/.test(src)?500:/zwift/.test(src)?450:/strava/.test(src)?300:/direct_import|original_device_file/.test(src)?400:100;
+    }
+    function dopamineRecalcKeys(s) {
+      const out=[];
+      const add=(prefix,v)=>{if(v!==null&&v!==undefined&&String(v).trim())out.push(prefix+':'+String(v).trim());};
+      add('garmin',s.garminActivityId || s.sourceLinks?.garmin?.id || s.provenance?.garminActivityId);
+      add('strava',s.stravaActivityId || s.strava_id || s.stravaId ||
+        s.sourceLinks?.strava?.id || s.stravaSummary?.id);
+      add('zwift',s.zwiftActivityId || s.sourceLinks?.zwift?.id);
+      add('file',s.importFingerprint || s.provenance?.fileSha256);
+      add('local',s.id);
+      return out;
+    }
+    function dopamineRecalcStart(s) {
+      const raw=s.startDate || s.start_date || s.startDateLocal ||
+        ((s.date && (s.startTime || s.time)) ? String(s.date).slice(0,10)+'T'+String(s.startTime || s.time) : '');
+      const ms=raw?Date.parse(raw):NaN;
+      return Number.isFinite(ms)?ms:null;
+    }
+    function dopamineRecalcSameWorkout(a,b) {
+      if(dopamineRecalcPriority(a)<=100 || dopamineRecalcPriority(b)<=100)return false;
+      const x=dopamineRecalcInput(a),y=dopamineRecalcInput(b);
+      if(x.sport!==y.sport || x.isCompetition || y.isCompetition)return false;
+      const startA=dopamineRecalcStart(a),startB=dopamineRecalcStart(b);
+      if(startA===null||startB===null||Math.abs(startA-startB)>60000)return false;
+      if(x.durationMinutes<=0||y.durationMinutes<=0||
+        Math.abs(x.durationMinutes-y.durationMinutes)>Math.max(.75,x.durationMinutes*.015))return false;
+      return Math.abs(x.distanceKm-y.distanceKm)<=Math.max(.06,x.distanceKm*.01);
+    }
+    function dopamineRecalculateEverySessionXp() {
+      if(!Array.isArray(appData.sessionsHistory))appData.sessionsHistory=[];
+      const sessions=appData.sessionsHistory.filter(s=>s && typeof s==='object');
+      if(!appData.xpMigrationBackup || appData.xpMigrationBackup.version!==DOPAMINE_XP_RECALC_VERSION){
+        appData.xpMigrationBackup={version:DOPAMINE_XP_RECALC_VERSION,level:Number(appData.level)||1,
+          xp:Number(appData.xp)||0,base:Number(appData.xpBaseTotal)||0,createdAt:new Date().toISOString()};
+      }
+      const linked=new Set();
+      sessions.forEach(s=>{
+        if(!(s.is_competition||s.type==='competition'||s.sport==='competition'||s.competitionDetails))return;
+        const obj=s.competitionDetails?.linkedActivities;
+        if(!obj||typeof obj!=='object')return;
+        Object.values(obj).forEach(id=>{if(id!=null&&String(id)!==String(s.id))linked.add(String(id));});
+      });
+      const seen=new Set(),recent=new Map();
+      const sportTotals={natation:0,velo:0,course:0,marche:0,hiit:0,autres:0,competition:0};
+      let duplicates=0,missingDuration=0;
+      const ordered=sessions.map((s,i)=>({s,i})).sort((a,b)=>dopamineRecalcPriority(b.s)-dopamineRecalcPriority(a.s)||a.i-b.i);
+      ordered.forEach(({s})=>{
+        const metrics=dopamineRecalcInput(s), keys=dopamineRecalcKeys(s);
+        if(s.xpOriginalBeforeRecalc===undefined)s.xpOriginalBeforeRecalc=Math.max(0,Number(s.xp)||0);
+        const first=keys.some(k=>seen.has(k));
+        const start=dopamineRecalcStart(s);
+        const day=start===null?'':new Date(start).toISOString().slice(0,10);
+        const bucket=metrics.sport+':'+day;
+        const prior=day?(recent.get(bucket)||[]):[];
+        const fuzzy=!first && prior.some(p=>dopamineRecalcSameWorkout(p,s));
+        const child=s.id!=null && !metrics.isCompetition && linked.has(String(s.id));
+        const duplicate=first||fuzzy||child;
+        if(duplicate){s.xp=0;s.xpRecalcExcludedReason=child?'linked-competition':'duplicate';duplicates++;}
+        else if(metrics.durationMinutes<=0){s.xp=0;s.xpRecalcExcludedReason='missing-duration';missingDuration++;}
+        else{s.xp=calculateSessionXp(metrics);delete s.xpRecalcExcludedReason;sportTotals[metrics.sport]+=s.xp;}
+        s.xpFormulaVersion=DOPAMINE_XP_RECALC_VERSION;
+        keys.forEach(k=>seen.add(k));
+        if(day&&!duplicate&&metrics.durationMinutes>0){prior.push(s);recent.set(bucket,prior);}
+      });
+      appData.xpBySport=sportTotals;
+      appData.xpBaseTotal=dopamineTrophyXpTotal();
+      appData.xpRecalcSummary={version:DOPAMINE_XP_RECALC_VERSION,sessionCount:sessions.length,
+        duplicates,missingDuration,updatedAt:new Date().toISOString()};
+    }
+    function resetManualRpeV46(sport){const el=document.getElementById(`${sport}-rpe-slider`);if(el){el.value=5;updateRPEValue(sport,5);}}
 function resetActiveForm(sport) {
   const inputs = document.querySelectorAll(`#view-${sport} input, #view-${sport} textarea`);
   inputs.forEach(input => { input.value = ''; });
@@ -5784,7 +5879,7 @@ function resetActiveForm(sport) {
   resetManualRpeV46(sport);
 }
     function recalculateXpFromHistory() {
-      ensureXpBaseline();
+      dopamineRecalculateEverySessionXp();
       const totalXp = getTotalEarnedXp();
       appData.level = Math.floor(totalXp / 500) + 1;
       appData.xp = totalXp % 500;
@@ -5994,6 +6089,16 @@ async function deleteSession(id) {
         { id: 'competition', label: 'Compétition', icon: 'fa-flag-checkered', color: '#ef4444' }
       ];
 
+      let xpNote = document.getElementById('dopamine-xp-history-status');
+      if(!xpNote){
+        xpNote=document.createElement('p');xpNote.id='dopamine-xp-history-status';
+        xpNote.style.cssText='font-size:12px;line-height:1.55;color:var(--text-sub);margin:10px 0;padding:10px 12px;border:1px solid var(--card-border);border-radius:10px';
+        container.parentElement?.insertBefore(xpNote,container);
+      }
+      const recalc=appData.xpRecalcSummary;
+      xpNote.textContent=recalc?.version===DOPAMINE_XP_RECALC_VERSION
+        ? 'XP recalculés sur tout l’historique ('+recalc.sessionCount+' activités ; '+recalc.duplicates+' doublons écartés). Nouveaux seuils des 11 rangs encore à définir.'
+        : 'Recalcul historique des XP en attente de chargement des activités.';
       sports.forEach(s => {
         const val = appData.stats[s.id] || 0;
         const rank = getRankForSport(s.id, val);
@@ -6114,16 +6219,28 @@ function validerLimitesNatation() {
 }
     // XP multi-facteurs : formule validée pour les 6 disciplines + coefficient compétition.
     function calculateSessionXp({ sport, durationMinutes, distanceKm = 0, elevationM = 0, averageBpm = 0, isCompetition = false }) {
-      const coefficients = { natation: 2.0, velo: 1.0, course: 1.5, marche: 0.8, hiit: 1.8, autres: 1.0, competition: 3.0 };
-      const key = isCompetition ? 'competition' : sport;
-      const coefficient = coefficients[key] ?? 1.0;
-      const duration = Math.max(0, Number(durationMinutes) || 0);
-      const distance = Math.max(0, Number(distanceKm) || 0);
-      const elevation = Math.max(0, Number(elevationM) || 0);
-      const bpm = Math.max(0, Number(averageBpm) || 0);
-      return Math.round((duration * coefficient) + (distance * 5) + (elevation * 0.2) + (Math.max(0, bpm - 110) * 0.5));
+      // Barème V1 paramétrable : coefficients par sport, D+ limité et FC relative.
+      const k = String(sport || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      const key = isCompetition || k === 'competition' ? 'competition' :
+        /natation|swim/.test(k) ? 'natation' : /velo|cycl|bike|ride|zwift/.test(k) ? 'velo' :
+        /course|run|trail/.test(k) ? 'course' : /marche|rando|walk|hike/.test(k) ? 'marche' :
+        /hiit|crossfit/.test(k) ? 'hiit' : 'autres';
+      const weights = {
+        natation:[1.55,10,0], velo:[1.10,0.70,0.055], course:[1.40,2.50,0.10],
+        marche:[1.15,2,0.06], hiit:[1.50,0,0], autres:[1.25,0,0], competition:[1.50,2,0.08]
+      }[key];
+      const time = Math.max(0,Number(durationMinutes)||0), dist = Math.max(0,Number(distanceKm)||0);
+      if (!Number.isFinite(time) || time <= 0) return 0;
+      const elev = Math.min(Math.max(0,Number(elevationM)||0),time*12);
+      const profile = appData?.user || {};
+      const max = Number(key === 'course' ? (profile.fcmaxCourse || profile.fcMaxCourse) :
+        key === 'velo' ? (profile.fcmaxVelo || profile.fcMaxVelo) :
+        key === 'natation' ? (profile.fcmaxNatation || profile.fcMaxNatation) : (profile.fcMax || profile.fcmax));
+      const bpm = Number(averageBpm);
+      const heart = Number.isFinite(max) && max>=135 && max<=235 && Number.isFinite(bpm) &&
+        bpm>=50 && bpm<=max ? Math.min(12,Math.max(0,(bpm/max-0.60)*35)) : 0;
+      return Math.max(0,Math.round(time*weights[0]+dist*weights[1]+elev*weights[2]+heart));
     }
-
     function syncActivityDuration(sport) {
       // Natation conserve ses identifiants historiques h/m/s ; les autres sports utilisent hours/minutes/seconds.
       const parts = sport === 'natation'
