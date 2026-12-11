@@ -28147,7 +28147,7 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
    btn.innerHTML='<i class="fa-solid fa-clipboard-check" aria-hidden="true"></i> À contrôler <span id="d910-review-count"></span>';
    bar.append(btn);
    const mobile=make('section',null);mobile.id='d910-review-mobile';mobile.hidden=true;
-   mobile.innerHTML='<h3>Segments à contrôler · lecture seule</h3><p class="p910-help">Sur téléphone, consulte les propositions. La validation, la correction du tracé et le refus sont réservés à l’ordinateur.</p><div id="d910-review-mobile-list"></div><button type="button" class="dcs-button" id="d910-mobile-back">Retour à la carte</button>';
+   mobile.innerHTML='<h3>Segments à contrôler</h3><p class="p910-help">Modération et corrections disponibles sur téléphone selon les droits du compte.</p><div id="d910-review-mobile-list"></div><button type="button" class="dcs-button" id="d910-mobile-back">Retour à la carte</button>';
    const nav=$('d99-tab-explore')?.closest('.d99-nav');nav?.after(mobile);
    const update=()=>{btn.hidden=!reviewPermission();};update();new MutationObserver(update).observe(original,{attributes:true,attributeFilter:['hidden']});
    const reset=()=>{mobile.hidden=true;$('view-gps')?.removeAttribute('data-d910-mobile-review');btn.classList.remove('is-active');btn.setAttribute('aria-pressed','false');};
@@ -28155,12 +28155,7 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
    $('d910-mobile-back')?.addEventListener('click',()=>{$('d99-tab-explore')?.click();reset();});
    btn.addEventListener('click',async()=>{
       if(!reviewPermission())return;
-      if(root.matchMedia('(max-width:850px)').matches){
-        mobile.hidden=false;$('view-gps').dataset.d910MobileReview='1';
-        btn.classList.add('is-active');btn.setAttribute('aria-pressed','true');
-        $('d99-tab-explore')?.classList.remove('is-active');$('d99-tab-mine')?.classList.remove('is-active');
-        await readOnlyReview();return;
-      }
+      /* Les modérateurs utilisent la même file de validation sur mobile et ordinateur. */
       reset();original.click();setTimeout(()=>{if(!$('dcs-reviewer-panel')?.hidden){btn.classList.add('is-active');btn.setAttribute('aria-pressed','true');}},250);
    });
    $('dcs-reviewer-close')?.addEventListener('click',reset);
@@ -28194,13 +28189,13 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
      if(action.value==='approve'&&CHECKS.some(([id])=>!$('p910-check-'+id)?.checked)){
        e.preventDefault();e.stopImmediatePropagation();$('dcs-moderation-status').textContent='Confirme les six contrôles avant d’approuver le segment.';return;
      }
-     if(root.matchMedia('(max-width:850px)').matches){e.preventDefault();e.stopImmediatePropagation();$('dcs-moderation-status').textContent='Décision réservée à l’ordinateur.';}
+     // Les decisions restent controlees par les roles, TOTP et la RPC Supabase sur tous les ecrans.
    },true);
    update();
  }
  function mobileBlock(){
-  const controls=['dcs-create-toggle','dcs-edit-trace','dcs-edit-info'];
-  const refresh=()=>{const mobile=root.matchMedia('(max-width:850px)').matches;for(const id of controls){const b=$(id);if(!b)continue;if(mobile){b.dataset.p910Disabled='1';b.title='Pour dessiner ou modifier un segment, utilise un ordinateur.';if(id==='dcs-create-toggle')b.disabled=true;}else{delete b.dataset.p910Disabled;if(id==='dcs-create-toggle')b.disabled=false;}}};
+  const controls=['dcs-create-toggle'];
+  const refresh=()=>{const mobile=root.matchMedia('(max-width:850px)').matches;for(const id of controls){const b=$(id);if(!b)continue;if(mobile){b.dataset.p910Disabled='1';b.title='La creation manuelle reste reservee a l ordinateur.';if(id==='dcs-create-toggle')b.disabled=true;}else{delete b.dataset.p910Disabled;if(id==='dcs-create-toggle')b.disabled=false;}}};
   for(const id of controls)$(id)?.addEventListener('click',e=>{if(root.matchMedia('(max-width:850px)').matches){e.preventDefault();e.stopImmediatePropagation();}},true);
   root.addEventListener('resize',refresh);refresh();
  }
@@ -29830,6 +29825,14 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
 #v923-preview-controls[data-v927-direction="B_A"] #v923-start::-moz-range-thumb{background:#ef4444!important}
 #v923-preview-controls[data-v927-direction="B_A"] #v923-end::-moz-range-thumb{background:#22c55e!important}
 
+
+/* V9.29 - same moderator controls on smartphone / PC. */
+.v929-own-title-editor,.v929-inline-edit{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.v929-own-title-editor input,.v929-inline-edit input{flex:1;min-width:170px;max-width:100%;padding:10px;border:1px solid #6b90aa;background:#0b2031;border-radius:8px;color:#f6fbff;font-size:14px}
+.v929-own-title-editor button,.v929-inline-edit button{border:1px solid #6691ab;background:#244258;color:#f7fdff;border-radius:8px;padding:10px 12px;min-height:42px;cursor:pointer}
+.v929-own-title-editor{width:100%;border-top:1px solid #37566e;padding-top:10px}
+.v927-pair-line-entry{padding:7px 0;border-bottom:1px solid #2d4b60}
+@media(max-width:767px){.v927-moderation-dialog{height:100dvh;max-height:100dvh;width:100vw;max-width:100vw;border-radius:0}.v927-mod-content{padding:8px;grid-template-columns:minmax(0,1fr)}.v927-mod-header,.v927-mod-bottom{padding:10px 12px}.v927-mod-actions{display:grid;grid-template-columns:minmax(0,1fr)}.v927-mod-actions>button,.v929-own-title-editor button{width:100%;min-height:46px;font-size:14px}.v927-mod-actions textarea,.v929-own-title-editor input,.v929-inline-edit input{width:100%;min-width:0}.v927-mod-list{max-height:150px}.v927-mod-compare{grid-template-columns:minmax(0,1fr)}.v927-mod-map{height:240px}}
 </style>
 
 <script id="dopamine-v927-paired-creator">
@@ -30018,7 +30021,21 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
      if(pr.error)throw pr.error;if(lock!==owner()+'|'+sessionId()||!group.isConnected)return;
      for(const pair of rows){const line=elem('div',null,'v927-pair-line');line.append(elem('strong','Paire · '+(pair.submission_status||'en attente')));
        const dirs=(pr.data||[]).filter(p=>p.pair_id===pair.id).sort((a,b)=>a.direction.localeCompare(b.direction));
-       for(const entry of dirs)line.append(elem('div',(entry.direction==='A_B'?'A → B':'B → A')+' · '+entry.title+' · '+(Number(entry.distance_m)/1000).toLocaleString('fr-FR',{maximumFractionDigits:2})+' km · '+entry.review_status+' · aucun chrono public'));
+       for(const entry of dirs){
+         const item=elem('div',null,'v927-pair-line-entry');
+         item.append(elem('div',(entry.direction==='A_B'?'A → B':'B → A')+' · '+entry.title+' · '+(Number(entry.distance_m)/1000).toLocaleString('fr-FR',{maximumFractionDigits:2})+' km · '+entry.review_status+' · aucun chrono public'));
+         if(['pending','needs_changes'].includes(entry.review_status)){
+           const actions=elem('div',null,'v929-inline-edit');const edit=elem('button','Modifier le nom');edit.type='button';
+           edit.onclick=()=>{actions.replaceChildren();const name=elem('input');name.type='text';name.maxLength=100;name.value=entry.title;name.setAttribute('aria-label','Nouveau nom du segment');
+             const save=elem('button','Enregistrer');save.type='button';const cancel=elem('button','Annuler');cancel.type='button';const hint=elem('span',null,'v929-edit-status');
+             cancel.onclick=()=>actions.replaceChildren(edit);
+             save.onclick=async()=>{const title=name.value.trim();if(title.length<3||title.length>100){hint.textContent='Nom entre 3 et 100 caracteres.';return;}
+               save.disabled=true;hint.textContent='Enregistrement...';try{const result=await c.rpc('dcs_update_own_pair_title_v929',{p_proposal_id:entry.id,p_title:title});if(result.error)throw result.error;
+                 if(result.data?.ok!==true)throw Error('Enregistrement non confirme');if(owner()!==uid||sessionId()!==id)return;doc.dispatchEvent(new Event('dopamine:segment-review-updated'));await updateEffortsPairs();}
+               catch(error){hint.textContent='Echec : '+String(error?.message||error).slice(0,160);}finally{save.disabled=false;}};
+             actions.append(name,save,cancel,hint);name.focus();};actions.append(edit);item.append(actions);
+         }line.append(item);
+       }
        group.append(line);
      }
    }catch(error){if(group.isConnected)group.append(elem('p','Lecture des segments privés indisponible : '+String(error.message||error).slice(0,160)));}
@@ -30044,7 +30061,7 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
  const uid=()=>String((typeof activeUserId!=='undefined'?activeUserId:'')||'');
  const colors={A_B:'#eaa13f',B_A:'#847bff'};
  const statusNames={pending:'En attente',needs_changes:'Corrections demandées',approved:'Validé (non publié)',rejected:'Refusé',withdrawn:'Retiré'};
- let dlg=null,list=null,detail=null,info=null,rows=[],proposals=[],alerts=[],selectedPairId='',dir='A_B',seq=0,renderVersion=0,maps=[],busy=false,reviewer=false;
+ let dlg=null,list=null,detail=null,info=null,rows=[],proposals=[],alerts=[],selectedPairId='',dir='A_B',seq=0,renderVersion=0,maps=[],busy=false,reviewer=false,reviewerRole='';
  function cleanPoints(raw){return Array.isArray(raw)?raw.filter(p=>Array.isArray(p)&&p.length>=2&&Number.isFinite(Number(p[0]))&&Number.isFinite(Number(p[1]))&&Math.abs(Number(p[0]))<=90&&Math.abs(Number(p[1]))<=180).map(p=>[Number(p[0]),Number(p[1])]):[];}
  function km(m){return Number.isFinite(Number(m))?(Number(m)/1000).toLocaleString('fr-FR',{maximumFractionDigits:2})+' km':'—';}
  function message(t,error=false){if(!info)return;info.textContent=t;info.style.color=error?'#ffb8ae':'#cfeeff';}
@@ -30061,7 +30078,8 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
  async function auth(){const c=db(),id=uid();if(!id||!c?.auth)return false;
    const r=await c.auth.getUser();if(r.error||String(r.data?.user?.id||'')!==id)return false;
    const role=await c.from('dopamine_segment_reviewers').select('role').eq('user_id',id).maybeSingle();
-   return !role.error&&['admin','moderator','validator'].includes(String(role.data?.role||''));
+   reviewerRole=role.error?'':String(role.data?.role||'');
+   return ['admin','moderator','validator'].includes(reviewerRole);
  }
  async function load(){if(!dlg?.open)return;const token=++seq,c=db(),id=uid();list.replaceChildren(E('p','Chargement des dossiers…'));detail.replaceChildren();dismantleMaps();
    try{
@@ -30100,14 +30118,16 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
    if(chosen.review_note)block.append(E('p','Dernière observation : '+chosen.review_note));
    return block;
  }
- function makeReviewActions(pr){const wrap=E('section',null,'v927-mod-actions');if(!pr)return wrap;
+ function makeReviewActions(pr,pair){const wrap=E('section',null,'v927-mod-actions');if(!pr)return wrap;
+   const own=String(pair?.created_by||'')===uid();
+   if(own)wrap.append(E('small',reviewerRole==='admin'?'Compte administrateur : decisions sur tes propres segments avec justification obligatoire de 20 caracteres, historique conserve.':'Un moderateur ne peut pas traiter ses propres segments.'));
    const description=E('span',(pr.direction==='A_B'?'A → B':'B → A')+' · '+(statusNames[pr.review_status]||pr.review_status));wrap.append(description);
-   const note=E('textarea');note.placeholder='Motif (obligatoire en cas de refus ou de correction)';note.maxLength=1200;note.setAttribute('aria-label','Justification de la décision');wrap.append(note);
+   const note=E('textarea');note.placeholder=own&&reviewerRole==='admin'?'Motif obligatoire (20 caracteres minimum pour ton propre segment)':'Motif obligatoire en cas de refus ou de correction';note.maxLength=1200;note.setAttribute('aria-label','Justification de la décision');wrap.append(note);
    for(const [text,act,cls] of [['Approuver ce sens','approve','primary'],['Demander correction','needs_changes',''],['Refuser ce sens','reject','danger']]){
-     const b=E('button',text,cls);b.type='button';b.disabled=!['pending','needs_changes'].includes(pr.review_status);
+     const b=E('button',text,cls);b.type='button';b.disabled=!['pending','needs_changes'].includes(pr.review_status)||(own&&reviewerRole!=='admin');
      b.onclick=async()=>{
        if(busy||!['pending','needs_changes'].includes(pr.review_status))return;
-       const reason=note.value.trim();if(act!=='approve'&&reason.length<5){message('Une justification d’au moins cinq caractères est requise.',true);note.focus();return;}
+       const reason=note.value.trim();if(own&&reason.length<20){message('Administrateur : justification de 20 caracteres minimum pour ton propre segment.',true);note.focus();return;}if(act!=='approve'&&reason.length<5){message('Une justification d’au moins cinq caractères est requise.',true);note.focus();return;}
        if(!root.confirm('Décision sur '+(pr.direction==='A_B'?'A → B':'B → A')+' uniquement : '+text+' ?\nCette action ne publie PAS le segment.'))return;
        busy=true;wrap.querySelectorAll('button').forEach(x=>x.disabled=true);message('Décision de modération en cours…');
        try{
@@ -30120,6 +30140,14 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
        }catch(error){message('Décision impossible : '+String(error?.message||error).slice(0,230),true);wrap.querySelectorAll('button').forEach(x=>x.disabled=false);}
        finally{busy=false;}
      };wrap.append(b);
+   }
+   if(own&&['pending','needs_changes'].includes(pr.review_status)){
+     const editor=E('div',null,'v929-own-title-editor');const name=E('input');name.type='text';name.maxLength=100;name.value=String(pr.title||'');name.setAttribute('aria-label','Nom du segment a corriger');
+     const save=E('button','Modifier le nom');save.type='button';
+     save.onclick=async()=>{if(busy)return;const title=name.value.trim();if(title.length<3||title.length>100){message('Le nom doit contenir entre 3 et 100 caracteres.',true);return;}
+       busy=true;save.disabled=true;try{const c=db();if(!await auth())throw Error('Connexion expiree.');const result=await c.rpc('dcs_update_own_pair_title_v929',{p_proposal_id:pr.id,p_title:title});if(result.error)throw result.error;if(result.data?.ok!==true)throw Error('Modification non confirmee');message('Nom enregistre : nouvelle validation requise.');await load();}
+       catch(err){message('Modification impossible : '+String(err?.message||err).slice(0,200),true);}finally{busy=false;save.disabled=false;}};
+     editor.append(E('span','Corriger le nom avant decision :'),name,save);wrap.append(editor);
    }
    return wrap;
  }
@@ -30166,10 +30194,10 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
    if(matches.length){analysis.append(E('strong',matches.length+' rapprochement(s) GPS à examiner.'));for(const a of matches.slice(0,12)){
      const d=a.comparison_details||{};analysis.append(E('p','Motif '+a.match_kind+' · sens '+a.direction_relation+' · couverture du nouveau tracé '+Math.round(Number(d.coverageNew||a.overlap_ratio||0)*100)+' % · couverture existante '+Math.round(Number(d.coverageExisting||0)*100)+' % · rapport de longueurs '+String(d.lengthRatio||'—')+'. Aucun refus automatique.'));
    }}else analysis.append(E('p','Aucun segment privé similaire détecté. Vérifie néanmoins le profil, la sécurité routière et les éventuels segments publics.'));
-   detail.append(analysis);detail.append(makeReviewActions(proposed));detail.append(E('p','Le contrôle d’origine du fichier FIT reste à certifier côté serveur avant toute publication communautaire. Une approbation ici ne crée pas de segment public.'));
+   detail.append(analysis);detail.append(makeReviewActions(proposed,right));detail.append(E('p','Le contrôle d’origine du fichier FIT reste à certifier côté serveur avant toute publication communautaire. Une approbation ici ne crée pas de segment public.'));
    const renderToken=renderVersion;drawMaps(previous,proposed,renderToken,existingDir);
  }
- async function open(){if(root.matchMedia?.('(max-width:767px)')?.matches)return;
+ async function open(){
    build();if(!dlg.open)dlg.showModal();await load();
  }
  function init(){build();
@@ -30177,7 +30205,7 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
      const b=E('button','Comparer les segments jumelés','v927-mod-launch');b.id='v927-mod-launch';b.type='button';b.hidden=true;b.onclick=open;nav.append(b);
      const toggle=$('dcs-reviewer-toggle');const sync=()=>{b.hidden=!!toggle?.hidden;};if(toggle)new MutationObserver(sync).observe(toggle,{attributes:true,attributeFilter:['hidden','style']});sync();
    }
-   $('d910-tab-review')?.addEventListener('click',()=>setTimeout(()=>{if(!root.matchMedia?.('(max-width:767px)')?.matches)open();},90));
+   // La file classique s ouvre via « A controler » ; les paires via le bouton dedie.
    doc.addEventListener('dopamine:v927-pair-submitted',()=>{if(dlg?.open)load();});
  }
  if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',init,{once:true});else init();
