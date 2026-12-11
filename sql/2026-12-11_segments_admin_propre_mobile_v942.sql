@@ -57,6 +57,22 @@ begin
  if v_proposal.direction not in ('A_B','B_A') then
    raise exception 'Direction invalide.' using errcode='22023';
  end if;
+ if p_action='approve' then
+   if length(btrim(coalesce(v_proposal.title,'')))<3 then
+     raise exception 'Titre trop court pour validation.' using errcode='22023';
+   end if;
+   if v_pair.sport not in ('course','velo') or
+      (v_pair.sport='course' and (v_proposal.distance_m<300 or v_proposal.distance_m>42200)) or
+      (v_pair.sport='velo' and (v_proposal.distance_m<500 or v_proposal.distance_m>150000)) or v_proposal.distance_m is null then
+     raise exception 'Distance hors limites pour la discipline.' using errcode='22023';
+   end if;
+   if jsonb_typeof(to_jsonb(v_proposal.points)) is distinct from 'array' then
+     raise exception 'Trace GPS invalide.' using errcode='22023';
+   end if;
+   if jsonb_array_length(to_jsonb(v_proposal.points))<2 then
+     raise exception 'Le trace GPS doit comporter au moins deux points.' using errcode='22023';
+   end if;
+ end if;
  v_new_status := case p_action when 'approve' then 'approved' when 'needs_changes' then 'needs_changes' else 'rejected' end;
  update public.dopamine_segment_pair_proposals
   set review_status=v_new_status,review_note=v_note,reviewed_at=now()
@@ -108,6 +124,20 @@ begin
    raise exception 'Revision modifiee : recharge la fiche segment.' using errcode='40001';
  end if;
  if p_action='approve' then
+   if length(btrim(coalesce(v_segment.title,'')))<3 then
+     raise exception 'Titre trop court pour validation.' using errcode='22023';
+   end if;
+   if v_segment.sport not in ('course','velo') or
+      (v_segment.sport='course' and (v_segment.distance_m<300 or v_segment.distance_m>42200)) or
+      (v_segment.sport='velo' and (v_segment.distance_m<500 or v_segment.distance_m>150000)) or v_segment.distance_m is null then
+     raise exception 'Distance hors limites pour la discipline.' using errcode='22023';
+   end if;
+   if jsonb_typeof(to_jsonb(v_segment.points)) is distinct from 'array' then
+     raise exception 'Trace GPS invalide.' using errcode='22023';
+   end if;
+   if jsonb_array_length(to_jsonb(v_segment.points))<2 then
+     raise exception 'Le trace GPS doit comporter au moins deux points.' using errcode='22023';
+   end if;
    foreach v_check in array array['name','distance','points','danger','privacy','duplicates'] loop
      if coalesce(p_checks ->> v_check,'false')<>'true' then
        raise exception 'Les six controles sont obligatoires pour approuver.' using errcode='22023';
