@@ -5,7 +5,7 @@
 <!-- A LA DOPAMINE V9.4.4: Fichier Garmin reutilisable en memoire et complement verifie apres lecture Supabase. -->
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>A LA DOPAMINE - V9.42 | Calendrier, Fil, segments Garmin</title>
+  <title>A LA DOPAMINE - V9.43 | Bilan et medailles</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22%3E%3Crect width=%22128%22 height=%22128%22 rx=%2224%22 fill=%22%230b1422%22/%3E%3Cpath d=%22M68 13 29 70h27l-5 45 48-65H70z%22 fill=%22%23f97316%22 stroke=%22%23ffd08a%22 stroke-width=%223%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
   <script id="dopamine-source-isolation">
@@ -12065,6 +12065,7 @@ function isSessionInBilanPeriod(s, period) {
   const d = new Date(rawDate);
   if (Number.isNaN(d.getTime())) return false;
   const now = new Date();
+  if (period === 'year') return d.getFullYear() === now.getFullYear();
   if (period === 'month') {
     return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
   }
@@ -12101,27 +12102,35 @@ function computePeriodStats(period) {
 }
 
 function getPeriodGoals(period) {
-  appData.periodGoals = appData.periodGoals || {
+  // BIL-04: store targets for each period separately. No fictitious annual target.
+  const defaults = {
     week: { natation: 2, velo: 120, course: 25 },
-    month: { natation: 8, velo: 450, course: 100 }
+    month: { natation: 8, velo: 450, course: 100 },
+    year: { natation: 0, velo: 0, course: 0 }
   };
-  return appData.periodGoals[period] || { natation: 0, velo: 0, course: 0 };
+  if (!appData.periodGoals || typeof appData.periodGoals !== 'object') appData.periodGoals = {};
+  const key = ['week','month','year'].includes(period) ? period : 'week';
+  if (!appData.periodGoals[key] || typeof appData.periodGoals[key] !== 'object') appData.periodGoals[key] = {...defaults[key]};
+  return appData.periodGoals[key];
 }
 
 function setBilanPeriod(period, btnEl) {
-  window.bilanPeriod = period === 'month' ? 'month' : 'week';
-  document.querySelectorAll('#bilan-tab-week, #bilan-tab-month').forEach((b) => b.classList.remove('active'));
-  if (btnEl) btnEl.classList.add('active');
-  else {
-    const activeBtn = document.getElementById(window.bilanPeriod === 'month' ? 'bilan-tab-month' : 'bilan-tab-week');
-    if (activeBtn) activeBtn.classList.add('active');
+  // BIL-01/03: one shared period drives goals, disciplines and the graph.
+  window.bilanPeriod = ['week','month','year'].includes(period) ? period : 'week';
+  document.querySelectorAll('#bilan-tab-week, #bilan-tab-month').forEach((b) => {
+    const active = b.id === (window.bilanPeriod === 'month' ? 'bilan-tab-month' : 'bilan-tab-week') && window.bilanPeriod !== 'year';
+    b.classList.toggle('active',active);
+    b.setAttribute('aria-pressed',String(active));
+  });
+  if (btnEl && btnEl.matches('.ad38-period-choose button')) {
+    btnEl.classList.add('active');
   }
   renderPeriodBilanAndChart();
 }
 
 function editPeriodGoals() {
   const period = window.bilanPeriod || 'week';
-  const periodLabel = period === 'month' ? 'Mois en cours' : 'Semaine en cours';
+  const periodLabel = period === 'year' ? 'Année en cours' : period === 'month' ? 'Mois en cours' : 'Semaine en cours';
   const current = getPeriodGoals(period);
 
   const existing = document.getElementById('period-goals-modal');
@@ -12191,7 +12200,7 @@ function renderPeriodBilanAndChart() {
   const goals = getPeriodGoals(period);
   const titleEl = document.getElementById('goals-period-title');
   if (titleEl) {
-    titleEl.textContent = period === 'month' ? 'Objectifs & bilan — Mois en cours' : 'Objectifs & bilan — Semaine en cours';
+    titleEl.textContent = period === 'year' ? 'Objectifs & Bilan — Année en cours' : period === 'month' ? 'Objectifs & Bilan — Mois en cours' : 'Objectifs & Bilan — Semaine en cours';
   }
   const setGoalRow = (key, val) => {
     const target = Number(goals[key] || 0);
@@ -31507,7 +31516,7 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
   }catch(_){alert('Le Fil Dopamine ne peut pas être ouvert pour cette séance actuellement.');}
  }
  function displayRow(old,s){const id=String(s.id),sport=family(s),[color,icon]=sportStyle[sport]||sportStyle.autres;const row=make('article','ad35-history-row');row.dataset.sessionId=id;row.style.setProperty('--ad35-sport',color);row.title='Double-clique pour consulter la fiche complète';
-  const context=make('div','ad35-h-context');const badge=make('span','ad35-h-dot');badge.append(ico(icon));const when=make('div','ad35-h-when');const day=String(s.date||'Date non renseignée').slice(0,10);when.append(make('span',null,day),make('span','ad35-h-time',clock(s)));const environs=make('div','ad35-h-icons');for(const x of [terrain(s),weather(s)]){if(!x)continue;const i=ico(x[0]);i.title=x[1];i.setAttribute('aria-label',x[1]);environs.append(i);}when.append(environs);context.append(badge,when);
+  const context=make('div','ad35-h-context');const badge=make('span','ad35-h-dot');badge.append(ico(icon));const when=make('div','ad35-h-when');const day=String(s.date||'Date non renseignée').slice(0,10);when.append(make('span',null,day),make('span','ad35-h-time',clock(s)));const environs=make('div','ad35-h-icons');for(const [kind,x] of [['terrain',terrain(s)],['weather',weather(s)]]){if(!x)continue;const i=ico(x[0]);i.classList.add('ad43-h-'+kind);i.title=x[1];i.setAttribute('aria-label',x[1]);environs.append(i);}when.append(environs);context.append(badge,when);
   const title=make('div','ad35-h-title');const name=make('button','ad35-h-name',s.title||'Séance '+sport);name.type='button';name.title='Ouvrir la fiche complète';name.addEventListener('click',e=>{e.stopPropagation();openFull(id);});title.append(name);const srcLabel=labelSource(s);if(srcLabel)title.append(make('span','ad35-h-source',srcLabel));
   const metrics=make('div','ad35-h-metrics');addMetric(metrics,'Temps',elapsed(s));const dist=distanceKm(s);addMetric(metrics,'Distance',dist===null?'—':dist.toLocaleString('fr-FR',{maximumFractionDigits:2})+' km');const elev=elevation(s);addMetric(metrics,'D+',elev===null?'—':Math.round(elev)+' m');const min=durationMinutes(s);let pace='—';if(dist>0&&min>0){if(['course','marche','natation'].includes(sport)){const sec=Math.round(min*60/dist);pace=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')+'/km';}else pace=(dist*60/min).toLocaleString('fr-FR',{maximumFractionDigits:1})+' km/h';}addMetric(metrics,(['course','marche','natation'].includes(sport)?'Allure':'Vitesse'),pace);const hr=bpm(s);addMetric(metrics,'BPM moy.',hr===null?'—':Math.round(hr)+' bpm');const routeSvg=miniMap(s,color);if(routeSvg)metrics.append(routeSvg);
   const actions=make('div','ad35-h-actions');function btn(css,iconname,lab,handler){const b=make('button',css);b.type='button';b.title=lab;b.setAttribute('aria-label',lab);b.append(ico(iconname));b.addEventListener('click',e=>{e.stopPropagation();handler();});actions.append(b);return b;}
@@ -32512,19 +32521,25 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
   bar.replaceChildren();const info=[['natation','Natation','fa-person-swimming','#38bdf8'],['velo','Vélo','fa-person-biking','#fb923c'],['course','CAP','fa-person-running','#22c55e'],['hiit','HIIT','fa-bolt','#c084fc'],['marche','Marche','fa-person-walking','#2dd4bf'],['competition','Compétition','fa-flag-checkered','#f87171']];
   for(const [id,label,icon,color] of info){const v=id==='hiit'?num(stats.hiit)+num(stats.autres):num(stats[id]);if(id==='competition'&&v<=0)continue;const row=el('div','ad38-home-rank'),ic=el('i','fa-solid '+icon);row.style.setProperty('--sport-color',color);row.append(ic,el('span',null,label));const actual=typeof root.getRankForSport==='function'?root.getRankForSport(id,v):null;const ranked=v>0?(actual?.name||document.getElementById('card-rank-'+id)?.textContent?.trim()||'À vérifier'):'Non classé';row.append(el('strong',null,ranked));bar.append(row);}
  }
- let statsPeriodChoice='week';
+ let statsPeriodChoice=window.bilanPeriod||'week';
  function statsRefine(){
   const overview=$('ad35-stats-overview');if(!overview)return;const goals=overview.querySelector('.goals-box'),sports=overview.querySelector('.triathlon-summary-box');if(!goals||!sports)return;
-  overview.prepend(goals);overview.append(sports);
-  let caption=$('ad38-period-caption');if(!caption){caption=el('div','ad38-period-caption');caption.id='ad38-period-caption';const title=sports.querySelector('#ad36-summary-heading');if(title)title.append(caption);else sports.prepend(caption);}
-  const active=goals.querySelector('#bilan-tab-month.active,#bilan-tab-week.active');
-  caption.replaceChildren(el('span',null,'Période :'));
-  const choose=el('div','ad38-period-choose');
+  statsPeriodChoice=window.bilanPeriod||'week';
+  // BIL-01/BIL-02: shared toolbar above both original columns.
+  let shared=$('ad43-bilan-toolbar');
+  if(!shared){shared=el('div','ad43-bilan-toolbar');shared.id='ad43-bilan-toolbar';shared.setAttribute('role','group');shared.setAttribute('aria-label','Période et modification des objectifs');}
+  overview.prepend(goals);overview.append(sports);overview.prepend(shared);
+  let caption=$('ad38-period-caption');if(!caption){caption=el('div','ad38-period-caption');caption.id='ad38-period-caption';}
+  caption.replaceChildren(el('span',null,'Période commune :'));
+  const choose=el('div','ad38-period-choose');choose.setAttribute('role','group');choose.setAttribute('aria-label','Période du bilan et des disciplines');
   for(const [id,title] of [['week','Semaine'],['month','Mois'],['year','Année']]){
    const b=el('button',null,title);b.type='button';b.dataset.period=id;b.classList.toggle('active',statsPeriodChoice===id);
-   b.setAttribute('aria-pressed',String(statsPeriodChoice===id));b.onclick=()=>{statsPeriodChoice=id;statsRefine();};choose.append(b);
+   b.setAttribute('aria-pressed',String(statsPeriodChoice===id));b.onclick=()=>{root.setBilanPeriod(id);};choose.append(b);
   }
   caption.append(choose);
+  shared.append(caption);
+  let change=$('ad43-goals-edit');if(!change){change=el('button','ad43-goals-edit');change.id='ad43-goals-edit';change.type='button';change.innerHTML='<i class="fa-solid fa-pen" aria-hidden="true"></i> Modifier mes objectifs';change.addEventListener('click',()=>root.editPeriodGoals());}
+  shared.append(change);
   // Sport volumes are period-scoped, not lifetime totals mislabeled "Semaine".
   const now=new Date(),dateInPeriod=s=>{const d=new Date(date(s)+'T12:00:00');if(Number.isNaN(d.getTime()))return false;
    if(statsPeriodChoice==='year')return d.getFullYear()===now.getFullYear();
@@ -32559,9 +32574,11 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
    chart.update('none');
   }
   let insight=$('ad38-goals-insight');if(!insight){insight=el('div','ad38-goals-insight');insight.id='ad38-goals-insight';goals.append(insight);}
-  const monthly=active?.id==='bilan-tab-month';const list=canonical().kept.filter(s=>{const dt=Date.parse(date(s)+'T12:00:00');if(!Number.isFinite(dt))return false;const start=new Date();start.setDate(start.getDate()-(monthly?30:7));return dt>=start.getTime()&&dt<=Date.now()+86400000;});
+  // BIL-03: use precisely the same calendar period as both charts and targets.
+  const list=periodSessions;
   const total=list.reduce((n,s)=>n+dur(s),0),distance=list.reduce((n,s)=>n+km(s),0);
-  insight.replaceChildren(el('strong',null,'Ton résumé '+(monthly?'des 30 derniers jours':'de la semaine')),
+  const periodPhrase=statsPeriodChoice==='year'?'de l’année en cours':statsPeriodChoice==='month'?'du mois en cours':'de la semaine en cours';
+  insight.replaceChildren(el('strong',null,'Ton résumé '+periodPhrase),
    el('span',null,list.length+' séance'+(list.length>1?'s':'')+' · '+fmt(distance)+' km · '+fmt(total/60)+' h de sport'));
   const coach=el('span',null,list.length?'Tu construis ta progression avec des entraînements variés. Le Coach détaille la charge plus bas.':'Aucune activité sur cette période. Prépare une prochaine séance à ton rythme.');insight.append(coach);
   const technical=$('ad36-fitness-technical');if(technical){const summary=technical.querySelector(':scope>summary');if(summary)summary.hidden=true;}
@@ -32737,12 +32754,9 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
     const title=goals.querySelector('h2,h3,h4,.card-title-flex');
     if(title)title.after(note);else goals.prepend(note);
   }
-  const goalMonth=!!goals.querySelector('#bilan-tab-month.active');
-  const goalTitle=goalMonth?'mois':'semaine';
-  const sportsPeriod=doc.querySelector('#ad38-period-caption button.active')?.textContent?.trim()?.toLowerCase()||'semaine';
-  const message='Objectifs : '+goalTitle+' · Volumes sportifs : '+sportsPeriod+'. Ces périodes sont réglables indépendamment.';
-  if(note.textContent!==message)note.textContent=message;
-  note.hidden=(goalTitle===sportsPeriod);
+  // BIL-01: no longer show an obsolete warning about independent periods.
+  note.textContent='Objectifs et disciplines synchronisés.';
+  note.hidden=true;
   const insight=byId('ad38-goals-insight');
   if(insight && !insight.dataset.ad39Inline){insight.dataset.ad39Inline='true';}
  }
@@ -34499,5 +34513,163 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
 })(window,document);
 
 </script>
+
+<!-- V9.43 — BIL-01 à BIL-06, T17 et T18 ; MA-D et MA-E restent en attente. -->
+<style id="dopamine-v943-bilan-medals-style">
+/* BIL-01/02 — une seule barre au-dessus des deux blocs, titre et date conservés */
+#view-stats #ad35-stats-overview>.ad43-bilan-toolbar{grid-column:1/-1;order:0;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;min-width:0;padding:10px 12px;border:1px solid #3c5971;border-radius:11px;background:linear-gradient(100deg,#13283b,#101f31);margin-bottom:1px}
+#view-stats #ad43-bilan-toolbar .ad38-period-caption{display:flex;align-items:center;gap:9px;min-width:0;flex-wrap:wrap;font-size:.81rem;font-weight:750;color:#c5deef}
+#view-stats #ad43-bilan-toolbar .ad38-period-choose{margin:0;gap:6px;display:inline-flex;flex-wrap:wrap}
+#view-stats #ad43-bilan-toolbar .ad38-period-choose button{min-height:34px;border-radius:8px;padding:7px 12px;font-size:.8rem}
+#view-stats #ad43-bilan-toolbar .ad38-period-choose button.active{background:#e87829!important;border-color:#ffc084!important;color:#0b1825!important;box-shadow:0 0 0 1px #e8ad75!important}
+#view-stats #ad43-goals-edit{border:1px solid #7c9fb7;color:#f5fbff;background:#194056;border-radius:9px;min-height:36px;padding:8px 13px;font-size:.80rem;font-weight:850;cursor:pointer;white-space:nowrap}
+#view-stats #ad43-goals-edit:hover,#view-stats #ad43-goals-edit:focus-visible{background:#27617f;border-color:#faac6e}
+#view-stats #ad43-goals-edit i{color:#f7b578;margin-right:6px}
+#view-stats .goals-header #bilan-tab-week,#view-stats .goals-header #bilan-tab-month,#view-stats .goals-header button[onclick*="editPeriodGoals"]{display:none!important}
+#view-stats #ad35-stats-overview>.goals-box{order:1!important;min-width:0}
+#view-stats #ad35-stats-overview>.triathlon-summary-box{order:2!important;min-width:0}
+#view-stats #ad35-stats-overview #ad39-goal-period-note{display:none!important}
+@media(max-width:950px){#view-stats #ad35-stats-overview>.ad43-bilan-toolbar{grid-column:1;align-items:stretch}#view-stats #ad43-goals-edit{align-self:flex-start}}
+@media(max-width:490px){#view-stats #ad43-bilan-toolbar .ad38-period-caption{gap:7px}#view-stats #ad43-bilan-toolbar .ad38-period-choose button{padding:7px 9px}#view-stats #ad43-goals-edit{width:100%;white-space:normal}}
+/* BIL-05 — la couleur de sport reste présente même quand ce filtre n'est pas actif. */
+#view-stats .ad36-filter-bar button[data-ad36-filter="natation"],#view-stats .ad36-filter-bar button[data-ad36-filter="natation"].active{background:#11749d!important;color:#fff!important}
+#view-stats .ad36-filter-bar button[data-ad36-filter="velo"],#view-stats .ad36-filter-bar button[data-ad36-filter="velo"].active{background:#b95816!important;color:#fff!important}
+#view-stats .ad36-filter-bar button[data-ad36-filter="course"],#view-stats .ad36-filter-bar button[data-ad36-filter="course"].active{background:#166a47!important;color:#fff!important}
+#view-stats .ad36-filter-bar button[data-ad36-filter="marche"],#view-stats .ad36-filter-bar button[data-ad36-filter="marche"].active{background:#0b7777!important;color:#fff!important}
+#view-stats .ad36-filter-bar button[data-ad36-filter="hiit"],#view-stats .ad36-filter-bar button[data-ad36-filter="hiit"].active{background:#653da0!important;color:#fff!important}
+#view-stats .ad36-filter-bar button[data-ad36-filter="competition"],#view-stats .ad36-filter-bar button[data-ad36-filter="competition"].active{background:#a1374c!important;color:#fff!important}
+#view-stats .ad36-filter-bar button[data-ad36-filter]:not(.active){border-color:#ffffff60!important;box-shadow:none!important}
+#view-stats .ad36-filter-bar button[data-ad36-filter].active{border:2px solid #fff3d4!important;outline:1px solid #f59d4e;outline-offset:1px;box-shadow:inset 0 -4px #f7c084,0 0 0 1px #ffb26566!important}
+#view-stats .ad36-filter-bar button[data-ad36-filter]:hover{filter:brightness(1.13)}
+/* BIL-06 — date avec terrain à droite, heure avec météo à droite. */
+#view-stats .ad35-h-when{display:grid!important;grid-template-columns:max-content auto;grid-template-rows:auto auto;column-gap:5px;row-gap:1px;align-items:center;max-width:100%;line-height:1.35!important}
+#view-stats .ad35-h-when>span:first-child{grid-column:1;grid-row:1;white-space:nowrap}
+#view-stats .ad35-h-when>.ad35-h-time{grid-column:1;grid-row:2;margin:0!important;white-space:nowrap}
+#view-stats .ad35-h-when>.ad35-h-icons{display:contents!important}
+#view-stats .ad35-h-when>.ad35-h-icons i.ad43-h-terrain{grid-column:2;grid-row:1;justify-self:start;margin:0!important;color:#bbddcb}
+#view-stats .ad35-h-when>.ad35-h-icons i.ad43-h-weather{grid-column:2;grid-row:2;justify-self:start;margin:0!important;color:#a8d7f0}
+#view-stats .ad35-h-context{gap:7px!important}
+@media(max-width:740px){#view-stats .ad35-h-when{column-gap:7px}}
+/* T17 — la même famille de médailles, avec décor progressif et sans surcharge des bas rangs. */
+#view-trophies .ad43-tier{--ad43-sheen:#ffffff20}
+#view-trophies .ad43-tier .ad32-medal{background-image:radial-gradient(circle at 23% 18%,var(--ad43-sheen),transparent 54%),radial-gradient(circle at 50% 70%,#102136 35%,#101b2c 85%)!important;box-shadow:inset 0 1px 5px #ffffff28,inset 0 -5px 9px #0007,0 0 0 2px #ffffff10,0 5px 13px #0006!important}
+#view-trophies .ad43-tier[data-tier="0"] .ad32-medal,#view-trophies .ad43-tier[data-tier="1"] .ad32-medal,#view-trophies .ad43-tier[data-tier="2"] .ad32-medal{--ad43-sheen:#fff4db20}
+#view-trophies .ad43-tier[data-tier="3"] .ad32-medal,#view-trophies .ad43-tier[data-tier="4"] .ad32-medal,#view-trophies .ad43-tier[data-tier="5"] .ad32-medal{--ad43-sheen:#ffffff43;box-shadow:inset 0 2px 6px #ffffff4d,inset 0 -5px 8px #0007,0 0 0 2px #ffffff1a,0 6px 15px #0008!important}
+#view-trophies .ad43-tier[data-tier="6"] .ad32-medal,#view-trophies .ad43-tier[data-tier="7"] .ad32-medal,#view-trophies .ad43-tier[data-tier="8"] .ad32-medal,#view-trophies .ad43-tier[data-tier="9"] .ad32-medal,#view-trophies .ad43-tier[data-tier="10"] .ad32-medal{--ad43-sheen:#ffffff63;box-shadow:inset 0 2px 7px #ffffff66,inset 0 -6px 11px #0009,0 0 0 2px color-mix(in srgb,var(--ad40-rank-color) 45%,transparent),0 0 16px color-mix(in srgb,var(--ad40-rank-color) 35%,transparent)!important}
+#view-trophies .ad43-medal-etch{position:absolute!important;z-index:2;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+#view-trophies .ad40-rank .ad40-athlete-svg{z-index:5!important}
+#view-trophies .ad43-medal-etch circle,#view-trophies .ad43-medal-etch path,#view-trophies .ad43-medal-etch polygon{vector-effect:non-scaling-stroke}
+/* T18 — rangs officiels : médaille réelle du rang, pas une pastille rectangulaire. */
+#view-trophies #ranks-grid-container .rank-card.ad43-card{min-height:79px!important;align-items:center}
+#view-trophies #ranks-grid-container .rank-card.ad43-card .rank-badge-pill{position:absolute!important;width:1px;height:1px;overflow:hidden;white-space:nowrap;clip-path:inset(50%);padding:0!important;border:0!important}
+#view-trophies #ranks-grid-container .ad43-rank-medallion{margin-left:auto;display:inline-flex;flex-direction:column;align-items:center;gap:3px;flex:0 0 79px;min-width:70px;max-width:85px;color:#f4f8ff;text-align:center}
+#view-trophies #ranks-grid-container .ad43-rank-medallion>strong{font-size:.64rem;line-height:1.1;white-space:normal;font-weight:850;color:#f1f8ff}
+#view-trophies #ranks-grid-container .ad43-mini-medal{width:43px!important;height:43px!important;min-width:43px;border:2px solid var(--ad40-rank-color,#aab8c5)!important;border-radius:50%;position:relative;display:grid;place-items:center;isolation:isolate;overflow:visible;--ad43-sheen:#ffffff25;background:radial-gradient(circle at 30% 23%,color-mix(in srgb,var(--ad40-rank-color) 47%,#12283a),#101e30 70%)!important;box-shadow:inset 0 2px 4px #fff3,0 3px 8px #0007!important}
+#view-trophies #ranks-grid-container .ad43-mini-medal .ad43-medal-etch{z-index:2}
+#view-trophies #ranks-grid-container .ad43-mini-medal>i{position:relative;z-index:5;font-size:1.05rem!important;filter:drop-shadow(0 1px 2px #00131c);color:#fff!important}
+#view-trophies #ranks-grid-container .ad43-mini-medal .ad43-mini-athlete{position:relative;z-index:5;width:61%;height:61%;overflow:visible;filter:drop-shadow(0 1px 2px #00131c)}
+#view-trophies #ranks-grid-container .ad43-mini-medal .ad38-wreath-svg{z-index:1;width:100%;height:100%}
+#view-trophies #ranks-grid-container .ad43-mini-medal .ad40-medal-orbit{inset:4px}
+#view-trophies #ranks-grid-container .ad43-mini-medal>b{display:none}
+#view-trophies #ranks-grid-container .ad43-rank-medallion.ad43-unranked .ad43-mini-medal{border-color:#617b8c!important;background:radial-gradient(circle,#263c4e,#101e2d)!important;box-shadow:inset 0 0 5px #0007!important}
+#view-trophies #ranks-grid-container .ad43-rank-medallion.ad43-unranked>strong{color:#bbceda}
+@media(max-width:650px){#view-trophies #ranks-grid-container .ad43-rank-medallion{flex-basis:68px;min-width:68px}}
+</style>
+<script id="dopamine-v943-bilan-medals-code">
+/* T17 / T18: decorative only. No XP, rank attribution or trophy data is changed. */
+(function(root,doc){'use strict';
+ if(root.DopamineV943)return;
+ const $=id=>doc.getElementById(id);
+ const tierNames=['Bois','Bronze','Cuivre','Argent','Or','Platine','Saphir','Diamant','Élite','Légendaire','Mythique'];
+ const tierColors=['#9f8061','#bb8354','#d48b64','#cbd7e6','#edc259','#e1e9f2','#61b7ff','#bdefff','#b78ef2','#ffa05e','#ffd56e'];
+ const ns='http://www.w3.org/2000/svg';
+ const svgEl=(tag,attrs={})=>{const e=doc.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));return e;};
+ function engrave(index){
+  const svg=svgEl('svg',{viewBox:'0 0 64 64','aria-hidden':'true'});svg.classList.add('ad43-medal-etch');
+  const color=tierColors[index]||'#b0c5d6',middle=index<=2?0.36:index<=5?0.66:0.91;
+  svg.append(svgEl('circle',{cx:32,cy:32,r:27.5,stroke:color,'stroke-width':index<3?0.8:1.35,'stroke-opacity':middle,fill:'none'}));
+  if(index>=3){svg.append(svgEl('circle',{cx:32,cy:32,r:23.2,stroke:color,'stroke-width':index>=6?1:0.8,'stroke-opacity':0.47,fill:'none','stroke-dasharray':index>=6?'2.2 1.8':'5 3'}));}
+  if(index>=6){
+   const count=4+(index-6)*2;
+   for(let j=0;j<count;j++){
+    const a=2*Math.PI*j/count-Math.PI/2,r=25.2,x=32+r*Math.cos(a),y=32+r*Math.sin(a),s=index>=9?2.3:1.45;
+    svg.append(svgEl('polygon',{points:`${x} ${y-s} ${x+s} ${y} ${x} ${y+s} ${x-s} ${y}`,fill:color,'fill-opacity':index>=9?.78:.49}));
+   }
+  }
+  if(index>=8){for(const x of [9,55])svg.append(svgEl('path',{d:`M${x} 31 l1.6 2 -1.6 2 -1.6 -2 Z`,fill:'#f9fbff','fill-opacity':.6}));}
+  return svg;
+ }
+ function decorateGallery(){
+  const gallery=$('ad32-rank-gallery');if(!gallery)return;
+  for(const [idx,card] of [...gallery.querySelectorAll('.ad32-rank')].entries()){
+   const plate=card.querySelector('.ad32-medal');if(!plate)continue;
+   card.classList.add('ad43-tier');card.dataset.tier=String(idx);
+   plate.style.setProperty('--ad40-rank-color',tierColors[idx]);
+   if(!plate.querySelector('.ad43-medal-etch'))plate.insertBefore(engrave(idx),plate.firstChild);
+  }
+ }
+ function nativeAthlete(sport){
+  // Inline vector art remains visible even when the external icon font is unavailable.
+  const svg=svgEl('svg',{viewBox:'0 0 64 64','aria-hidden':'true'});svg.classList.add('ad43-mini-athlete');
+  const path=(d,width=4)=>svg.append(svgEl('path',{d,fill:'none',stroke:'#f9fbff','stroke-width':width,'stroke-linecap':'round','stroke-linejoin':'round'}));
+  const circle=(cx,cy,r)=>svg.append(svgEl('circle',{cx,cy,r,fill:'none',stroke:'#f9fbff','stroke-width':3.2}));
+  const label=String(sport||'').toLocaleLowerCase('fr-FR');
+  if(/natation|swim/.test(label)){circle(39,20,5);path('M12 37 Q22 28 31 33 L43 36 Q49 37 53 33');path('M9 49 Q15 44 21 49 T33 49 T45 49 T57 49',2.4);path('M11 55 Q17 51 23 55 T35 55 T47 55 T57 55',2);}
+  else if(/vélo|velo|cycl|bike/.test(label)){circle(15,47,10);circle(49,47,10);path('M15 47 L27 30 L36 47 L15 47 M27 30 L42 30 L49 47 M34 25 L42 25',2.6);circle(31,15,4.7);path('M30 21 L27 30 L37 33 M27 30 L18 26 M34 33 L36 43',3.3);}
+  else if(/marche|rando/.test(label)){circle(35,12,5);path('M34 19 L29 37 L25 51 M29 37 L41 53 M31 25 L20 33 M33 26 L42 31',4.2);}
+  else if(/hiit|autres/.test(label)){circle(32,13,5);path('M32 21 L32 40 M32 26 L18 17 L13 10 M32 26 L46 17 L51 10 M32 40 L20 55 M32 40 L44 55',4.3);}
+  else if(/compétition|competition/.test(label)){circle(35,13,4.5);path('M33 20 L28 36 M28 28 L15 25 M30 27 L45 31 M28 36 L17 50 M28 36 L46 46',4);path('M53 7 L53 31 M53 7 L62 12 L53 18',2);}
+  else {circle(38,13,5);path('M36 21 L29 36 M33 25 L20 30 M34 26 L46 32 M29 36 L15 50 M29 36 L46 47',4.2);}
+  return svg;
+ }
+ function decorateRanks(){
+  const gallery=$('ad32-rank-gallery'),grid=$('ranks-grid-container');if(!grid)return;
+  const originals=[...(gallery?.querySelectorAll('.ad32-rank .ad32-medal')||[])];
+  for(const card of grid.querySelectorAll('.rank-card')){
+   const pill=card.querySelector('.rank-badge-pill');if(!pill)continue;
+   const rankName=String(pill.textContent||'').trim();
+   const idx=tierNames.findIndex(name=>name.toLocaleLowerCase('fr-FR')===rankName.toLocaleLowerCase('fr-FR'));
+   const signature=idx+'|'+rankName;
+   if(card.dataset.ad43Rank===signature && card.querySelector('.ad43-rank-medallion'))continue;
+   card.querySelector('.ad43-rank-medallion')?.remove();
+   const sportIcon=card.querySelector(':scope>.trophy-icon i');
+   const medallion=doc.createElement('span');medallion.className='ad43-rank-medallion'+(idx<0?' ad43-unranked':'');
+   medallion.setAttribute('role','img');medallion.setAttribute('aria-label','Rang officiel : '+rankName);
+   const plate=(idx>=0 && originals[idx])?originals[idx].cloneNode(true):doc.createElement('span');
+   plate.classList.add('ad43-mini-medal');plate.style.setProperty('--ad40-rank-color',idx>=0?tierColors[idx]:'#617b8c');
+   plate.querySelectorAll('.ad40-athlete-svg, .ad40-medal-orbit + .ad40-athlete-svg').forEach(n=>n.remove());
+   if(idx<0)plate.replaceChildren();
+   if(idx>=0&&!plate.querySelector('.ad43-medal-etch'))plate.prepend(engrave(idx));
+   const sportName=card.querySelector('.rank-card strong')?.textContent||card.querySelector('strong')?.textContent||'';
+   plate.append(nativeAthlete(sportName));
+   const text=doc.createElement('strong');text.textContent=rankName;
+   medallion.append(plate,text);pill.after(medallion);
+   card.classList.add('ad43-card');card.dataset.ad43Rank=signature;
+  }
+ }
+ function decorateTrophies(){
+  // Trophy cards preserve their own status; we enhance the existing round symbol
+  // without assigning a fictitious rank or changing XP.
+  const grid=$('trophies-grid-container');if(!grid)return;
+  for(const card of grid.querySelectorAll('.trophy-card')){
+   const icon=card.querySelector('.trophy-icon');if(!icon||icon.dataset.ad43Trophy)return;
+   icon.dataset.ad43Trophy='1';icon.classList.add('ad43-trophy-symbol');
+   const ring=svgEl('svg',{viewBox:'0 0 64 64','aria-hidden':'true'});ring.classList.add('ad43-medal-etch');
+   ring.append(svgEl('circle',{cx:32,cy:32,r:27,stroke:card.classList.contains('unlocked')?'#ffd27c':'#7190a6','stroke-width':1.2,'stroke-opacity':.75,fill:'none'}));
+   ring.append(svgEl('circle',{cx:32,cy:32,r:23,stroke:card.classList.contains('unlocked')?'#ffe9b5':'#88a0b6','stroke-width':.8,'stroke-opacity':.45,fill:'none','stroke-dasharray':'4 3'}));
+   icon.prepend(ring);
+  }
+ }
+ let scheduled=false;
+ function schedule(){if(scheduled)return;scheduled=true;root.requestAnimationFrame(()=>{scheduled=false;decorateGallery();decorateRanks();decorateTrophies();});}
+ function start(){schedule();for(const id of ['ad32-rank-gallery','ranks-grid-container','trophies-grid-container']){const el=$(id);if(!el)continue;new MutationObserver(m=>{if(m.some(x=>x.type==='childList' && [...x.addedNodes].some(n=>n.nodeType===1 && !n.classList?.contains('ad43-rank-medallion') && !n.classList?.contains('ad43-medal-etch'))))schedule();}).observe(el,{childList:true,subtree:true});}
+  doc.addEventListener('click',e=>{if(e.target.closest?.('#nav-trophies,#trophy-filter'))root.setTimeout(schedule,80);});
+  doc.addEventListener('dopamine:activity-saved',()=>root.setTimeout(schedule,100));
+ }
+ root.DopamineV943=Object.freeze({version:'9.43',refresh:schedule,features:['BIL-01','BIL-02','BIL-03','BIL-04','BIL-05','BIL-06','T17','T18']});
+ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',start,{once:true});else start();
+})(window,document);
+</script>
+
 </body>
 </html>
