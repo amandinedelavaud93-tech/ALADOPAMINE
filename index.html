@@ -5,7 +5,7 @@
 <!-- A LA DOPAMINE V9.4.4: Fichier Garmin reutilisable en memoire et complement verifie apres lecture Supabase. -->
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>A LA DOPAMINE - V9.44 | Correction des segments jumeles</title>
+  <title>À LA DOPAMINE — V9.45 | Interface et données sportives</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22%3E%3Crect width=%22128%22 height=%22128%22 rx=%2224%22 fill=%22%230b1422%22/%3E%3Cpath d=%22M68 13 29 70h27l-5 45 48-65H70z%22 fill=%22%23f97316%22 stroke=%22%23ffd08a%22 stroke-width=%223%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
   <script id="dopamine-source-isolation">
@@ -4263,7 +4263,7 @@ dialog.dn-inbox[open]{border-color:#506985!important;box-shadow:0 30px 100px #00
       <li><a href="#" onclick="document.getElementById('legal-terms-modal').style.display='flex'">Mentions légales &amp; Confidentialité</a></li>
       <li><a href="#" onclick="alert('Contact')">Contact</a></li>
     </ul>
-    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Version V9.42 - 12/12/2026 - Calendrier, Fil et segments Garmin</span></div>
+    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Version V9.45 - 12/12/2026 - Lisibilité, données et quêtes compactes</span></div>
   </div>
 
   <!-- MODALE MENTIONS LÉGALES & POLITIQUE DE CONFIDENTIALITÉ -->
@@ -31083,14 +31083,14 @@ let focus=fromIso(iso(new Date())),selected=iso(new Date()),mode='week',map=null
 function sessionMetrics(s){
  const bpm=number(s.averageBpm??s.averageHeartrate??s.average_heartrate??s.bpm);
  const max=number(s.maxBpm??s.maxHeartrate??s.max_heartrate??s.maxHeartRate);
- const seconds=duration(s)*60,km=distance(s),dplus=climb(s),cad=number(s.averageCadence??s.cadence),watts=number(s.averageWatts??s.watts??s.power),rpe=number(s.rpe);
+ const seconds=duration(s)*60,km=distance(s),dplus=climb(s),cadOriginal=number(s.averageCadence??s.cadence),cad=window.DopamineDataV945?.cadence?.(s,cadOriginal)??cadOriginal,watts=number(s.averageWatts??s.watts??s.power),rpe=number(s.rpe);
  const familyName=family(s),pace=km>0&&seconds>0&&familyName==='course'?Math.floor(seconds/km/60)+':'+String(Math.round(seconds/km%60)).padStart(2,'0')+'/km':km>0&&seconds>0?fmt(km/(seconds/3600),1)+' km/h':null;
  return [{k:'Distance',v:km?fmt(km,2)+' km':'\u2014'},{k:'Dur\u00e9e',v:seconds?Math.floor(seconds/3600)+'h '+String(Math.floor(seconds%3600/60)).padStart(2,'0')+'m':'\u2014'},
  {k:familyName==='course'?'Allure':'Vitesse',v:pace||'\u2014'},{k:'FC moyenne',v:bpm?Math.round(bpm)+' bpm':'\u2014'},{k:'FC max',v:max?Math.round(max)+' bpm':'\u2014'},
- {k:'D+',v:dplus?fmt(dplus,0)+' m':'\u2014'},{k:'Cadence',v:cad?fmt(cad,0)+' ppm':'\u2014'},{k:'Puissance',v:watts?fmt(watts,0)+' W':'\u2014'},
+ {k:'D+',v:dplus?fmt(dplus,0)+' m':'\u2014'},{k:'Cadence',v:cad?fmt(cad,0)+(familyName==='velo'?' tr/min':' pas/min'):'\u2014'},{k:'Puissance',v:watts?fmt(watts,0)+' W':'\u2014'},
  {k:'Ressenti',v:rpe?rpe+'/10':'\u2014'}];
 }
-function source(s){const p=[s?.source,s?.importPlatform,s?.provenance?.manufacturer,s?.provider].filter(Boolean).join(' ').toLowerCase();return /garmin/.test(p)?'Garmin':/zwift/.test(p)?'Zwift':/strava/.test(p)?'Strava':/polar/.test(p)?'Polar':/coros/.test(p)?'Coros':/manual|manuel/.test(p)?'Saisie manuelle':'Source non pr\u00e9cis\u00e9e';}
+function source(s){const p=[s?.source,s?.importPlatform,s?.provenance?.manufacturer,s?.provider].filter(Boolean).join(' ').toLowerCase();if(s?.source==='direct_import'&&s?.provenance?.originalDeviceFile===true&&String(s?.deviceAttribution?.manufacturer||s?.provenance?.deviceAttribution?.manufacturer||'').toLowerCase()==='garmin'&&String(s?.importFormat||s?.provenance?.format||'').toLowerCase()==='fit')return 'Garmin FIT';return /garmin/.test(p)?'Garmin':/zwift/.test(p)?'Zwift':/strava/.test(p)?'Strava':/polar/.test(p)?'Polar':/coros/.test(p)?'Coros':/manual|manuel/.test(p)?'Saisie manuelle':'Source non pr\u00e9cis\u00e9e';}
 function syncStatus(s){const x=String(s?.syncStatus??s?.cloudSyncStatus??s?.synchronizationStatus??'').toLowerCase();return /saved|synced|success|complete/.test(x)?'Confirm\u00e9e':/pending|queued|uploading/.test(x)?'En attente':/error|failed/.test(x)?'Erreur signal\u00e9e':'Non v\u00e9rifi\u00e9e';}
 function load(s){const rpe=number(s.rpe);return rpe>=1&&rpe<=10&&duration(s)>0?Math.round(rpe*duration(s)):null;}
 function sumWeek(d){const w=weekStart(d);let activities=[],plans=0,rest=0;for(let i=0;i<7;i++){const day=iso(plusDays(w,i));activities.push(...completed(day));plans+=planned().filter(x=>x.date===day).length;rest+=conf().restDays[day]?1:0;}
@@ -31489,7 +31489,7 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
   let wrap=$('ad35-stats-overview');if(!wrap){wrap=make('div','ad35-stats-overview');wrap.id='ad35-stats-overview';summary.before(wrap);wrap.append(summary,goals);}
   const grid=summary.querySelector('.triathlon-grid');const calories=$('tri-calories')?.parentElement;
   if(grid){
-    const order=['tri-nat','tri-vel','tri-cou','tri-hiit','tri-marche','tri-competition'];
+    const order=['tri-nat','tri-vel','tri-cou','tri-marche','tri-hiit','tri-competition'];
     const nodes=order.map(id=>$(id)?.parentElement).filter(Boolean);
     nodes.forEach(n=>grid.append(n));
     const hiit=$('tri-hiit')?.nextElementSibling;if(hiit)hiit.textContent='HIIT & autres sports';
@@ -31737,7 +31737,7 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
    summary.prepend(head);
    const grid=summary.querySelector('.triathlon-grid');
    if(grid){
-    const order=['tri-nat','tri-vel','tri-cou','tri-hiit','tri-marche','tri-competition'];
+    const order=['tri-nat','tri-vel','tri-cou','tri-marche','tri-hiit','tri-competition'];
     order.forEach(id=>{const n=$(id)?.parentElement;if(n){grid.append(n);n.classList.add('ad36-sport-tile');n.dataset.sport=id;}});
    }
   }
@@ -31818,6 +31818,11 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
   }
   const legend=node('div','ad36-chart-legend');for(const [txt,color] of [['Base','#35d59b'],['Récent','#f59e54'],['Équilibre','#6ec5f5']]){const e=node('span',null,txt);e.style.setProperty('--swatch',color);legend.append(e);}
   target.append(svg,legend);
+  const latest=points[points.length-1]||model.last||{};
+  const fmtMetric=v=>Number.isFinite(Number(v))?Number(v).toLocaleString('fr-FR',{maximumFractionDigits:1}):'—';
+  const footer=node('div','ad45-coach-values');footer.setAttribute('aria-label','Valeurs récentes de la charge');
+  footer.append(node('span',null,'J−27'),node('span',null,'Base : '+fmtMetric(latest.ctl)),node('span',null,'Récent : '+fmtMetric(latest.atl)),node('span',null,'Équilibre : '+fmtMetric(latest.tsb)),node('span',null,'Aujourd’hui'));
+  target.append(footer);
  }
  function onFitnessModel(model){
   const title=$('ad36-coach-title'),msg=$('ad36-coach-text');if(!title||!msg||!model)return;
@@ -32601,7 +32606,7 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
   const canvas=$('evolutionChart');const chart=root.Chart?.getChart?.(canvas);
   if(chart&&chart.data?.datasets?.[0]){
    const minMode=root.dopamineChartModeV937==='minutes';
-   const ids=minMode?['natation','velo','course','hiit','marche','competition']:['natation','velo','course','marche','competition'];
+   const ids=minMode?['natation','velo','course','marche','hiit','competition']:['natation','velo','course','marche','competition'];
    const labels={natation:'Natation',velo:'Vélo',course:'Course à pied',hiit:'HIIT & autres sports',marche:'Marche',competition:'Compétition'};
    const colors={natation:'#38bdf8',velo:'#fb923c',course:'#22c55e',hiit:'#bb80ef',marche:'#2dd4bf',competition:'#f87171'};
    chart.data.labels=ids.map(id=>labels[id]);chart.data.datasets[0].data=ids.map(id=>Number((minMode?durationTotals[id]:volume[id]).toFixed(1)));
@@ -34219,7 +34224,7 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
   const a=num(session.calories),hr=num(session.averageBpm??session.bpm),ca=num(session.averageCadence??session.cadence),pw=num(session.averageWatts??session.watts),rpe=num(session.rpe);
   if(a!=null&&a>=0&&a<50000)c.calories=Math.round(a);
   if(hr>=35&&hr<=250)c.avg_hr=Math.round(hr);
-  if(ca>=10&&ca<=300)c.cadence=Math.round(ca);
+  if(ca>=10&&ca<=300)c.cadence=Math.round(root.DopamineDataV945?.cadence?.(session,ca)??ca);
   if(pw>=1&&pw<=4000)c.power=Math.round(pw);
   if(rpe>=1&&rpe<=10)c.rpe=Math.round(rpe);
   const ter=clean(session.terrain),wea=clean(session.weather||session.weatherCondition),act=clean(session.activityType||session.coachActivityType||session.workoutType);
@@ -34791,6 +34796,207 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
  }
  root.DopamineV943=Object.freeze({version:'9.43',refresh:schedule,features:['BIL-01','BIL-02','BIL-03','BIL-04','BIL-05','BIL-06','T17','T18']});
  if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',start,{once:true});else start();
+})(window,document);
+</script>
+
+<!-- A LA DOPAMINE V9.45: UI, données et quêtes compactes. Trophées INCHANGÉS. -->
+<style id="dopamine-v945-ui-data-gamification">
+/* V9.45: legibility and width - never stretch on mobile */
+@media (min-width:1200px){
+ #view-home,#view-stats,#view-calendar,#view-feed,#view-gps{width:min(1360px,96vw)!important;max-width:1360px!important;margin-left:auto!important;margin-right:auto!important;box-sizing:border-box}
+ #view-home .main-dashboard-box,#view-stats .main-dashboard-box{max-width:none!important}
+}
+#view-stats .ad32-secondary,#view-stats .ad35-h-source,#view-stats .ad35-h-when,#view-stats .ad35-h-metric small,
+#view-feed .df-post small,#view-home .ad35-card-caption{color:#c2d7e8!important;line-height:1.45!important}
+#view-stats .ad35-h-source,#view-stats .ad35-h-when,#view-stats .ad35-h-metric small{font-size:max(.72rem,11px)!important}
+#view-home #ad33-home-hero .ad33-home-banner.ad45-compact{min-height:180px!important;align-items:stretch!important}
+#view-home #ad33-home-hero .ad33-home-banner.ad45-compact .ad33-home-help{min-height:170px!important}
+#view-home #ad33-home-hero .ad33-home-banner.ad45-compact .ad33-home-sports .ad33-home-phrases{display:none!important}
+#view-home #ad33-home-hero .ad33-home-banner.ad45-compact .ad33-home-slogan{margin-bottom:5px!important;font-size:1.05rem!important}
+#view-home #ad33-home-hero .ad33-home-banner.ad45-compact .ad33-home-logo-wrap{min-height:170px!important}
+#view-home #ad33-home-hero .ad33-home-banner.ad45-compact #ad31-discovery .ad31-tip-list{display:none!important}
+#view-home #ad33-home-hero .ad33-home-banner.ad45-compact #ad31-discovery{padding:10px 13px!important}
+#view-home .ad45-home-toggle{font-size:.76rem;min-height:36px;border-radius:8px;color:#effaff;border:1px solid #6f91a8;background:#183c53;padding:7px 10px;cursor:pointer;margin:8px 0}
+#view-home .ad45-dupes-toggle{font-size:.78rem;color:#d9effc;border:1px solid #557991;background:#183c54;border-radius:7px;cursor:pointer;padding:7px 10px;margin:6px 0}
+#view-home .ad45-duplicate-hidden{display:none!important}
+#view-home .ad45-duplicate-note{font-size:.74rem;color:#bed3e3;margin:6px 0}
+/* DATA-01: no incorrect 0 km target, but keep the achieved activity count */
+#view-stats .ad45-goal-unset{color:#c2daeb!important;font-style:normal;font-weight:650}
+#view-stats .ad45-competition-note{margin-top:5px;font-size:.7rem;line-height:1.4;color:#adcfe2}
+#view-calendar .ad45-gps-unavailable{font-size:.76rem;line-height:1.5;color:#f1d09e;background:#293b47;border:1px solid #886d51;border-radius:8px;padding:8px 10px;margin:8px 0}
+#view-calendar .ad45-gps-unavailable button{margin-left:7px;color:#fff4e6;background:#875525;border:1px solid #c99864;border-radius:6px;padding:5px 8px;cursor:pointer}
+#view-feed .df-stat.v942-empty-stat{border-style:dashed!important}
+#view-feed .df-stat.v942-empty-stat small{color:#bdd8e8!important}
+#view-feed .ad45-missing-note{font-size:.73rem;color:#c5dbea;line-height:1.35;margin:5px 0}
+#view-stats .ad45-coach-values{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;font-size:.67rem;color:#b5d6e8;margin:2px 0 7px}
+#view-stats .ad45-coach-values span:not(:first-child):not(:last-child){border:1px solid #446379;border-radius:5px;padding:3px 6px;background:#10293d}
+/* GAM-01: four quests stay; a clear summary replaces four giant cards until expanded */
+#ad32-quest-home .ad45-quest-disclosure{border:1px solid #3c6170;border-radius:9px;padding:0;background:#112c3c}
+#ad32-quest-home .ad45-quest-disclosure>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;color:#f3fbff;cursor:pointer;font-size:.82rem;font-weight:750;list-style:none}
+#ad32-quest-home .ad45-quest-disclosure>summary::-webkit-details-marker{display:none}
+#ad32-quest-home .ad45-quest-disclosure>summary .ad45-quest-count{color:#80ead2;border:1px solid #58ab9c;border-radius:10px;padding:3px 8px;font-size:.75rem}
+#ad32-quest-home .ad45-quest-disclosure .ad32-quest-grid{margin:0 10px 10px}
+#ad32-quest-home .ad45-quest-disclosure:not([open]) .ad32-quest-grid{display:none!important}
+/* GAM-04: folders stay; details are collapsible with both independent senses inside */
+#v930-pairs .ad45-seg-expand{border:1px solid #54778f;color:#e3f6ff;background:#1a3c50;padding:7px 9px;border-radius:7px;min-height:34px;cursor:pointer;font-size:.76rem;margin:5px 0 8px}
+#v930-pairs .v930-pair-card.ad45-seg-collapsed>.v930-direction,#v930-pairs .v930-pair-card.ad45-seg-collapsed>.v944-link-bar,#v930-pairs .v930-pair-card.ad45-seg-collapsed>.v944-sync-history{display:none!important}
+@media(max-width:760px){#view-home #ad33-home-hero .ad33-home-banner.ad45-compact{min-height:0!important}#view-home #ad33-home-hero .ad33-home-banner.ad45-compact .ad33-home-help{min-height:0!important}#view-stats .ad45-coach-values{font-size:.67rem}}
+#view-feed #ad31-feed-empty.ad45-single-empty >p{display:none!important}
+#view-feed #ad31-feed-empty.ad45-single-empty{padding:18px!important}
+#v930-pairs .ad45-seg-status{font-size:.71rem;color:#c3dfec;display:block;margin:4px 0 7px}
+</style>
+<script id="dopamine-v945-code">
+/* V9.45 - compatible with prior V9.44. Read-only UI changes except explicit user interface choices. */
+(function(root,doc){'use strict';
+ if(root.DopamineDataV945)return;
+ const byId=id=>doc.getElementById(id);
+ const make=(tag,cls,txt)=>{const x=doc.createElement(tag);if(cls)x.className=cls;if(txt!==undefined)x.textContent=String(txt);return x;};
+ const norm=v=>String(v||'').trim().toLowerCase();
+ const safeNum=v=>{if(v==null||v==='')return null;const n=Number(String(v).replace(/\s/g,'').replace(',','.'));return Number.isFinite(n)?n:null;};
+ const sessions=()=>Array.isArray(root.appData?.sessionsHistory)?root.appData.sessionsHistory:[];
+ const fitSteps=(s,raw)=>{
+  const n=safeNum(raw);if(n===null||n<=0)return raw;
+  const sport=norm(s?.sport||s?.discipline);
+  const isFoot=/course|run|trail|marche|walk/.test(sport),isFit=String(s?.importFormat||s?.provenance?.format||'').toLowerCase()==='fit',isOriginal=norm(s?.source)==='direct_import';
+  const verified=!!(s?.provenance?.originalDeviceFile&&s?.provenance?.kind==='original_device_file');
+  // Garmin FIT running cadence normally counts cycles (strides); convert for steps/min only with evidence.
+  return isFoot&&isFit&&isOriginal&&verified&&n>=35&&n<=130?Math.round(n*2):n;
+ };
+ root.DopamineDataV945={version:'9.45',cadence:fitSteps};
+ let queued=false,working=false,showDupes=false,questOpen=false;
+ const collapsedPairs=new Set(), initializedPairs=new Set();
+ function home(){
+  const hero=doc.querySelector('#view-home #ad33-home-hero .ad33-home-banner');
+  const enough=sessions().length>=25;
+  if(hero && enough){
+   let toggle=byId('ad45-home-toggle');
+   if(!toggle){toggle=make('button','ad45-home-toggle');toggle.id='ad45-home-toggle';toggle.type='button';toggle.setAttribute('aria-controls','ad33-home-hero');hero.after(toggle);toggle.addEventListener('click',()=>{hero.classList.toggle('ad45-compact');toggle.textContent=hero.classList.contains('ad45-compact')?'Afficher l’accueil complet':'Réduire le guide de bienvenue';});hero.classList.add('ad45-compact');}
+   toggle.textContent=hero.classList.contains('ad45-compact')?'Afficher l’accueil complet':'Réduire le guide de bienvenue';
+  }
+  const grid=byId('ad35-home-cards');if(!grid)return;
+  const seen=new Set(),duplicates=[];
+  for(const card of grid.querySelectorAll('.ad35-card')){
+   const title=norm(card.querySelector('.ad35-card-title')?.textContent);
+   // Preserve the user's actual modules. Only hide repeated cards visually and provide an explicit restore.
+   if(title && seen.has(title)){duplicates.push(card);card.classList.toggle('ad45-duplicate-hidden',!showDupes);}
+   else if(title)seen.add(title);
+  }
+  let toggle=byId('ad45-dupes-toggle');
+  if(!duplicates.length){toggle?.remove();return;}
+  if(!toggle){toggle=make('button','ad45-dupes-toggle');toggle.id='ad45-dupes-toggle';toggle.type='button';grid.before(toggle);toggle.addEventListener('click',()=>{showDupes=!showDupes;home();});}
+  toggle.textContent=showDupes?`Masquer les ${duplicates.length} module(s) répété(s)`:`Afficher ${duplicates.length} module(s) répété(s)`;
+  toggle.title='Les modules restent enregistrés et modifiables depuis leurs engrenages';
+ }
+ function goals(){
+  for(const id of ['natation','velo','course']){
+   const field=byId('goal-'+id+'-text');if(!field)return;
+   const text=String(field.textContent||'').trim().replace(/\u202f/g,' ').replace(/\u00a0/g,' ');
+   const m=/^([\d.,\s]+)\s*\/\s*0(?:[,.]0*)?\s*km$/i.exec(text);
+   if(!m)continue;
+   const amount=safeNum(m[1]);
+   if(amount!==null){field.textContent=amount.toLocaleString('fr-FR',{maximumFractionDigits:2})+' km réalisés · Objectif à définir';field.classList.add('ad45-goal-unset');field.title='Aucun objectif fixé pour cette période, les kilomètres réalisés sont conservés.';}
+  }
+  const summary=byId('dopamine-race-period-bilan'), tile=byId('tri-competition');
+  if(!summary||!tile)return;
+  const str=String(summary.textContent||'').replace(/\u202f/g,' ');
+  const m=str.match(/(\d+)\s+comp[ée]tition\s*\(?s?\)?[^\d]*([\d\s,\.]+)\s*km/i);
+  if(!m||Number(m[1])===0)return;
+  const count=Number(m[1]),km=safeNum(m[2]);if(km===null)return;
+  const value=km.toLocaleString('fr-FR',{maximumFractionDigits:2})+' km';
+  if(tile.textContent!==value)tile.textContent=value;
+  const parent=tile.closest('.ad36-sport-tile')||tile.parentElement;
+  if(parent){parent.hidden=false;parent.classList.remove('ad36-zero');
+   const label=parent.lastElementChild;
+   if(label && label!==tile)label.textContent='Compétition';
+   let note=parent.querySelector('.ad45-competition-note');if(!note){note=make('small','ad45-competition-note');parent.append(note);}note.textContent='Déjà inclus dans le sport d’origine (sans double XP).';
+  }
+ }
+ function calendar(){
+  const box=byId('ad32-session-detail'),map=byId('ad32-gps-map');if(!box||!map)return;
+  const hasTrack=!!map.querySelector('svg polyline,svg path,.leaflet-overlay-pane path,.leaflet-interactive,canvas');
+  let warning=box.querySelector('.ad45-gps-unavailable');
+  if(hasTrack){warning?.remove();return;}
+  if(!warning){warning=make('div','ad45-gps-unavailable');warning.setAttribute('role','status');map.after(warning);}
+  warning.textContent='Tracé GPS indisponible pour cette séance. La carte de fond seule ne confirme pas que le parcours a été conservé.';
+  const sid=box.dataset.ad940SessionId||box.querySelector('[data-session-id]')?.dataset.sessionId;
+  if(sid&&typeof root.openEditSession==='function'){
+   const btn=make('button',null,'Vérifier le FIT');btn.type='button';btn.addEventListener('click',()=>root.openEditSession(sid));warning.append(btn);
+  }
+ }
+ function feed(){
+  for(const post of doc.querySelectorAll('#view-feed article.df-post')){
+   const empty=post.querySelectorAll('.v942-empty-stat');
+   let note=post.querySelector('.ad45-missing-note');
+   if(!empty.length){note?.remove();continue;}
+   if(!note){note=make('p','ad45-missing-note');post.querySelector('.v942-stats-bottom')?.after(note);}
+   note.textContent='— : donnée absente de cette publication ou non autorisée au partage. Le propriétaire peut vérifier les choix de partage via ⚙ Réglages.';
+   for(const tile of empty)tile.title='Donnée indisponible ou non partagée — aucune valeur inventée';
+  }
+ }
+ function compactQuests(){
+  for(const id of ['ad32-quest-home']){
+   const host=byId(id);if(!host)return;
+   const grid=[...host.children].find(x=>x.classList?.contains('ad32-quest-grid'));
+   if(!grid){const details=host.querySelector(':scope>.ad45-quest-disclosure');if(details)details.open=questOpen;continue;}
+   let details=host.querySelector(':scope>.ad45-quest-disclosure');
+   if(!details){details=make('details','ad45-quest-disclosure');details.addEventListener('toggle',()=>{questOpen=details.open;});host.append(details);}
+   const summary=make('summary');const cards=grid.querySelectorAll('.ad32-quest'),completed=[...cards].filter(c=>/Objectif atteint|Quête accomplie|Validée/i.test(c.textContent));
+   summary.append(make('span',null,'▸ Voir les quatre quêtes Flash'),make('span','ad45-quest-count',`${completed.length} / ${cards.length} atteintes`));
+   details.querySelector(':scope>summary')?.remove();details.prepend(summary);
+   details.append(grid);details.open=questOpen;
+  }
+ }
+ function feedEmpty(){
+  const empty=byId('ad31-feed-empty');if(!empty||empty.hidden)return;
+  const msg=byId('ad31-feed-status');
+  const note=byId('ad38-feed-visibility-note');
+  const redundant=!!(msg&&/aucune publication accessible|aucun partage d'ami/i.test(msg.textContent||''));
+  empty.classList.toggle('ad45-single-empty',redundant);
+ }
+ function reorderDiscipline(){
+  const grid=doc.querySelector('#view-stats #ad35-stats-overview .triathlon-grid');if(!grid)return;
+  for(const id of ['tri-nat','tri-vel','tri-cou','tri-marche','tri-hiit','tri-competition']){const el=byId(id)?.parentElement;if(el&&el.parentElement===grid&&el!==grid.lastElementChild)grid.append(el);}
+ }
+ function segmentFolders(){
+  const cards=[...doc.querySelectorAll('#v930-pairs .v930-pair-card')];
+  for(const [idx,card] of cards.entries()){
+   const id=card.dataset.pairId;if(!id)continue;
+   let btn=card.querySelector('.ad45-seg-expand');
+   if(!btn){btn=make('button','ad45-seg-expand');btn.type='button';const anchor=card.querySelector('.v930-pair-title');(anchor||card.firstElementChild)?.after(btn);btn.addEventListener('click',()=>{if(card.classList.contains('ad45-seg-collapsed'))collapsedPairs.delete(id);else collapsedPairs.add(id);segmentFolders();});if(!initializedPairs.has(id)){initializedPairs.add(id);if(idx>0)collapsedPairs.add(id);}}
+   const collapsed=collapsedPairs.has(id);card.classList.toggle('ad45-seg-collapsed',collapsed);
+   const count=card.querySelectorAll('.v930-direction').length;
+   btn.textContent=collapsed?`▸ Voir ${count} sens et les décisions`:`▾ Réduire les ${count} sens`;
+   btn.setAttribute('aria-expanded',String(!collapsed));
+   let summary=card.querySelector('.ad45-seg-status');
+   if(!summary){summary=make('small','ad45-seg-status');btn.after(summary);}
+   const statuses=[...card.querySelectorAll('.v930-direction .v930-status,.v930-direction .v930-badge,.v930-direction .v930-dir-status')].map(e=>e.textContent.trim()).filter(Boolean);
+   summary.textContent=(count>1?count+' sens':'1 sens')+(statuses.length?' · '+[...new Set(statuses)].join(' / '):'')+' · '+(collapsed?'Détails repliés':'Détails visibles');
+   // The original controls remain untouched and usable on expansion.
+  }
+ }
+ function run(){
+  if(working)return;working=true;
+  try{for(const feature of [home,goals,calendar,feed,compactQuests,reorderDiscipline,segmentFolders,feedEmpty]){
+   try{feature();}catch(err){console.warn('V9.45 : fonction conservée sans modification',feature.name,err);}
+  }}finally{working=false;}
+ }
+ function schedule(){if(queued)return;queued=true;root.setTimeout(()=>{queued=false;run();},90);}
+ function start(){run();
+  for(const id of ['ad35-home-cards','ad33-home-hero','ad35-stats-overview','ad32-session-detail','ad32-quest-home','v930-pairs','dopamine-feed-content','ad31-feed-empty']){
+   const el=byId(id);if(!el)continue;
+   const ob=new MutationObserver(m=>{if(working)return;if(m.some(x=>x.type==='childList' && x.addedNodes.length))schedule();});ob.observe(el,{childList:true,subtree:false});
+  }
+  doc.addEventListener('click',e=>{if(e.target.closest?.('[data-ad32-mode],#nav-stats,#nav-trophies,#nav-home,#nav-calendar,#nav-feed,#trophy-filter,#ad43-bilan-toolbar'))schedule();});
+  doc.addEventListener('dopamine:activity-saved',schedule);
+  doc.addEventListener('dopamine:segment-review-updated',schedule);
+  const segmentPage=byId('view-gps');if(segmentPage){
+   const obs=new MutationObserver(records=>{if(working)return;
+    if(records.some(r=>[...r.addedNodes].some(n=>n.nodeType===1&&(n.matches?.('.v930-pair-card,#v930-pairs')||n.querySelector?.('.v930-pair-card,#v930-pairs')||n.closest?.('#v930-pairs')))))schedule();
+   });obs.observe(segmentPage,{childList:true,subtree:true});
+  }
+ }
+ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',start,{once:true});else start();
+ root.DopamineUiV945=Object.freeze({version:'9.45',refresh:schedule,features:['UI-01','UI-02','UI-03','UI-04','DATA-01','DATA-02','DATA-03','DATA-04','DATA-05','DATA-06','GAM-01','GAM-03','GAM-04']});
 })(window,document);
 </script>
 
