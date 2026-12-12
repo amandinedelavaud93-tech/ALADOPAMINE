@@ -5,7 +5,7 @@
 <!-- A LA DOPAMINE V9.4.4: Fichier Garmin reutilisable en memoire et complement verifie apres lecture Supabase. -->
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>A LA DOPAMINE - V9.41 | Fil enrichi, ergonomie et import FIT</title>
+  <title>A LA DOPAMINE - V9.42 | Calendrier, Fil, segments Garmin</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22%3E%3Crect width=%22128%22 height=%22128%22 rx=%2224%22 fill=%22%230b1422%22/%3E%3Cpath d=%22M68 13 29 70h27l-5 45 48-65H70z%22 fill=%22%23f97316%22 stroke=%22%23ffd08a%22 stroke-width=%223%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
   <script id="dopamine-source-isolation">
@@ -4262,7 +4262,7 @@ dialog.dn-inbox[open]{border-color:#506985!important;box-shadow:0 30px 100px #00
       <li><a href="#" onclick="document.getElementById('legal-terms-modal').style.display='flex'">Mentions légales &amp; Confidentialité</a></li>
       <li><a href="#" onclick="alert('Contact')">Contact</a></li>
     </ul>
-    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Version V9.40.5 - 11/12/2026 - Fil, quêtes, filtres et calendrier</span></div>
+    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Version V9.42 - 12/12/2026 - Calendrier, Fil et segments Garmin</span></div>
   </div>
 
   <!-- MODALE MENTIONS LÉGALES & POLITIQUE DE CONFIDENTIALITÉ -->
@@ -11150,7 +11150,7 @@ async function refreshFriendHub(){
     }
     async function addDopamineComment(event,postId) {
       event.preventDefault();const S=window.DopamineSourceIsolation,value=event.currentTarget?.querySelector('input')?.value.trim().slice(0,500);if(!value)return;let ctx;
-      try{ctx=S.capture();await sourceIsolationVerifyFeedPost(ctx,postId);const result=await ctx.client.from('feed_comments').insert({post_id:postId,user_id:ctx.owner,content:value});S.assert(ctx);if(result.error)throw new Error('Ton commentaire n’a pas été enregistré.');await refreshDopamineFeed();}
+      try{ctx=S.capture();await sourceIsolationVerifyFeedPost(ctx,postId);const result=await ctx.client.from('feed_comments').insert({post_id:postId,user_id:ctx.owner,content:value,...(event.currentTarget?.dataset.v942ReplyTo?{reply_to_comment_id:event.currentTarget.dataset.v942ReplyTo}:{})});S.assert(ctx);if(result.error)throw new Error('Ton commentaire n’a pas été enregistré.');await refreshDopamineFeed();}
       catch(error){if(!ctx||S.sameAccount(ctx))alert(error.message||'Commentaire indisponible.');}
     }
 
@@ -31179,7 +31179,7 @@ function guardEdit(){const modal=$('edit-session-modal');if(!modal)return;let di
  const oldOpen=root.openEditSession,oldClose=root.closeEditSession;if(typeof oldOpen==='function')root.openEditSession=function(...args){dirty=false;return oldOpen.apply(this,args);};if(typeof oldClose==='function')root.closeEditSession=function(...args){const saved=!!args[0]?.alreadySaved;if(dirty&&!saved&&!confirm('Tu as des modifications non enregistr\u00e9es. Quitter sans enregistrer ?'))return false;dirty=false;return oldClose.apply(this,args);};
 }
 function mountFeed(){const container=$('ad31-feed-tabs');if(!container)return;const intro=container.querySelector('.ad31-feed-intro p');if(intro)intro.textContent='Mes amis, mes publications et les records. Aucun fil g\u00e9n\u00e9ral.';
- const tabs=container.querySelector('.ad31-feed-tabs');if(!tabs)return;tabs.innerHTML=`<button type="button" data-ad31-feed-tab="friends" role="tab" aria-selected="true">Mes amis</button><button type="button" data-ad31-feed-tab="mine" role="tab" aria-selected="false">Mes publications</button><button type="button" data-ad32-feed-tab="records" role="tab" aria-selected="false">Segments &amp; records</button><button type="button" data-ad32-feed-tab="tips" role="tab" aria-selected="false">Conseils Dopamine</button><button type="button" data-ad32-feed-tab="groups" role="tab" aria-selected="false">Mes groupes</button>`;
+ const tabs=container.querySelector('.ad31-feed-tabs');if(!tabs)return;tabs.innerHTML=`<button type="button" data-ad31-feed-tab="friends" role="tab" aria-selected="true">Mes amis</button><button type="button" data-ad31-feed-tab="mine" role="tab" aria-selected="false">Mes publications</button><button type="button" data-ad32-feed-tab="records" role="tab" aria-selected="false">Segments &amp; records</button><button type="button" data-ad32-feed-tab="groups" role="tab" aria-selected="false">Mes groupes</button>`;
  const view=$('view-feed'),records=$('ad31-friend-records'),post=$('dopamine-feed-page-content'),group=$('ad31-group-area'),filters=$('ad31-feed-filters'),notice=$('ad31-feed-status');const extra=make('section','ad32-feed-extras');extra.id='ad32-feed-extras';extra.hidden=true;container.append(extra);
   let selectedTab='friends';const display=tab=>{if(!['friends','mine','records','tips','groups'].includes(tab))tab='friends';selectedTab=tab;for(const b of tabs.querySelectorAll('button'))b.setAttribute('aria-selected',String((b.dataset.ad31FeedTab||b.dataset.ad32FeedTab)===tab));if(group)group.hidden=true;if(post)post.hidden=!['friends','mine'].includes(tab);if(filters)filters.hidden=!['friends','mine'].includes(tab);if(records)records.hidden=!['friends','records'].includes(tab);if(notice)notice.hidden=!['friends','mine'].includes(tab);extra.hidden=['friends','mine'].includes(tab);extra.replaceChildren();if(tab==='groups')extra.innerHTML='<div class="ad32-coming"><i class="fa-solid fa-people-group" aria-hidden="true"></i><h3>Mes groupes \u2014 En construction</h3><p>Les groupes ouverts et priv\u00e9s, les sorties collectives, les d\u00e9fis et le calendrier des groupes arriveront plus tard. Aucune donn\u00e9e de groupe fictive n\u2019est affich\u00e9e.</p></div>';
  if(tab==='tips'){extra.innerHTML='<section class="ad32-coming" style="text-align:left"><h3>Conseils Dopamine</h3><p>Des reperes sportifs generaux, a adapter a ton niveau. Aucune analyse personnelle ni publication automatique.</p><p><strong>Recuperation :</strong> alterne seances exigeantes et sorties faciles, et respecte ton sommeil.</p><p><strong>Effort :</strong> adapte la difficulte de la sortie a ta forme du jour.</p><p><strong>GPS :</strong> verifie les points de depart et d arrivee avant de proposer un segment.</p><p><strong>Partage :</strong> identifie tes amis uniquement avec leur accord et respecte leurs parametres de confidentialite.</p><p><strong>Progression :</strong> valorise aussi la regularite, la decouverte et le plaisir de bouger.</p></section>';}
@@ -33528,7 +33528,7 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
  const statuses={pending:'En attente',needs_changes:'A reprendre',approved:'Valide (non publie)',rejected:'Refuse',withdrawn:'Retire'};
  const actions={approve:'Validation',needs_changes:'A reprendre',reject:'Refus'};
  const filters=[['all','Tous'],['pending','En attente'],['needs_changes','A reprendre'],['approved','Valide'],['rejected','Refuse'],['withdrawn','Retire']];
- let req=0,contextId='',pairs=[],proposals=[],selectedFilter='all',notice='',mapDialog=null,mapRef=null,notificationEpoch=0;
+ let req=0,contextId='',pairs=[],proposals=[],selectedFilter='all',notice='',mapDialog=null,mapRef=null,notificationEpoch=0,searchQuery='',sortOrder='recent';
  function block(){let host=$('v930-pairs');if(host)return host;const page=$('d99-mine');if(!page)return null;
   host=node('section',null);host.id='v930-pairs';host.setAttribute('aria-label','Mes propositions Garmin');
   const before=$('d99-mine-groups')||page.firstChild;page.insertBefore(host,before);return host;}
@@ -33540,19 +33540,29 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
  async function authenticated(id){const c=db();if(!id||!c?.auth)throw Error('Connexion requise.');const a=await c.auth.getUser();if(a.error||String(a.data?.user?.id||'')!==id||owner()!==id)throw Error('Session non confirmee.');return c;}
  function buildHeader(host){const head=node('header',null,'v930-head'),intro=node('div');intro.append(node('h3','Mes dossiers Garmin / deux sens'),node('p','Segments prives conserves dans Supabase : ils ne sont pas encore des segments publics.','v930-small'));
   head.append(intro);const reload=node('button','Actualiser les dossiers','v930-btn');reload.type='button';reload.onclick=load;head.append(reload);host.append(head);
-  const bar=node('div',null,'v930-filters');bar.setAttribute('aria-label','Filtrer mes propositions');for(const [id,title] of filters){const b=node('button',title);b.type='button';b.dataset.filter=id;b.setAttribute('aria-pressed',String(selectedFilter===id));b.onclick=()=>{selectedFilter=id;render();};bar.append(b);}host.append(bar);
+  const bar=node('div',null,'v930-filters');bar.setAttribute('aria-label','Filtrer mes propositions');for(const [id,title] of filters){const amount=id==='all'?proposals.length:proposals.filter(p=>p.review_status===id).length;const b=node('button',title+' ('+amount+')');b.type='button';b.dataset.filter=id;b.setAttribute('aria-pressed',String(selectedFilter===id));b.onclick=()=>{selectedFilter=id;render();};bar.append(b);}host.append(bar);
+  const controls=node('div',null,'v942-seg-search');const input=node('input');input.type='search';input.value=searchQuery;
+  input.placeholder='Rechercher un nom, une distance ou une discipline';input.setAttribute('aria-label','Rechercher mes segments Garmin');
+  input.addEventListener('input',()=>{searchQuery=input.value.toLocaleLowerCase('fr-FR').trim();applyTextFilter();});
+  const sorter=node('select');sorter.setAttribute('aria-label','Trier mes segments');
+  for(const [key,title] of [['recent','Plus recents'],['name','Nom A a Z'],['distance','Distance decroissante']]){const opt=node('option',title);opt.value=key;sorter.append(opt);}sorter.value=sortOrder;
+  sorter.onchange=()=>{sortOrder=sorter.value;render();};controls.append(input,sorter);host.append(controls);
+ }
+ function applyTextFilter(){const host=block();if(!host)return;let visible=0;
+  for(const card of host.querySelectorAll('.v930-pair-card')){const show=!searchQuery||(card.dataset.v942Search||'').includes(searchQuery);card.hidden=!show;if(show)visible++;}
+  const msg=host.querySelector('#v942-seg-visible-count');if(msg)msg.textContent=visible+' dossier(s) affiché(s)';
  }
  function notifyStatus(){doc.dispatchEvent(new Event('dopamine:segment-review-updated'));load();refreshNotifs();}
- function ownCard(row){const card=node('article',null,'v930-pair-card');card.dataset.pairId=row.id;
+ function ownCard(row){const card=node('article',null,'v930-pair-card');card.dataset.pairId=row.id;card.dataset.v942Search=[row.sport,...proposals.filter(p=>p.pair_id===row.id).flatMap(p=>[p.title,p.distance_m,label(p.review_status)])].join(' ').toLocaleLowerCase('fr-FR');
   const belonging=proposals.filter(p=>p.pair_id===row.id).sort((a,b)=>a.direction.localeCompare(b.direction));
   if(selectedFilter!=='all'&&!belonging.some(p=>p.review_status===selectedFilter))return null;
   const title=belonging.find(p=>p.direction==='A_B')?.title||'Dossier Garmin';card.append(node('h4',title,'v930-pair-title'));
-  card.append(node('p',row.sport+' - '+(belonging.length||0)+' sens - '+date(row.created_at)+' - dossier : '+row.submission_status,'v930-small'));
+  card.append(node('p',(row.sport==='velo'?'Vélo':'Course')+' · '+belonging.length+' sens · FIT Garmin · Envoyé le '+date(row.created_at)+' · '+(row.submission_status||'Dossier enregistré'),'v930-small'));
   for(const pr of belonging){if(selectedFilter!=='all'&&pr.review_status!==selectedFilter)continue;
    const line=node('section',null,'v930-direction');line.dataset.proposalId=pr.id;
    const top=node('div',null,'v930-dir-top'),text=node('strong',(pr.direction==='A_B'?'A vers B':'B vers A')+' : '+pr.title);
    const pill=node('span',label(pr.review_status),'v930-pill');pill.dataset.state=pr.review_status;top.append(text,pill);line.append(top);
-   line.append(node('p',(Number(pr.distance_m)/1000).toLocaleString('fr-FR',{maximumFractionDigits:2})+' km - '+(pr.reviewed_at?'Decision : '+date(pr.reviewed_at):'Soumis a la moderation'),'v930-small'));
+   line.append(node('p',Math.round(Number(pr.distance_m)||0).toLocaleString('fr-FR')+' m · '+(Number(pr.distance_m)/1000).toLocaleString('fr-FR',{maximumFractionDigits:3})+' km · '+(pr.reviewed_at?'Dernière décision : '+date(pr.reviewed_at):'En attente depuis : '+date(pr.created_at)),'v930-small'));
    if(pr.review_note){line.append(node('div',pr.review_note,'v930-note'));}
    const controls=node('div',null,'v930-buttons');
    const map=node('button','Voir le trace GPS','v930-btn');map.type='button';map.onclick=()=>viewTrace(pr.id,row.id);controls.append(map);
@@ -33566,10 +33576,10 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
   return card;
  }
  function render(){const host=block();if(!host||!isOwner())return;host.replaceChildren();buildHeader(host);
-  const count=node('p',pairs.length+' dossier(s) Garmin et '+proposals.length+' sens sauvegardes.','v930-small');host.append(count);
+  const count=node('p',pairs.length+' dossier(s) Garmin et '+proposals.length+' sens sauvegardes.','v930-small');host.append(count);const countVisible=node('p','','v930-small');countVisible.id='v942-seg-visible-count';host.append(countVisible);
   if(notice)host.append(node('p',notice,'v930-small'));
-  const out=node('div');host.append(out);let countCards=0;for(const pair of pairs){const card=ownCard(pair);if(card){out.append(card);countCards++;}}
-  if(!countCards)out.append(node('p',pairs.length?'Aucun dossier dans ce filtre.':'Aucun dossier Garmin enregistre pour ce compte.','v930-small'));
+  const out=node('div');host.append(out);let countCards=0;const sorted=[...pairs].sort((a,b)=>{if(sortOrder==='name')return String(proposals.find(p=>p.pair_id===a.id)?.title||'').localeCompare(String(proposals.find(p=>p.pair_id===b.id)?.title||''),'fr');if(sortOrder==='distance')return Math.max(0,...proposals.filter(p=>p.pair_id===b.id).map(p=>Number(p.distance_m)||0))-Math.max(0,...proposals.filter(p=>p.pair_id===a.id).map(p=>Number(p.distance_m)||0));return new Date(b.created_at)-new Date(a.created_at);});for(const pair of sorted){const card=ownCard(pair);if(card){out.append(card);countCards++;}}
+  if(!countCards)out.append(node('p',pairs.length?'Aucun dossier dans ce filtre.':'Aucun dossier Garmin enregistre pour ce compte.','v930-small'));applyTextFilter();
  }
  async function load(){const host=block();if(!host)return;const id=owner(),run=++req;contextId=id;pairs=[];proposals=[];notice='';if(!id){host.replaceChildren(node('p','Connecte-toi pour retrouver tes parcours Garmin.'));return;}
   host.replaceChildren(node('p','Lecture de tes dossiers Garmin dans Supabase...'));
@@ -33583,8 +33593,18 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
  async function getHistory(proposalId,host){const id=owner(),run=req;const box=node('div','Chargement du journal...');host.append(box);
   try{const c=await authenticated(id),r=await c.from('dopamine_segment_pair_review_log_v927').select('action,reviewer_id,previous_status,new_status,note,created_at').eq('proposal_id',proposalId).order('created_at',{ascending:false}).limit(50);
    if(r.error)throw r.error;if(run!==req||owner()!==id||!host.isConnected)return;box.replaceChildren();
-   if(!(r.data||[]).length){box.textContent='Aucune decision enregistree.';return;}
-   for(const a of r.data){const actor=String(a.reviewer_id)===id?'Administrateur (moi)':'Equipe de moderation';box.append(node('div',date(a.created_at)+' - '+actor+' - '+(actions[a.action]||a.action)+'\n'+(a.note||'Aucun message'),'v930-history-item'));}
+   const lines=(r.data||[]).map(a=>({when:a.created_at,text:date(a.created_at)+' · '+(String(a.reviewer_id)===id?'Administrateur (moi)':'Equipe de moderation')+' · '+(actions[a.action]||a.action)+'\n'+(a.note||'Aucun message')}));
+   const edits=await c.from('dopamine_segment_pair_edits_v942').select('changed_at,changed_by,old_values,new_values').eq('proposal_id',String(proposalId)).order('changed_at',{ascending:false}).limit(50);
+   if(!edits.error)for(const e of edits.data||[]){const old=e.old_values||{},now=e.new_values||{},changes=[];
+     if(old.title!==now.title)changes.push('Nom : '+String(old.title||'—')+' → '+String(now.title||'—'));
+     if(old.distance_m!==now.distance_m)changes.push('Distance : '+Math.round(Number(old.distance_m)||0)+' m → '+Math.round(Number(now.distance_m)||0)+' m');
+     if(old.revision_start_gps_index!==now.revision_start_gps_index||old.revision_end_gps_index!==now.revision_end_gps_index)changes.push('Limites GPS modifiées');
+     if(changes.length)lines.push({when:e.changed_at,text:date(e.changed_at)+' · '+(String(e.changed_by)===id?'Modification personnelle':'Révision')+'\n'+changes.join(' · ')});
+   }
+   lines.sort((a,b)=>new Date(b.when)-new Date(a.when));
+   if(!lines.length){box.textContent='Aucune décision ou correction enregistrée.';return;}
+   for(const line of lines)box.append(node('div',line.text,'v930-history-item'));
+   if(edits.error)box.append(node('p','Journal des corrections avancé : migration SQL V9.42 nécessaire.','v930-small'));
   }catch(e){if(owner()===id&&host.isConnected)box.textContent='Historique indisponible. Verifie les autorisations du script SQL.';}
  }
  function titleEditor(parent,pr){parent.querySelector('.v930-edit')?.remove();const edit=node('div',null,'v930-edit'),input=node('input');input.type='text';input.value=pr.title;input.maxLength=100;input.setAttribute('aria-label','Nom corrige du segment');
@@ -33868,13 +33888,62 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
   const modal=node('dialog',null);modal.id='v931-gps-editor';current=modal;
   const head=node('header',null,'v931-head'),heading=node('div');heading.append(node('h3','Corriger le tracé Garmin · '+(prop.direction==='A_B'?'A → B':'B → A')),node('p',prop.title,'v931-hint'));
   const cancel=node('button','Fermer');cancel.type='button';cancel.onclick=()=>modal.close();head.append(heading,cancel);modal.append(head);
-  modal.append(node('p','Déplace les limites de début et de fin sur le FIT ORIGINAL. Les points GPS sont recalculés côté Supabase, jamais inventés. Le sens opposé n’est pas modifié.','v931-hint'));
+  modal.append(node('p','Glisse les repères A (vert) ou B (rouge) sur le tracé Garmin, règle point par point ou indique une distance cible. Le FIT original et le sens opposé ne sont jamais modifiés.','v931-hint'));
   const mapBox=node('div',null,'v931-map');modal.append(mapBox);
   const controls=node('div',null,'v931-controls'),rangeStart=node('input'),rangeEnd=node('input'),labelStart=node('label','Debut GPS'),labelEnd=node('label','Fin GPS');
   rangeStart.type=rangeEnd.type='range';rangeStart.min=rangeEnd.min='1';rangeStart.max=rangeEnd.max=String(points.length);rangeStart.step=rangeEnd.step='1';
   rangeStart.value=String(prop.revision_start_gps_index||pair.source_start_gps_index||1);rangeEnd.value=String(prop.revision_end_gps_index||pair.source_end_gps_index||points.length);
   starts=rangeStart;ends=rangeEnd;
   const mark1=node('span'),mark2=node('span'),box1=node('div',null,'v931-control'),box2=node('div',null,'v931-control');labelStart.append(mark1);labelEnd.append(mark2);box1.append(labelStart,rangeStart);box2.append(labelEnd,rangeEnd);controls.append(box1,box2);modal.append(controls);
+  // SEG-01/02/03/04: precision controls always use original FIT GPS indices.
+  const helpers=node('section',null,'v942-gps-helpers');
+  const precision=node('div',null,'v942-gps-precision');
+  function stepGroup(title,input){
+    const group=node('div',null,'v942-step-group');group.append(node('strong',title));
+    for(const delta of [-10,-1,1,10]){
+      const button=node('button',(delta>0?'+':'')+delta+' pt');button.type='button';button.title='Deplacer de '+Math.abs(delta)+' point(s) Garmin';
+      button.onclick=()=>{const min=1,max=points.length,other=input===rangeStart?Number(rangeEnd.value):Number(rangeStart.value);
+        const floor=input===rangeStart?min:other+1,ceil=input===rangeStart?other-1:max;
+        input.value=String(Math.max(floor,Math.min(ceil,Number(input.value)+delta)));update();};
+      group.append(button);
+    }return group;
+  }
+  precision.append(stepGroup('Debut du FIT (index GPS)',rangeStart),stepGroup('Fin du FIT (index GPS)',rangeEnd));helpers.append(precision);
+  const targetRow=node('div',null,'v942-target-row'),targetLabel=node('label','Distance cible (mètres)'),targetInput=node('input');
+  targetInput.type='number';targetInput.min='1';targetInput.max='150000';targetInput.step='1';targetInput.value='1000';targetInput.setAttribute('aria-label','Distance cible en metres');
+  const targetSelect=node('select');targetSelect.setAttribute('aria-label','Point a ajuster');
+  for(const [key,title] of [['B','Ajuster l\u2019arrivee B'],['A','Ajuster le depart A']]){const opt=node('option',title);opt.value=key;targetSelect.append(opt);}
+  const targetButton=node('button','Ajuster au plus proche');targetButton.type='button';
+  const recenter=node('button','Recentrer le tracé');recenter.type='button';
+  targetRow.append(targetLabel,targetInput,targetSelect,targetButton,recenter);helpers.append(targetRow);
+  const targetInfo=node('p','Les index GPS originaux ne sont jamais inventes : l\u2019ajustement depend de la precision de l\u2019enregistrement Garmin.','v931-hint');helpers.append(targetInfo);controls.after(helpers);
+  const rad=Math.PI/180,leg=(a,b)=>{const aLat=Number(a[0])*rad,bLat=Number(b[0])*rad,dLat=(Number(b[0])-Number(a[0]))*rad,dLon=(Number(b[1])-Number(a[1]))*rad;
+    const v=Math.sin(dLat/2)**2+Math.cos(aLat)*Math.cos(bLat)*Math.sin(dLon/2)**2;return 6371000*2*Math.atan2(Math.sqrt(v),Math.sqrt(Math.max(0,1-v)));};
+  const cum=[0];for(let j=1;j<points.length;j++)cum.push(cum[j-1]+leg(points[j-1],points[j]));
+  const distanceMeters=(a,b)=>Math.max(0,cum[b-1]-cum[a-1]);
+  const pointDistance=(latlng,index)=>{const a=latlng.lat*rad,b=latlng.lng*rad,p=points[index],c=Number(p[0])*rad,d=Number(p[1])*rad;
+    const x=(d-b)*Math.cos((a+c)/2),y=c-a;return x*x+y*y;};
+  function nearestIndex(latlng){let best=0,bestD=Infinity;for(let j=0;j<points.length;j++){
+    const d=pointDistance(latlng,j);if(d<bestD){bestD=d;best=j;}}return best+1;}
+  function snapMarker(markerIsArrival,latlng){
+    let idx=nearestIndex(latlng),start=Number(rangeStart.value),end=Number(rangeEnd.value);
+    const changeStart=prop.direction==='B_A'?markerIsArrival:!markerIsArrival;
+    if(changeStart)rangeStart.value=String(Math.min(end-1,Math.max(1,idx)));
+    else rangeEnd.value=String(Math.max(start+1,Math.min(points.length,idx)));
+    update(false);
+  }
+  targetButton.onclick=()=>{const value=Number(targetInput.value),begin=Number(rangeStart.value),finish=Number(rangeEnd.value);
+    if(!Number.isFinite(value)||value<1||value>150000){targetInfo.textContent='Saisis une distance de 1 a 150 000 metres.';return;}
+    const editingB=targetSelect.value==='B',changeStart=prop.direction==='B_A'?editingB:!editingB;
+    let bestIndex=null,bestError=Infinity,bestDistance=0;
+    if(changeStart){for(let j=1;j<finish;j++){const m=distanceMeters(j,finish),error=Math.abs(m-value);if(error<bestError){bestIndex=j;bestError=error;bestDistance=m;}}}
+    else{for(let j=begin+1;j<=points.length;j++){const m=distanceMeters(begin,j),error=Math.abs(m-value);if(error<bestError){bestIndex=j;bestError=error;bestDistance=m;}}}
+    if(bestIndex===null){targetInfo.textContent='Aucun point GPS eligible pour cette distance.';return;}
+    (changeStart?rangeStart:rangeEnd).value=String(bestIndex);update(false);
+    targetInfo.textContent='Point reel le plus proche : '+Math.round(bestDistance).toLocaleString('fr-FR')+' m (ecart '+Math.round(bestError)+' m). Controle sur la carte avant de confirmer.';
+  };
+  recenter.onclick=()=>update(true);
+
   const preview=node('p','Apercu en cours...','v931-hint');modal.append(preview);
   const checkWrap=node('label',null,'v931-hint'),check=node('input');check.type='checkbox';checkWrap.append(check,node('span',' J ai verifie le nouveau trace, les lieux sensibles, les acces et la securite. Je souhaite renvoyer CE sens a la moderation.'));modal.append(checkWrap);
   const msg=node('p','', 'v931-hint');msg.setAttribute('role','status');modal.append(msg);
@@ -33883,16 +33952,29 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
   let L;try{L=await ensureLeaflet();if(current!==modal||!modal.open)return;
    currentMap=L.map(mapBox,{zoomControl:true,scrollWheelZoom:false});L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'OpenStreetMap contributors'}).addTo(currentMap);
   }catch(e){if(current===modal)msg.textContent='Carte de fond indisponible : '+String(e?.message||e);}
-  function update(){if(current!==modal)return;const start=Number(rangeStart.value),end=Number(rangeEnd.value);mark1.textContent=' · point '+start;mark2.textContent=' · point '+end;
+  let firstFit=true;
+  function update(fit=false){if(current!==modal)return;
+   const start=Number(rangeStart.value),end=Number(rangeEnd.value);
+   mark1.textContent=' · point '+start;mark2.textContent=' · point '+end;
    if(end<=start){preview.textContent='Fin du segment obligatoire apres le debut.';save.disabled=true;return;}
-   const chunk=points.slice(start-1,end);if(prop.direction==='B_A')chunk.reverse();const km=(haversine(chunk)/1000).toLocaleString('fr-FR',{maximumFractionDigits:2});preview.textContent='Selection indicative : '+chunk.length+' points reels · '+km+' km. Distance definitive verifiee dans Supabase.';
+   const chunk=points.slice(start-1,end);if(prop.direction==='B_A')chunk.reverse();
+   const meters=distanceMeters(start,end),metres=Math.round(meters).toLocaleString('fr-FR');
+   preview.textContent='Selection indicative : '+chunk.length+' points reels · '+metres+' m ('+(meters/1000).toLocaleString('fr-FR',{minimumFractionDigits:3,maximumFractionDigits:3})+' km). Distance definitive verifiee dans Supabase.';
    save.disabled=(chunk.length<2||!check.checked);
-   if(currentMap){currentLine?.forEach(layer=>{try{currentMap.removeLayer(layer);}catch(_){}});currentLine=[];
-    const path=L.polyline(chunk,{color:'#f59e42',weight:5}).addTo(currentMap);currentLine.push(path);
-    currentLine.push(L.circleMarker(chunk[0],{color:'#22c55e',radius:8}).addTo(currentMap),L.circleMarker(chunk[chunk.length-1],{color:'#f87171',radius:8}).addTo(currentMap));
-    currentMap.fitBounds(path.getBounds().pad(.1));}
+   if(currentMap){
+    currentLine?.forEach(layer=>{try{currentMap.removeLayer(layer);}catch(_){}});currentLine=[];
+    const full=L.polyline(points,{color:'#6c8191',opacity:.38,weight:3,interactive:false}).addTo(currentMap);currentLine.push(full);
+    const path=L.polyline(chunk,{color:'#f59e42',weight:5,interactive:false}).addTo(currentMap);currentLine.push(path);
+    function draggable(position,color,label,isArrival){
+      const marker=L.marker(position,{draggable:true,autoPan:true,keyboard:true,title:'Glisser '+label+' sur le trace original',
+        icon:L.divIcon({className:'v942-gps-marker-shell',html:'<span class="v942-gps-marker" style="--marker-color:'+color+'">'+label+'</span>',iconSize:[32,32],iconAnchor:[16,16]})}).addTo(currentMap);
+      marker.on('dragend',ev=>snapMarker(isArrival,ev.target.getLatLng()));return marker;
+    }
+    currentLine.push(draggable(chunk[0],'#22d68c','A',false),draggable(chunk[chunk.length-1],'#ff666f','B',true));
+    if((fit||firstFit)&&chunk.length){firstFit=false;currentMap.fitBounds(path.getBounds().pad(.17),{animate:false,maxZoom:17});}
+   }
   }
-  rangeStart.oninput=rangeEnd.oninput=check.onchange=update;
+  rangeStart.oninput=rangeEnd.oninput=check.onchange=()=>update(false);
   save.onclick=async()=>{if(save.disabled||current!==modal||owner()!==id)return;save.disabled=true;msg.textContent='Le serveur verifie les points du FIT original et la distance...';
    try{const client=await auth(id);const r=await client.rpc('dcs_update_own_pair_trace_v931',{p_proposal_id:proposalId,p_start_gps_index:Number(rangeStart.value),p_end_gps_index:Number(rangeEnd.value),p_safety_confirmed:check.checked});
     if(r.error)throw r.error;if(r.data?.ok!==true)throw Error('Enregistrement non confirme');if(owner()!==id||current!==modal)return;
@@ -34099,6 +34181,7 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
   if(owned){const hero=article.querySelector('.v931-hero[data-kind=route]');if(hero){hero.style.cursor='zoom-in';hero.setAttribute('role','button');hero.setAttribute('tabindex','0');hero.title='Agrandir mon trac\u00e9 GPS priv\u00e9';}}
   article.querySelectorAll('.df-post-comment,.df-comment').forEach(mentionDecorate);
  }
+ root.DopamineV942?.decorateFeed?.();
  }
  async function loadExtraData(){const all=posts(),ids=all.map(p=>String(p.id)),personIds=[...new Set(all.flatMap(p=>[p.user_id,...(p.likes||[]).map(l=>l.user_id),...(p.comments||[]).map(c=>c.user_id)]).filter(Boolean).map(String))].slice(0,180);
   const epoch=++state.loadSeq,account=uid(),c=client();state.extra.clear();state.photoUrls.clear();state.profiles.clear();state.shareReady=null;if(!c||!account||!ids.length){decorate();return;}
@@ -34167,6 +34250,251 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
   root.setTimeout(()=>{prepareSheet();if(active())loadExtraData();},800);
  }
  root.DopamineFDMA941=Object.freeze({version:'9.41',refresh:loadExtraData,formatDistance:v=>{const n=distanceKm(v);return n==null?'':fmt(n,2)+' km';},formatPace,features:['FD-A','FD-B','FD-C','FD-D','FD-E','FD-F','FD-G','FD-H','FD-I','FD-J','MA-A','MA-B','MA-C','MA-F','MA-G','MA-H','MA-I']});
+ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',start,{once:true});else start();
+})(window,document);
+
+</script>
+<style id="dopamine-v942-style">
+/* A LA DOPAMINE V9.42 - precisely scoped changes (CAL-01...04 FD-K...R SEG-01...08) */
+/* Calendar actions: no overlap, only one authoritative set of handlers. */
+#home-calendar .card-title-flex{display:flex;align-items:center;justify-content:flex-start!important;gap:12px!important}
+#home-calendar .calendar-controls{display:flex!important;align-items:center;justify-content:flex-start!important;gap:6px;flex-wrap:wrap;min-width:0}
+#home-calendar #calendar-current-label{margin-left:auto!important;white-space:nowrap;min-width:max-content}
+.v942-calendar-actions{display:flex;gap:6px;align-items:center;flex-wrap:nowrap!important;min-width:0;max-width:100%}
+.v942-calendar-actions button{display:inline-flex!important;align-items:center;justify-content:center;gap:5px;flex:0 0 auto;min-height:37px!important;line-height:1.15!important;padding:7px 10px!important;border-radius:8px!important;font-size:clamp(.72rem,.76vw,.82rem)!important;font-weight:800!important;white-space:nowrap;box-sizing:border-box!important;opacity:1!important;letter-spacing:0!important}
+.v942-calendar-actions button[data-v942-action=add]{background:#263b50!important;border:1px solid #ee9246!important;color:#fff4e8!important}
+.v942-calendar-actions button[data-v942-action=plan]{background:#243d55!important;border:1px solid #6a9dc9!important;color:#f5fbff!important}
+.v942-calendar-actions button[data-v942-action=generate]{background:#137b4d!important;border:1px solid #58df9e!important;color:#fff!important}
+.v942-calendar-actions button[data-v942-action=manage]{background:#14616d!important;border:1px solid #49b6bd!important;color:#fff!important}
+.v942-calendar-actions button:hover{filter:brightness(1.14)}
+.v942-calendar-actions button:focus-visible{outline:2px solid #ffd585!important;outline-offset:3px}
+#ad32-calendar .ad32-toolbar{display:flex!important;flex-wrap:wrap!important;gap:10px!important;justify-content:flex-start!important;align-items:center!important;min-width:0}
+#ad32-calendar .ad32-toolbar .ad32-actions{flex:0 0 auto;gap:6px!important;justify-content:flex-start}
+#ad32-calendar .ad32-toolbar strong#ad32-period{margin-left:auto!important;white-space:nowrap;font-size:.81rem}
+@media (max-width:1180px){#home-calendar .v942-calendar-actions,#ad32-calendar .v942-calendar-actions{width:100%;overflow-x:auto;scrollbar-width:thin;padding:3px 1px 5px}#home-calendar #calendar-current-label,#ad32-calendar .ad32-toolbar strong#ad32-period{margin-left:auto!important}}
+@media(max-width:680px){#home-calendar .calendar-controls,#ad32-calendar .ad32-toolbar{gap:7px!important}#home-calendar #calendar-current-label,#ad32-calendar .ad32-toolbar strong#ad32-period{order:10;width:100%;text-align:right}#home-calendar .v942-calendar-actions,#ad32-calendar .v942-calendar-actions{order:9;width:100%;max-width:100%;overflow-x:auto}#home-calendar .v942-calendar-actions button,#ad32-calendar .v942-calendar-actions button{font-size:.77rem!important;min-height:43px!important}}
+/* Feed: remove obsolete filters/tips without changing underlying sports taxonomy. */
+#view-feed #ad31-feed-filters{display:none!important}
+#view-feed [data-ad32-feed-tab=tips]{display:none!important}
+#view-feed .df-post.v931-activity-post .v942-stats-top,#view-feed .df-post.v931-activity-post .v942-stats-bottom{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:7px!important;margin:10px 0!important}
+#view-feed .df-post.v931-activity-post .v942-stats-top .df-stat,#view-feed .df-post.v931-activity-post .v942-stats-bottom .df-stat{min-height:63px!important;padding:8px 4px!important;gap:4px!important;overflow-wrap:anywhere;white-space:normal!important}
+#view-feed .df-post.v931-activity-post .v942-stats-top .df-stat strong,#view-feed .df-post.v931-activity-post .v942-stats-bottom .df-stat strong{font-size:clamp(.82rem,1.3vw,1.06rem)!important}
+#view-feed .df-post.v931-activity-post .v942-empty-stat strong{color:#8aa2b6!important}
+#view-feed .df-post.v931-activity-post .v942-stats-bottom{margin-top:5px!important}
+#view-feed .df-post.v931-activity-post .v931-hero{margin:5px 0!important;min-height:115px!important;max-height:210px!important}
+#view-feed .df-post.v931-activity-post .v931-hero svg{max-height:200px!important}
+#view-feed .df-post.v931-activity-post .df-post-top{display:flex;align-items:flex-start;gap:9px;min-width:0;flex-wrap:wrap}
+#view-feed .v942-context{display:flex;flex-wrap:wrap;align-items:center;gap:4px;flex:1 1 270px;min-width:0}
+#view-feed .v942-context .v941-chip{padding:3px 6px;font-size:.69rem;line-height:1.3}
+#view-feed .v942-settings{position:relative;margin-left:auto;z-index:3;flex:0 0 auto}
+#view-feed .v942-settings>summary{list-style:none;cursor:pointer;background:#173d53;color:#f3faff;border:1px solid #6b889a;border-radius:8px;padding:7px 10px;display:inline-flex;align-items:center;gap:5px;font-size:.78rem;min-height:34px}
+#view-feed .v942-settings>summary::-webkit-details-marker{display:none}
+#view-feed .v942-settings-menu{position:absolute;right:0;top:calc(100% + 6px);background:#10293e;border:1px solid #6084a0;border-radius:9px;padding:7px;min-width:200px;box-shadow:0 12px 30px #0009;display:grid;gap:5px;z-index:11}
+#view-feed .v942-settings-menu button{background:#21435a;color:#fff;border:1px solid #527b97;border-radius:6px;cursor:pointer;padding:9px;text-align:left;font-size:.77rem}
+#view-feed .v942-comment-buttons{display:inline-flex;gap:6px;flex-wrap:wrap;margin-left:9px;vertical-align:middle}
+#view-feed .v942-comment-buttons button{border:1px solid #476c85;color:#d9efff;background:#163247;border-radius:6px;cursor:pointer;font-size:.67rem;padding:3px 6px;min-height:26px}
+#view-feed .v942-comment-edit{width:100%;display:grid;gap:6px;margin:6px 0}
+#view-feed .v942-comment-edit textarea{min-height:58px;max-width:100%;box-sizing:border-box;border-radius:8px;background:#0b2436;border:1px solid #5b86a0;color:#fff;padding:8px}
+#view-feed .v942-reply-banner{padding:7px 10px;color:#dcf4ff;background:#1a3b50;border:1px solid #618093;border-radius:7px;margin:5px 0;font-size:.77rem}
+#view-feed .v942-reply-banner button{margin-left:8px;background:transparent;color:#fff;border:1px solid #65859d;border-radius:5px;cursor:pointer}
+#view-feed .v942-comment-reply-marker{font-size:.7rem;display:block;margin:4px 0;color:#86bfdc}
+.v942-feed-notification{border-left:3px solid #4cb5dc;padding:8px 10px;margin:8px 0;background:#1a344a;border-radius:6px;color:#e5f4ff;font-size:.8rem}
+.v942-feed-notification[data-unread=true]{border-left-color:#f59e42}
+.v942-feed-notification button{margin:5px;background:#244660;color:#fff;border:1px solid #6c93aa;border-radius:6px;cursor:pointer;padding:6px 9px}
+.v942-feed-notif-badge{position:absolute;top:-6px;left:-9px;display:grid;place-items:center;min-width:17px;height:17px;padding:0 3px;border-radius:30px;background:#ef7a36;color:#07192a;border:1px solid #cfe7f1;font-weight:800;font-size:10px}
+.v942-feed-notif-badge[hidden]{display:none!important}
+@media(max-width:620px){#view-feed .df-post.v931-activity-post .v942-stats-top,#view-feed .df-post.v931-activity-post .v942-stats-bottom{gap:4px!important}#view-feed .df-post.v931-activity-post .v942-stats-top .df-stat,#view-feed .df-post.v931-activity-post .v942-stats-bottom .df-stat{padding:7px 2px!important;min-height:62px!important}#view-feed .df-post.v931-activity-post .v942-stats-top .df-stat strong,#view-feed .df-post.v931-activity-post .v942-stats-bottom .df-stat strong{font-size:.76rem!important}#view-feed .df-post.v931-activity-post .v942-stats-top .df-stat small,#view-feed .df-post.v931-activity-post .v942-stats-bottom .df-stat small{font-size:.59rem!important}}
+/* Garmin segment editor. FIT indices and server validation unchanged. */
+#v931-gps-editor{width:min(1160px,98vw)!important;max-height:97dvh!important}
+#v931-gps-editor .v931-map{height:clamp(350px,58dvh,640px)!important}
+#v931-gps-editor .v942-gps-helpers{display:grid;gap:8px;margin:10px 0;padding:10px;background:#143449;border:1px solid #43687e;border-radius:10px}
+#v931-gps-editor .v942-gps-precision{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#v931-gps-editor .v942-step-group{display:flex;align-items:center;gap:4px;flex-wrap:wrap;min-width:0}
+#v931-gps-editor .v942-step-group>strong{font-size:.74rem;flex:0 0 100%;color:#eaf4fb}
+#v931-gps-editor .v942-step-group button{min-height:36px;padding:7px 10px;font-size:.72rem;flex:1 1 50px}
+#v931-gps-editor .v942-target-row{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+#v931-gps-editor .v942-target-row label{margin:0;white-space:nowrap}
+#v931-gps-editor .v942-target-row input,#v931-gps-editor .v942-target-row select{box-sizing:border-box;min-height:39px;background:#091d30;border:1px solid #6889a0;border-radius:7px;color:#fff;padding:6px;max-width:175px}
+#v931-gps-editor .v942-target-row input{width:118px}
+#v931-gps-editor .v942-target-row select{max-width:205px}
+#v931-gps-editor .v942-target-row button{min-height:39px!important;padding:7px 11px}
+#v931-gps-editor .v942-gps-marker-shell{background:transparent;border:0}
+#v931-gps-editor .v942-gps-marker{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--marker-color);color:#082434;border:3px solid #fff;font-weight:900;font-size:.96rem;box-shadow:0 2px 6px #0008;cursor:grab}
+#v931-gps-editor .leaflet-dragging .v942-gps-marker{cursor:grabbing}
+#v931-gps-editor .v931-hint{margin:8px 0}
+/* SEG-05-08 status/filters, search & history stay in the owner-only segment folder. */
+#v930-pairs .v942-seg-search{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin:8px 0 11px}
+#v930-pairs .v942-seg-search input,#v930-pairs .v942-seg-search select{box-sizing:border-box;min-height:40px;padding:9px 10px;background:#0b2235;color:#f6fbff;border:1px solid #557891;border-radius:8px}
+#v930-pairs .v942-seg-search input{flex:1 1 250px;min-width:0}
+#v930-pairs .v942-seg-search select{flex:0 0 170px;max-width:100%}
+#v930-pairs .v930-pair-card[hidden]{display:none!important}
+#v930-pairs .v930-history-item{padding:10px 0;white-space:pre-wrap}
+@media(max-width:700px){#v931-gps-editor{width:100vw!important;height:100dvh!important;max-height:100dvh!important;padding:9px!important;border-radius:0}#v931-gps-editor .v931-map{height:43dvh!important}#v931-gps-editor .v942-gps-precision{grid-template-columns:minmax(0,1fr)}#v930-pairs .v942-seg-search select{flex:1 1 120px}}
+
+</style>
+<script id="dopamine-v942">
+/* A LA DOPAMINE V9.42 - additive, non-destructive calendar/feed changes. */
+(function(root,doc){'use strict';
+ if(root.DopamineV942)return;
+ const $=id=>doc.getElementById(id);
+ const make=(tag,txt,cls)=>{const a=doc.createElement(tag);if(txt!==undefined&&txt!==null)a.textContent=String(txt);if(cls)a.className=cls;return a;};
+ const owner=()=>{try{return String(activeUserId||'');}catch(_){return '';}};
+ const db=()=>{try{return typeof supabaseClient!=='undefined'?supabaseClient:null;}catch(_){return null;}};
+ const posts=()=>{try{return typeof dopamineFeedState!=='undefined'?dopamineFeedState.posts||[]:[];}catch(_){return [];}};
+ const date=s=>{const d=new Date(s);return !Number.isNaN(d.getTime())?d.toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}):'';};
+ const logged=()=>!!owner()&&!!db();
+ const actionDefs=[['add','Ajouter une séance',()=>root.DopamineQuickAdd?.()],['plan','Planifier une séance',()=>root.openPlanModal?.()],['generate','Générer un plan',()=>root.openTrainingPlanModal?.()],['manage','Gérer / supprimer mes plans',()=>root.openMyPlans?.()]];
+ let notifTimer=0,notifsLast=0,notifCache=[],notifAccount='',feedObserver=null,postTimer=0;
+ function calendarActions(){
+  const home=$('home-calendar'),controls=home?.querySelector('.calendar-controls'),original=home?.querySelector('.card-title-flex>div');
+  if(controls&&original&&!home.querySelector('.v942-calendar-actions')){
+    original.classList.add('v942-calendar-actions');original.setAttribute('aria-label','Actions du calendrier');
+    const buttons=original.querySelectorAll('button');buttons.forEach((b,i)=>{if(actionDefs[i])b.dataset.v942Action=actionDefs[i][0];b.removeAttribute('style');});
+    const period=$('calendar-current-label');controls.insertBefore(original,period||null);
+  }
+  const toolbar=$('ad32-calendar')?.querySelector('.ad32-toolbar');
+  if(toolbar&&!toolbar.querySelector('.v942-calendar-actions')){
+    const bar=make('div',null,'v942-calendar-actions');bar.setAttribute('aria-label','Actions des vues Semaine Mois et Année');
+    for(const [key,title,handler] of actionDefs){const b=make('button',title);b.type='button';b.dataset.v942Action=key;b.onclick=handler;bar.append(b);}
+    const period=$('ad32-period');toolbar.insertBefore(bar,period||null);
+  }
+ }
+ function tidyTabs(){const tips=doc.querySelector('#view-feed [data-ad32-feed-tab="tips"]');tips?.remove();const filter=$('ad31-feed-filters');if(filter){filter.hidden=true;filter.setAttribute('aria-hidden','true');}const sport=$('ad31-feed-sport');if(sport&&sport.value!=='all'){sport.value='all';sport.dispatchEvent(new Event('change',{bubbles:true}));}}
+ function commentForm(article){return article.querySelector('.df-comment-form');}
+ function metricCard(label,value){const cell=make('span',null,'df-stat'+(!value?' v942-empty-stat':''));cell.append(make('strong',value||'—'),make('small',label));return cell;}
+ function splitMetrics(article){const top=article.querySelector('.df-stats'),hero=article.querySelector('.v931-hero');if(!top)return;
+  const bottom=article.querySelector('.v942-stats-bottom')||make('div',null,'df-stats v942-stats-bottom');
+  const labels={'D+':'Dénivelé +','Allure moy.':'Allure moyenne','Vitesse moy.':'Vitesse moyenne','Ressenti':'Ressenti RPE'};const lookup=new Map([...top.querySelectorAll('.df-stat'),...bottom.querySelectorAll('.df-stat')].map(e=>[labels[(e.querySelector('small')?.textContent||'').trim()]||(e.querySelector('small')?.textContent||'').trim(),e.querySelector('strong')?.textContent?.trim()||'']));
+  const sport=article.dataset.v931Sport||article.dataset.ad31Sport||'';
+  const fourth=(sport==='velo'||sport==='competition')?'Vitesse moyenne':'Allure moyenne';
+  const upper=[['Distance','Distance'],['Durée','Durée'],['Dénivelé +','D+'],[fourth,fourth==='Allure moyenne'?'Allure moy.':'Vitesse moy.']];
+  let lower=[['FC moyenne','FC moyenne'],['Ressenti RPE','Ressenti'],['Cadence','Cadence'],['Calories','Calories']];
+  if(sport==='velo'&&lookup.has('Puissance'))lower=[['FC moyenne','FC moyenne'],['Puissance','Puissance'],['Cadence','Cadence'],['Calories','Calories']];
+  else if(['natation','hiit','autres'].includes(sport)&&lookup.has('Puissance'))lower=[['FC moyenne','FC moyenne'],['Ressenti RPE','Ressenti'],['Puissance','Puissance'],['Calories','Calories']];
+  const key=JSON.stringify([upper,lower,[...lookup]]);if(top.dataset.v942Metrics===key&&bottom.isConnected)return;
+  top.dataset.v942Metrics=key;top.classList.add('v942-stats-top');
+  top.replaceChildren(...upper.map(([id,label])=>metricCard(label,lookup.get(id))));
+  bottom.replaceChildren(...lower.map(([id,label])=>metricCard(label,lookup.get(id))));
+  if(hero){hero.before(top);hero.after(bottom);}else top.after(bottom);
+ }
+ function contextAbove(article){const context=article.querySelector('.v941-metric-context'),head=article.querySelector('.df-post-top');if(!head)return;
+  if(context){context.classList.add('v942-context');head.append(context);}
+ }
+ function settingsAbove(article){if(article.dataset.ad31Owner!=='true')return;
+  const actions=article.querySelector('.df-post-actions'),header=article.querySelector('.df-post-top');if(!actions||!header)return;
+  const move=[...actions.querySelectorAll('.v941-action')].filter(a=>/Texte\s*\/\s*@|Choisir mes statistiques et photos/.test(a.textContent||''));
+  if(!move.length)return;let settings=header.querySelector('.v942-settings');
+  if(!settings){settings=make('details',null,'v942-settings');const summary=make('summary','⚙ Réglages');summary.title='Modifier le texte et mes choix de partage';const menu=make('div',null,'v942-settings-menu');settings.append(summary,menu);header.append(settings);}
+  const menu=settings.querySelector('.v942-settings-menu');menu.replaceChildren();
+  for(const button of move){if(button.textContent.includes('Choisir'))button.textContent='Mes statistiques et photos';else button.textContent='Modifier le texte';button.classList.remove('v941-action');menu.append(button);button.addEventListener('click',()=>{settings.open=false;},{once:false});}
+ }
+ function safeText(t){return String(t??'').trim();}
+ function authorFor(id,post){if(String(id)===String(post.user_id))return post.author?.username||'Sportif';return 'Sportif';}
+ function commentButtons(post,article){const container=article.querySelector('.df-comments');if(!container)return;
+  const shown=[...container.querySelectorAll('.df-comment')];const comments=post.comments||[];
+  for(let i=0;i<shown.length;i++){
+   const elem=shown[i],item=comments[i];if(!item||elem.dataset.v942CommentId===String(item.id))continue;
+   elem.dataset.v942CommentId=String(item.id);
+   const tools=make('span',null,'v942-comment-buttons');
+   const reply=make('button','Répondre');reply.type='button';reply.onclick=()=>{
+      const form=commentForm(article),input=form?.querySelector('input');if(!form||!input)return;
+      form.dataset.v942ReplyTo=String(item.id);
+      const hint=article.querySelector('.v942-reply-banner')||make('div',null,'v942-reply-banner');
+      hint.replaceChildren(make('span','Réponse à '+safeText(elem.querySelector('strong')?.textContent).replace(/\s*:\s*$/,'')+' : '));
+      const cancel=make('button','Annuler');cancel.type='button';cancel.onclick=()=>{delete form.dataset.v942ReplyTo;hint.remove();input.value='';};hint.append(cancel);
+      form.before(hint);input.focus();
+    };tools.append(reply);
+   if(String(item.user_id)===owner()){
+    const edit=make('button','Modifier');edit.type='button';edit.onclick=()=>editComment(post,article,item,elem,tools);tools.append(edit);
+    const remove=make('button','Supprimer');remove.type='button';remove.onclick=()=>deleteComment(post,item);tools.append(remove);
+   }
+   elem.append(tools);
+  }
+ }
+ async function secure(){const c=db(),id=owner();if(!id||!c?.auth)throw Error('Connexion requise.');
+  const token=await c.auth.getUser();if(token.error||String(token.data?.user?.id)!==id||owner()!==id)throw Error('La connexion a changé.');
+  return {c,id};}
+ async function editComment(post,article,item,elem,tools){
+  if(String(item.user_id)!==owner())return;
+  const existing=elem.querySelector('.v942-comment-edit');if(existing){existing.remove();return;}
+  const box=make('div',null,'v942-comment-edit'),input=make('textarea');input.maxLength=500;input.value=String(item.content||'');input.setAttribute('aria-label','Modifier mon commentaire');
+  const actions=make('div',null,'v942-comment-buttons'),submit=make('button','Enregistrer'),cancel=make('button','Annuler');
+  const status=make('p');status.setAttribute('role','status');actions.append(submit,cancel);box.append(input,actions,status);elem.append(box);
+  cancel.onclick=()=>box.remove();submit.onclick=async()=>{
+   const content=input.value.trim().slice(0,500);if(!content){status.textContent='Le commentaire ne peut pas être vide.';return;}
+   submit.disabled=true;try{const {c,id}=await secure();if(String(item.user_id)!==id)throw Error('Ce commentaire ne t’appartient pas.');
+    const r=await c.from('feed_comments').update({content}).eq('id',item.id).eq('post_id',post.id).eq('user_id',id).select('id');
+    if(r.error)throw r.error;if(!r.data?.length)throw Error('La modification n’a pas été confirmée.');
+    await root.refreshDopamineFeed?.();
+   }catch(e){status.textContent='Non enregistré : '+String(e?.message||e);submit.disabled=false;}
+  };
+ }
+ async function deleteComment(post,item){if(String(item.user_id)!==owner())return;
+  if(!root.confirm('Supprimer définitivement ton commentaire ?'))return;
+  try{const {c,id}=await secure();if(String(item.user_id)!==id)throw Error('Ce commentaire ne t’appartient pas.');
+   const r=await c.from('feed_comments').delete().eq('id',item.id).eq('post_id',post.id).eq('user_id',id).select('id');
+   if(r.error)throw r.error;if(!r.data?.length)throw Error('La suppression n’a pas été confirmée.');await root.refreshDopamineFeed?.();
+  }catch(e){root.alert('Suppression indisponible : '+String(e?.message||e));}
+ }
+ function decorateFeed(){tidyTabs();const articles=[...doc.querySelectorAll('#dopamine-feed-content article.df-post')],data=posts();
+  if(!articles.length||articles.length!==data.length)return;
+  for(let i=0;i<articles.length;i++){const article=articles[i],post=data[i];if(!post||String(article.dataset.v931PostId||'')!==String(post.id))continue;
+   const fingerprint=String(article.dataset.v941Signature||'')+'|'+post.comments?.map(c=>c.id+':'+c.content).join('|');
+   if(article.dataset.v942Fingerprint===fingerprint)continue;
+   article.dataset.v942Fingerprint=fingerprint;
+   splitMetrics(article);contextAbove(article);settingsAbove(article);commentButtons(post,article);
+  }
+ }
+ async function loadNotifications(force=false){if(!logged())return;const id=owner();if(!force&&id===notifAccount&&Date.now()-notifsLast<9000)return;
+  try{const {c,id:verified}=await secure();if(id!==verified)return;
+   const result=await c.from('dopamine_feed_notifications_v942').select('id,post_id,source_kind,source_id,sender_id,created_at,read_at').eq('recipient_id',id).order('created_at',{ascending:false}).limit(40);
+   if(result.error)throw result.error;if(owner()!==id)return;notifCache=result.data||[];notifAccount=id;notifsLast=Date.now();
+   renderBadge();renderNotifPanel();
+  }catch(e){notifAccount=id;notifCache=[];renderBadge();const p=$('v942-feed-notif-panel');if(p)p.querySelector('.v942-feed-notif-list')?.replaceChildren(make('p','Notifications indisponibles : vérifier le SQL V9.42.'));}
+ }
+ function renderBadge(){const b=doc.querySelector('.dn-center-bell');if(!b)return;let badge=b.querySelector('.v942-feed-notif-badge');if(!badge){badge=make('span',null,'v942-feed-notif-badge');badge.setAttribute('aria-label','Notifications du Fil Dopamine');b.append(badge);}
+  const unread=notifCache.filter(x=>!x.read_at).length;badge.hidden=!unread;badge.textContent=unread>99?'99+':String(unread);badge.title=unread+' notification(s) du Fil Dopamine';}
+ function renderNotifPanel(){const area=doc.querySelector('dialog.dn-inbox[open] .dn-body');if(!area)return;
+  let panel=$('v942-feed-notif-panel');if(panel?.parentElement!==area){panel=make('section',null,'v942-feed-notif-panel');panel.id='v942-feed-notif-panel';area.prepend(panel);}
+  panel.replaceChildren(make('h3','Fil Dopamine — notifications'));
+  const list=make('div',null,'v942-feed-notif-list');panel.append(list);
+  if(!notifCache.length){list.append(make('p','Aucune notification de publication, commentaire ou identification.'));return;}
+  for(const item of notifCache.slice(0,20)){
+   const line=make('article',null,'v942-feed-notification');line.dataset.unread=String(!item.read_at);
+   const what=item.source_kind==='mention'?'T’a identifié(e) avec @':item.source_kind==='reply'?'A répondu à ton commentaire':'A commenté ta publication';
+   line.append(make('strong',what),make('p',date(item.created_at)));
+   const go=make('button','Voir la publication');go.type='button';go.onclick=async()=>{
+    const id=owner();if(!id)return;try{const {c}=await secure();
+     if(!item.read_at){const r=await c.from('dopamine_feed_notifications_v942').update({read_at:new Date().toISOString()}).eq('id',item.id).eq('recipient_id',id);if(r.error)throw r.error;}
+     if(owner()!==id)return;doc.querySelector('dialog.dn-inbox[open]')?.close();
+     root.showPage?.('feed');root.DopamineRefonteFeed?.selectTab?.('friends');
+     const isMine=posts().find(p=>String(p.id)===String(item.post_id))?.user_id===id;
+     if(isMine)root.DopamineRefonteFeed?.selectTab?.('mine');
+     await root.refreshDopamineFeed?.();root.setTimeout(()=>{
+      const el=[...doc.querySelectorAll('#dopamine-feed-content article.df-post')].find(e=>String(e.dataset.v931PostId)===String(item.post_id));
+      if(el){el.scrollIntoView({block:'center',behavior:'smooth'});el.style.outline='2px solid #f59e42';root.setTimeout(()=>{if(el.isConnected)el.style.outline='';},3500);}
+      else root.alert('Cette publication n’est plus disponible ou son auteur n’autorise pas sa consultation.');
+      loadNotifications(true);
+     },300);
+    }catch(e){root.alert('Notification indisponible : '+String(e?.message||e));}
+   };line.append(go);list.append(line);
+  }
+ }
+ function attachObservers(){const feed=$('dopamine-feed-content');if(feed&&!feedObserver){feedObserver=new MutationObserver(()=>{if(postTimer)return;postTimer=root.setTimeout(()=>{postTimer=0;decorateFeed();},65);});feedObserver.observe(feed,{childList:true,subtree:false});}}
+ function start(){calendarActions();tidyTabs();attachObservers();decorateFeed();
+  doc.addEventListener('dopamine:feed-refreshed',()=>root.setTimeout(()=>{decorateFeed();},120));
+  doc.addEventListener('click',e=>{
+   if(e.target?.closest?.('#nav-calendar,#nav-home,[data-ad32-mode],#cal-mode-month,#cal-mode-week,#cal-mode-year'))root.setTimeout(calendarActions,70);
+   if(e.target?.closest?.('#nav-feed,[data-ad31-feed-tab],[data-ad32-feed-tab]'))root.setTimeout(()=>{tidyTabs();decorateFeed();},100);
+   if(e.target?.closest?.('.dn-center-bell'))root.setTimeout(()=>loadNotifications(true),150);
+  },true);
+  root.addEventListener('dopamine:auth-changed',()=>{notifCache=[];notifAccount='';notifsLast=0;renderBadge();root.setTimeout(()=>loadNotifications(true),350);});
+  root.addEventListener('focus',()=>{if(logged())loadNotifications(false);});
+  // The host may be dynamically rerendered after authentication.
+  const rootTarget=$('view-calendar')||doc.body;new MutationObserver(()=>calendarActions()).observe(rootTarget,{childList:true,subtree:false});
+  root.setTimeout(()=>{calendarActions();attachObservers();decorateFeed();loadNotifications(true);},900);
+ }
+ root.DopamineV942=Object.freeze({version:'9.42',decorateFeed,calendarActions,loadNotifications,features:['CAL-01','CAL-02','CAL-03','CAL-04','FD-K','FD-L','FD-M','FD-N','FD-O','FD-P','FD-Q','FD-R','SEG-01','SEG-02','SEG-03','SEG-04','SEG-05','SEG-06','SEG-07','SEG-08']});
  if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',start,{once:true});else start();
 })(window,document);
 
