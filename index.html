@@ -5,7 +5,7 @@
 <!-- A LA DOPAMINE V9.4.4: Fichier Garmin reutilisable en memoire et complement verifie apres lecture Supabase. -->
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>À LA DOPAMINE — V9.51 | Garmin & affichage adaptatif</title>
+  <title>À LA DOPAMINE — V9.52 | Modération des segments Garmin</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22%3E%3Crect width=%22128%22 height=%22128%22 rx=%2224%22 fill=%22%230b1422%22/%3E%3Cpath d=%22M68 13 29 70h27l-5 45 48-65H70z%22 fill=%22%23f97316%22 stroke=%22%23ffd08a%22 stroke-width=%223%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
   <script id="dopamine-source-isolation">
@@ -4449,7 +4449,7 @@ dialog.dn-inbox[open]{border-color:#506985!important;box-shadow:0 30px 100px #00
       <li><a href="#" onclick="document.getElementById('legal-terms-modal').style.display='flex'">Mentions légales &amp; Confidentialité</a></li>
       <li><a href="#" onclick="alert('Contact')">Contact</a></li>
     </ul>
-    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Version V9.50 - 12/12/2026 - Confirmation e-mail et calcul des trophées</span></div>
+    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Version V9.52 - 13/12/2026 - Modération Garmin intégrée visible · Auth et trophées préservés</span></div>
   </div>
 
   <!-- MODALE MENTIONS LÉGALES & POLITIQUE DE CONFIDENTIALITÉ -->
@@ -24550,7 +24550,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
       if(account()!==owner||!state.moderating)return;
       state.neighborRows=neighbors.error?[]:(neighbors.data||[]).filter(r=>validPoints(r.points));
       out.replaceChildren();
-      $('dcs-reviewer-status').textContent=state.reviewRows.length+' dossier(s) affiché(s) : propositions en attente et anciens segments à confirmer (jusqu’à 50 de chaque) · '+state.reportRows.length+' signalement(s).';
+      $('dcs-reviewer-status').textContent=state.reviewRows.length+' dossier(s) communautaire(s) affiché(s) : propositions en attente et anciens segments à confirmer (jusqu’à 50 de chaque) · '+state.reportRows.length+' signalement(s).';
       if(!state.reviewRows.length){out.append(node('p','Aucun segment à contrôler pour le moment.','dcs-empty'));drawMapLayers();return;}
       state.reviewRows.forEach(row=>{
         const box=node('article',null,'dcs-review-card');
@@ -28810,7 +28810,7 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
       reset();original.click();setTimeout(()=>{if(!$('dcs-reviewer-panel')?.hidden){btn.classList.add('is-active');btn.setAttribute('aria-pressed','true');}},250);
    });
    $('dcs-reviewer-close')?.addEventListener('click',reset);
-   const status=$('dcs-reviewer-status');if(status)new MutationObserver(()=>{const n=status.textContent.match(/^(\d+) dossier/);if(n)$('d910-review-count').textContent='('+n[1]+')';}).observe(status,{childList:true,subtree:true,characterData:true});
+   const status=$('dcs-reviewer-status');if(status)new MutationObserver(()=>{const n=status.textContent.match(/^(\d+) dossier/);if(n){const own=Number($('v952-garmin-summary')?.dataset.pending||0);$('d910-review-count').textContent='('+(Number(n[1])+own)+')';}}).observe(status,{childList:true,subtree:true,characterData:true});
  }
  async function readOnlyReview(){const target=$('d910-review-mobile-list');target.replaceChildren();target.append(make('p','Chargement des dossiers…','p910-help'));
    try{const ctx=await requireCurrent();if(!reviewPermission())throw Error('Droits de modération non confirmés.');
@@ -30744,7 +30744,7 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
  const uid=()=>String((typeof activeUserId!=='undefined'?activeUserId:'')||'');
  const colors={A_B:'#eaa13f',B_A:'#847bff'};
  const statusNames={pending:'En attente',needs_changes:'Corrections demandées',approved:'Validé (non publié)',rejected:'Refusé',withdrawn:'Retiré'};
- let dlg=null,list=null,detail=null,info=null,rows=[],proposals=[],alerts=[],selectedPairId='',dir='A_B',seq=0,renderVersion=0,maps=[],busy=false,reviewer=false,reviewerRole='';
+ let dlg=null,list=null,detail=null,info=null,rows=[],proposals=[],alerts=[],selectedPairId='',dir='A_B',seq=0,renderVersion=0,maps=[],busy=false,reviewer=false,reviewerRole='',reviewerAal='unknown';
  function cleanPoints(raw){return Array.isArray(raw)?raw.filter(p=>Array.isArray(p)&&p.length>=2&&Number.isFinite(Number(p[0]))&&Number.isFinite(Number(p[1]))&&Math.abs(Number(p[0]))<=90&&Math.abs(Number(p[1]))<=180).map(p=>[Number(p[0]),Number(p[1])]):[];}
  function km(m){return Number.isFinite(Number(m))?(Number(m)/1000).toLocaleString('fr-FR',{maximumFractionDigits:2})+' km':'—';}
  function message(t,error=false){if(!info)return;info.textContent=t;info.style.color=error?'#ffb8ae':'#cfeeff';}
@@ -30758,10 +30758,13 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
    const foot=E('footer',null,'v927-mod-bottom');info=E('span','Les traces restent privées jusqu’à homologation serveur.');const refresh=E('button','Actualiser');refresh.type='button';refresh.onclick=load;const legacy=E('button','Signalements / modération classique');legacy.type='button';legacy.onclick=()=>dlg.close();foot.append(info,refresh,legacy);dlg.append(foot);
    dlg.addEventListener('close',()=>{++seq;++renderVersion;dismantleMaps();});dlg.addEventListener('cancel',e=>{if(busy)e.preventDefault();});doc.body.append(dlg);
  }
- async function auth(){const c=db(),id=uid();if(!id||!c?.auth)return false;
+ async function auth(){const c=db(),id=uid();reviewerAal='unknown';if(!id||!c?.auth)return false;
    const r=await c.auth.getUser();if(r.error||String(r.data?.user?.id||'')!==id)return false;
    const role=await c.from('dopamine_segment_reviewers').select('role').eq('user_id',id).maybeSingle();
    reviewerRole=role.error?'':String(role.data?.role||'');
+   // V9.52: Supabase RPC requires AAL2, even for an administrator.
+   try{const a=await c.auth.mfa.getAuthenticatorAssuranceLevel();if(!a.error)reviewerAal=String(a.data?.currentLevel||'unknown');}
+   catch(_){reviewerAal='unknown';}
    return ['admin','moderator','validator'].includes(reviewerRole);
  }
  async function load(){if(!dlg?.open)return;const token=++seq,c=db(),id=uid();list.replaceChildren(E('p','Chargement des dossiers…'));detail.replaceChildren();dismantleMaps();
@@ -30775,8 +30778,9 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
      for(const r of [pairs,props,dups])if(r.error)throw r.error;
      if(token!==seq||!dlg.open||id!==uid())return;
      rows=(pairs.data||[]).filter(p=>(props.data||[]).some(x=>x.pair_id===p.id));proposals=props.data||[];alerts=dups.data||[];
-     message(rows.length+' dossiers Garmin · '+alerts.length+' rapprochements GPS à examiner.');renderList();
-     if(rows.some(r=>r.id===selectedPairId))renderSelected();else if(rows.length){selectedPairId=rows[0].id;renderSelected();}else detail.append(E('p','Aucune proposition enregistrée. Les premières paires Garmin apparaîtront après soumission.'));
+     message(rows.length+' dossiers Garmin accessibles · '+alerts.length+' rapprochements GPS · '+(reviewerAal==='aal2'?'2FA vérifiée.':'2FA (AAL2) requise pour valider.'));renderList();
+     if(rows.some(r=>r.id===selectedPairId))renderSelected();else if(rows.length){selectedPairId=rows[0].id;renderSelected();}
+     else detail.append(E('p','Aucun dossier Garmin lisible dans cette file. Si le compteur annonce des sens en attente, vérifier les droits RLS des tables dopamine_segment_pairs et dopamine_segment_pair_proposals et la session administrateur.'));
    }catch(error){if(token!==seq)return;list.replaceChildren(E('p','Impossible de charger la file de modération.'));message(String(error?.message||'Accès impossible').slice(0,200),true);}
  }
  function renderList(){list.replaceChildren();list.append(E('strong','File des demandes'));
@@ -30803,7 +30807,16 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
  }
  function makeReviewActions(pr,pair){const wrap=E('section',null,'v927-mod-actions');if(!pr)return wrap;
    const own=String(pair?.created_by||'')===uid();
-   if(own)wrap.append(E('small',reviewerRole==='admin'?'Compte administrateur : decisions sur tes propres segments avec justification obligatoire de 20 caracteres, historique conserve.':'Un moderateur ne peut pas traiter ses propres segments.'));
+   if(own)wrap.append(E('small',reviewerRole==='admin'?'Administrateur : tu peux valider tes propres sens Garmin, avec un motif écrit de 20 caractères minimum.':'Un modérateur ne peut pas décider sur ses propres segments.'));
+   if(reviewerAal!=='aal2'){
+     const warning=E('div',null,'v952-security-warning');warning.append(E('strong','Validation bloquée : session à deux facteurs (AAL2) non vérifiée.'));
+     warning.append(E('p','Les propositions restent consultables, mais aucune approbation ne peut être enregistrée sans authentification renforcée du compte sportif.'));
+     const verify=E('button','Activer ou vérifier ma double authentification','v930-btn');verify.type='button';verify.onclick=()=>{
+       if(!root.DopamineMFA77?.open){message('Fenêtre de sécurité indisponible. Recharge la page.',true);return;}
+       root.DopamineMFA77.open();
+     };warning.append(verify);
+     const retry=E('button','Revérifier mes droits','v930-btn');retry.type='button';retry.onclick=load;warning.append(retry);wrap.append(warning);
+   }
    const description=E('span',(pr.direction==='A_B'?'A → B':'B → A')+' · '+(statusNames[pr.review_status]||pr.review_status));wrap.append(description);
    const form=E('div',null,'v930-review-form');
    const reasonLabel=E('label','Motif du controle (obligatoire pour une correction ou un refus)');
@@ -30813,7 +30826,7 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
    const note=E('textarea');note.placeholder=own&&reviewerRole==='admin'?'Justifie la decision sur ton segment (20 caracteres minimum)':'Explique clairement le probleme et comment le corriger.';
    note.maxLength=900;note.setAttribute('aria-label','Message pour le createur');form.append(reasonLabel,reasonType,noteLabel,note);wrap.append(form);
    for(const [text,act,cls] of [['Approuver ce sens','approve','primary'],['Demander correction','needs_changes',''],['Refuser ce sens','reject','danger']]){
-     const b=E('button',text,cls);b.type='button';b.disabled=!['pending','needs_changes'].includes(pr.review_status)||(own&&reviewerRole!=='admin');
+     const b=E('button',text,cls);b.type='button';b.disabled=!['pending','needs_changes'].includes(pr.review_status)||(own&&reviewerRole!=='admin')||reviewerAal!=='aal2';
      b.onclick=async()=>{
        if(busy||!['pending','needs_changes'].includes(pr.review_status))return;
        const reason=note.value.trim(),category=reasonType.value;if(own&&reason.length<20){message('Administrateur : message de 20 caracteres minimum pour ton propre segment.',true);note.focus();return;}if(act!=='approve'&&(!category||reason.length<12)){message('Choisis un motif et ecris au moins 12 caracteres pour expliquer la decision.',true);note.focus();return;}
@@ -30888,15 +30901,15 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
    detail.append(analysis);detail.append(makeReviewActions(proposed,right));detail.append(E('p','Le contrôle d’origine du fichier FIT reste à certifier côté serveur avant toute publication communautaire. Une approbation ici ne crée pas de segment public.'));
    const renderToken=renderVersion;drawMaps(previous,proposed,renderToken,existingDir);
  }
- async function open(){
+ async function open(pairId){
+   // V9.52: opening from 'Mes segments' retains the selected pair.
+   if(pairId)selectedPairId=String(pairId);
    build();if(!dlg.open)dlg.showModal();await load();
  }
  function init(){build();
-   const nav=doc.querySelector('#view-gps .d99-nav-buttons');if(nav&&!$('v927-mod-launch')){
-     const b=E('button','Comparer les segments Garmin','v927-mod-launch');b.id='v927-mod-launch';b.type='button';b.hidden=true;b.onclick=open;nav.append(b);
-     const toggle=$('dcs-reviewer-toggle');const sync=()=>{b.hidden=!!toggle?.hidden;};if(toggle)new MutationObserver(sync).observe(toggle,{attributes:true,attributeFilter:['hidden','style']});sync();
-   }
-   // La file classique s ouvre via « A controler » ; les paires via le bouton dedie.
+   // V9.52.1: no extra top-level tab. The Garmin queue is shown inside « À contrôler ».
+   $('v927-mod-launch')?.remove();
+   // The existing dialog remains the detailed review and GPS-comparison workspace.
    doc.addEventListener('dopamine:v927-pair-submitted',()=>{if(dlg?.open)load();});
  }
  if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',init,{once:true});else init();
@@ -34203,6 +34216,11 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
     syncHistory.dataset.loaded='1';getSyncHistory(row.id,syncHistory);
   }});
   card.append(linkBar,syncHistory);
+  // V9.52: direct link from a private Garmin pair to the correct moderation queue.
+  if($('dcs-reviewer-toggle') && !$('dcs-reviewer-toggle').hidden && belonging.some(pr=>['pending','needs_changes'].includes(pr.review_status))){
+    const go=node('button','Examiner ce dossier dans la modération Garmin','v930-btn v952-owned-review');go.type='button';
+    go.onclick=()=>root.DopaminePairModerationV927?.open?.(row.id);card.append(go);
+  }
   for(const pr of belonging){if(selectedFilter!=='all'&&pr.review_status!==selectedFilter)continue;
    const line=node('section',null,'v930-direction');line.dataset.proposalId=pr.id;
    const top=node('div',null,'v930-dir-top'),text=node('strong',(pr.direction==='A_B'?'A vers B':'B vers A')+' : '+pr.title);
@@ -34310,15 +34328,66 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
    }
   }catch(e){if(owner()!==id||serial!==notificationEpoch)return;spot?.remove();const box=$('v930-inbox');if(box)box.replaceChildren(node('p','Notifications de segments indisponibles. Installer le script SQL V9.30 si necessaire.'));}
  }
- function setupReviewer(){const panel=$('dcs-reviewer-panel');if(panel&&!$('v930-pair-launch')){
-  const b=node('button','Examiner les segments Garmin','v930-btn');b.id='v930-pair-launch';b.type='button';b.onclick=()=>root.DopaminePairModerationV927?.open?.();panel.prepend(b);
+ function setupReviewer(){const panel=$('dcs-reviewer-panel');if(!panel||$('v952-garmin-review'))return;
+   // One existing moderation panel, not another navigation tab or a separate large section.
+   const wrap=node('section',null,'v952-inline-garmin');wrap.id='v952-garmin-review';
+   const detail=doc.createElement('details');detail.id='v952-garmin-details';detail.open=true;
+   const summary=doc.createElement('summary');summary.id='v952-garmin-summary';summary.dataset.pending='0';summary.textContent='Garmin · lecture des propositions en cours…';detail.append(summary);
+   const list=node('div',null,'v952-inline-list');list.id='v952-garmin-list';list.append(node('p','Chargement des dossiers Garmin…','v930-small'));detail.append(list);
+   const help=node('p','Un dossier peut comporter les deux sens A → B et B → A. Examiner ouvre la comparaison et les décisions. La publication publique nécessite ensuite l’homologation GPS.','v930-small');detail.append(help);
+   const mfa=node('p','Droits de décision : vérification en cours…','v930-small');mfa.id='v952-review-mfa';detail.append(mfa);
+   wrap.append(detail);
+   const status=$('dcs-reviewer-status');if(status)status.before(wrap);else panel.prepend(wrap);
+   const classical=node('h4','Autres segments et signalements','v952-classic-label');const listbox=$('dcs-review-list');
+   if(status)wrap.after(classical);else listbox?.before(classical);
  }
+ function updateBadge(pending){const label=$('d910-review-count');if(!label)return;
+   const classic=Number(($('dcs-reviewer-status')?.textContent||'').match(/^(\d+) dossier/)?.[1]||0);
+   label.textContent='('+(classic+pending)+')';
+   $('v930-pair-counter')?.remove();
  }
- async function updateReviewerCounter(){const id=owner(),target=$('d910-review-count');if(!id||!target)return;try{const c=await authenticated(id);
-  const role=await c.from('dopamine_segment_reviewers').select('role').eq('user_id',id).maybeSingle();if(role.error||!['admin','moderator','validator'].includes(role.data?.role)||owner()!==id)return;
-  const p=await c.from('dopamine_segment_pair_proposals').select('id',{count:'exact',head:true}).in('review_status',['pending','needs_changes']);if(p.error||owner()!==id)return;
-  let label=$('v930-pair-counter');if(!label){label=node('span',null);label.id='v930-pair-counter';target.after(label);}label.textContent=' + '+(p.count||0)+' sens Garmin';
- }catch(_){/* Do not invent counts if permissions are unavailable. */}
+ async function updateReviewerCounter(){const id=owner(),target=$('d910-review-count');if(!id||!target)return;
+   const summary=$('v952-garmin-summary'),box=$('v952-garmin-list');
+   try{const c=await authenticated(id);
+     const role=await c.from('dopamine_segment_reviewers').select('role').eq('user_id',id).maybeSingle();
+     if(role.error||!['admin','moderator','validator'].includes(role.data?.role)||owner()!==id)return;
+     setupReviewer();
+     const props=await c.from('dopamine_segment_pair_proposals').select('id,pair_id,direction,title,review_status', {count:'exact'}).in('review_status',['pending','needs_changes']).order('created_at',{ascending:false}).limit(150);
+     if(owner()!==id)return;
+     if(props.error)throw Error('Propositions Garmin non lisibles : '+props.error.message);
+     const arr=props.data||[],pending=Number(props.count??arr.length);
+     const heading=$('v952-garmin-summary'),list=$('v952-garmin-list');
+     if(heading){heading.dataset.pending=String(pending);heading.textContent='Garmin · '+pending+' sens à contrôler';}
+     updateBadge(pending);
+     if(list){list.replaceChildren();if(!pending)list.append(node('p','Aucun sens Garmin en attente.','v930-small'));}
+     const ids=[...new Set(arr.map(pr=>String(pr.pair_id||'')).filter(Boolean))];
+     let pairs=[];
+     if(ids.length){const q=await c.from('dopamine_segment_pairs').select('id,created_by,sport,submission_status,created_at').in('id',ids).limit(150);
+       if(owner()!==id)return;
+       if(q.error)throw Error('Sens Garmin trouvés mais dossiers non lisibles : '+q.error.message);
+       pairs=q.data||[];
+     }
+     const pairMap=new Map(pairs.map(x=>[String(x.id),x]));
+     const grouped=new Map();for(const pr of arr){const k=String(pr.pair_id||'');if(!grouped.has(k))grouped.set(k,[]);grouped.get(k).push(pr);}
+     if(list){for(const [pairId,pr] of grouped){const p=pairMap.get(pairId);
+       const row=node('article',null,'v952-garmin-row');
+       const desc=node('div',null,'v952-row-title');
+       const title=p?.sport==='velo'?'Vélo':p?.sport==='course'?'Course à pied':'Segment Garmin';
+       desc.append(node('strong',String(pr.find(a=>a.direction==='A_B')?.title||pr[0]?.title||title),'v952-pair-title'));
+       desc.append(node('span',pr.map(a=>(a.direction==='A_B'?'A → B':a.direction==='B_A'?'B → A':'Sens')+' : '+(a.review_status==='needs_changes'?'À corriger':'En attente')).join(' · '),'v930-small'));
+       row.append(desc);
+       if(p){const b=node('button','Examiner','v930-btn v952-inline-open');b.type='button';b.onclick=()=>root.DopaminePairModerationV927?.open?.(pairId);row.append(b);}
+       else row.append(node('span','Dossier inaccessible — droits à vérifier','v952-unavailable'));
+       list.append(row);
+     }
+       if(pending&&!grouped.size)list.append(node('p','Le compteur indique des sens en attente, mais les détails sont indisponibles : vérifie les droits Supabase.','v952-unavailable'));
+       if(grouped.size>pairs.length)list.append(node('p','Certains sens Garmin sont visibles mais leurs dossiers ne sont pas accessibles. Les droits de lecture des paires doivent être contrôlés avant validation.','v952-unavailable'));
+       if(arr.length<pending)list.append(node('p','Affichage limité aux 150 sens les plus récents.','v930-small'));
+     }
+     const mfa=$('v952-review-mfa');if(mfa){try{const a=await c.auth.mfa.getAuthenticatorAssuranceLevel();if(owner()===id&&!a.error)mfa.textContent=a.data?.currentLevel==='aal2'?'Validation : double authentification vérifiée.':'Validation : double authentification (AAL2) nécessaire.';
+       }catch(_){mfa.textContent='Validation : double authentification à vérifier.';}}
+   }catch(e){if(owner()!==id)return;const x=$('v952-garmin-list');if(x)x.replaceChildren(node('p','Impossible d’afficher les propositions Garmin : '+String(e?.message||e).slice(0,180),'v952-unavailable'));
+     const head=$('v952-garmin-summary');if(head)head.textContent='Garmin · lecture indisponible';}
  }
  function reset(){req++;notificationEpoch++;contextId='';pairs=[];proposals=[];$('v930-pairs')?.replaceChildren();$('v930-inbox')?.remove();counter()?.remove();$('v930-pair-counter')?.remove();}
  function init(){setupReviewer();doc.addEventListener('click',e=>{
@@ -36225,5 +36294,27 @@ if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',init,{once:tru
 })(window,document);
 
 </script>
+
+<style id="dopamine-v952-segment-review-bridge-css">
+/* V9.52.1: compact Garmin moderation integrated in the EXISTING « À contrôler » page. */
+#view-gps #v952-garmin-review{border:1px solid #476981;border-radius:10px;padding:0;margin:10px 0 14px;background:#10293c;max-width:100%;min-width:0}
+#view-gps #v952-garmin-details>summary{cursor:pointer;list-style-position:inside;padding:10px 12px;color:#ffca76;font-weight:800;font-size:.86rem}
+#view-gps #v952-garmin-details[open]>summary{border-bottom:1px solid #34546a}
+#view-gps #v952-garmin-list{padding:5px 10px 0;display:grid;gap:6px;max-height:360px;overflow:auto;min-width:0}
+#view-gps #v952-garmin-review .v930-small{font-size:.76rem;line-height:1.45;color:#bad2df;margin:0}
+#view-gps #v952-garmin-details>p{margin:8px 11px}
+#view-gps #v952-garmin-review .v952-garmin-row{border:1px solid #34556a;border-radius:8px;background:#142f43;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;min-width:0}
+#view-gps #v952-garmin-review .v952-row-title{display:grid;gap:4px;min-width:0;flex:1;overflow-wrap:anywhere}
+#view-gps #v952-garmin-review .v952-pair-title{font-size:.84rem;color:#fff4db}
+#view-gps #v952-garmin-review .v952-inline-open{flex-shrink:0;min-height:35px;background:#e98a2c;color:#081d2d;border:1px solid #ffc37a;font-weight:800}
+#view-gps #v952-garmin-review .v952-unavailable{font-size:.76rem;color:#ffc4b6}
+#view-gps .v952-classic-label{font-size:.86rem;margin:8px 0;color:#d4e4ed}
+#view-gps #v927-mod-launch{display:none!important}
+#view-gps .v952-owned-review{display:block;margin:11px 0 4px;max-width:100%;white-space:normal;background:#153f55;border-color:#ffb75a;color:#fff}
+.v927-moderation-dialog .v952-security-warning{border:1px solid #d9a24f;background:#292d35;padding:12px;border-radius:11px;margin:8px 0;display:flex;flex-wrap:wrap;gap:9px;align-items:center;color:#fff1d2}
+.v927-moderation-dialog .v952-security-warning p{width:100%;margin:0;color:#e4d7c6}
+.v927-moderation-dialog .v952-security-warning button{white-space:normal}
+@media(max-width:680px){#view-gps #v952-garmin-review .v952-garmin-row{align-items:stretch;flex-direction:column}#view-gps #v952-garmin-review .v952-inline-open{width:100%}.v927-moderation-dialog .v952-security-warning button{width:100%}}
+</style>
 </body>
 </html>
