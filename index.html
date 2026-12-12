@@ -5,7 +5,7 @@
 <!-- A LA DOPAMINE V9.4.4: Fichier Garmin reutilisable en memoire et complement verifie apres lecture Supabase. -->
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>À LA DOPAMINE — V9.50 | Inscription et trophées</title>
+  <title>À LA DOPAMINE — V9.51 | Garmin & affichage adaptatif</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22%3E%3Crect width=%22128%22 height=%22128%22 rx=%2224%22 fill=%22%230b1422%22/%3E%3Cpath d=%22M68 13 29 70h27l-5 45 48-65H70z%22 fill=%22%23f97316%22 stroke=%22%23ffd08a%22 stroke-width=%223%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
   <script id="dopamine-source-isolation">
@@ -36106,6 +36106,124 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',init,{once
  }
  if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })(document);
+</script>
+<style id="dopamine-v951-responsive">
+/* V9.51: viewport-based reflow for MacBook/Retina, desktop, tablets and phones.
+   No browser sniffing, global zoom or modification of stored user preferences. */
+html,body{max-width:100%}
+body .container{box-sizing:border-box;width:100%;padding-inline:clamp(10px,2.1vw,26px)}
+.app-page{box-sizing:border-box;max-width:100%;min-width:0}
+.app-page>.container,.app-page .dashboard-layout,.app-page .dashboard-layout>*{min-width:0}
+#view-feed,#view-trophies,#view-calendar,#view-stats{min-width:0;max-width:100%}
+#view-feed .df-post.v931-activity-post{box-sizing:border-box;width:min(100%,980px)}
+#view-feed .df-post.v931-activity-post .df-stats>*{min-width:0;overflow-wrap:anywhere}
+#view-feed .v931-hero[data-kind="shared-route"]{max-height:300px!important;min-height:180px!important;display:block;position:relative}
+#view-feed .v931-hero[data-kind="shared-route"] .ad951-route-svg{height:240px;min-height:0;width:100%}
+#view-feed .v931-hero[data-kind="shared-route"] svg{width:100%;height:100%;max-height:240px!important;display:block}
+#view-feed .v931-hero[data-kind="shared-route"] .ad951-leaflet{height:250px;min-height:210px;width:100%;z-index:0}
+#view-feed .ad951-map-open{position:absolute;right:9px;top:9px;z-index:3;min-height:34px;padding:7px 10px;border:1px solid #ffbc78;background:#0f273ddf;color:#fce4c6;border-radius:8px;font-size:.73rem;font-weight:800;cursor:pointer}
+#view-feed .ad951-share-gps{border-color:#b78b66!important;color:#ffe1bf!important}
+#view-feed .v931-hero[data-kind="shared-route"] .v931-hero-hint{z-index:3;pointer-events:none}
+.ad951-toast{position:fixed;right:16px;bottom:18px;max-width:min(420px,calc(100vw - 32px));z-index:2147483645;background:#123d32;color:#eafff3;border:1px solid #68c99d;border-radius:10px;padding:12px 15px;box-shadow:0 12px 38px #000b;font-size:.84rem;line-height:1.55;font-weight:650}
+.ad951-toast[data-error="true"]{background:#57222a;border-color:#ee8d95;color:#ffdddd}
+.ad951-toast[hidden]{display:none!important}
+@media (min-width:900px) and (max-width:1450px){
+ #view-trophies #trophies-grid-container.ad47-collections-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+ #view-feed .df-post.v931-activity-post{max-width:min(100%,920px)}
+ header .nav-menu{min-width:0;flex-wrap:wrap;row-gap:5px}
+}
+@media (min-width:700px) and (max-width:1050px){
+ #view-trophies #trophies-grid-container.ad47-collections-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ #view-stats .ad35-history-row{min-width:0}
+ #view-feed .df-post.v931-activity-post .df-stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+@media(max-width:700px){
+ body .container{padding-inline:10px}
+ #view-trophies #trophies-grid-container.ad47-collections-grid{grid-template-columns:minmax(0,1fr)!important}
+ #view-feed .v931-hero[data-kind="shared-route"] .ad951-route-svg{height:195px}
+ #view-feed .v931-hero[data-kind="shared-route"] .ad951-leaflet{height:230px}
+ #view-feed .v931-hero[data-kind="shared-route"] .v931-hero-hint{bottom:4px;font-size:.65rem;max-width:calc(100% - 8px);left:4px}
+ #view-feed .df-post.v931-activity-post{width:100%}
+ #view-calendar .ad32-panel-head{flex-wrap:wrap}
+}
+@media(prefers-reduced-motion:reduce){.ad951-toast{transition:none!important}}
+
+</style>
+<script id="dopamine-v951-garmin-feed">
+/* V9.51: consented Garmin GPS in friend feed. The original owner-only FIT stays private. */
+(function(W,D){'use strict';if(W.DopamineGarminFeedV951)return;
+const id=()=>{try{return String(activeUserId||'')}catch(_){return ''}};
+const db=()=>{try{return typeof supabaseClient!=='undefined'?supabaseClient:null}catch(_){return null}};
+const posts=()=>{try{return dopamineFeedState.posts||[]}catch(_){return []}};
+const E=(t,c,v)=>{const a=D.createElement(t);if(c)a.className=c;if(v!==undefined)a.textContent=v;return a};
+let epoch=0,timer=0,host=null,obs=null,lastRecon='',lastAt=0;
+function tell(msg,err=false){let a=D.getElementById('ad951-toast');if(!a){a=E('div','ad951-toast');a.id='ad951-toast';a.setAttribute('role','status');D.body.append(a)}a.textContent=msg;a.dataset.error=String(err);a.hidden=false;W.setTimeout(()=>a.hidden=true,9000)}
+async function owner(){const S=W.DopamineSourceIsolation;if(!S)throw Error('Protection du compte indisponible');const c=S.capture();await S.verify(c);S.assert(c);return {S,c}}
+const missing=e=>/PGRST202|PGRST205|42P01|does not exist|not found|schema cache/i.test(String(e?.message||'')+String(e?.code||''));
+const valid=p=>Array.isArray(p)&&p.length>=2&&Number.isFinite(+p[0])&&Number.isFinite(+p[1])&&Math.abs(+p[0])<=90&&Math.abs(+p[1])<=180;
+function meters(a,b){const r=Math.PI/180,dy=(b[0]-a[0])*r,dx=(b[1]-a[1])*r,q=Math.sin(dy/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dx/2)**2;return 12742000*Math.asin(Math.min(1,Math.sqrt(Math.max(0,q))))}
+function redact(raw,radius=500){const pts=raw.filter(valid).map(p=>[+p[0],+p[1]]);if(pts.length<5)return [];
+ const start=pts[0],end=pts[pts.length-1],parts=[];let cur=[];
+ for(const p of pts){if(meters(p,start)>=radius&&meters(p,end)>=radius)cur.push(p);else if(cur.length){parts.push(cur);cur=[]}}
+ if(cur.length)parts.push(cur);
+ const km=arr=>arr.reduce((v,p,i)=>i?v+meters(arr[i-1],p):0,0);
+ parts.sort((a,b)=>km(b)-km(a));const best=parts[0]||[];
+ if(best.length<5||km(best)<300)return [];
+ const skip=Math.ceil(best.length/550);return best.filter((_,i)=>i%skip===0||i===best.length-1);
+}
+function encode(pts){let lastA=0,lastB=0,out='';function one(d){let v=d<0?~(d<<1):d<<1;while(v>=32){out+=String.fromCharCode((32|(v&31))+63);v>>=5}out+=String.fromCharCode(v+63)}for(const p of pts){const a=Math.round(p[0]*1e5),b=Math.round(p[1]*1e5);one(a-lastA);one(b-lastB);lastA=a;lastB=b}return out}
+function decode(raw){try{return W.DopamineActivityTracks?.decodePolyline?.(raw)||[]}catch(_){return []}}
+function svgRoute(pts){if(pts.length<2||!pts.every(valid))return null;
+ const xs=pts.map(p=>p[1]),ys=pts.map(p=>p[0]),ax=Math.min(...xs),bx=Math.max(...xs),ay=Math.min(...ys),by=Math.max(...ys),sx=Math.max(.00001,bx-ax),sy=Math.max(.00001,by-ay),s=Math.min(670/sx,235/sy),ox=(740-sx*s)/2,oy=(300-sy*s)/2;
+ const points=pts.map(p=>[ox+(p[1]-ax)*s,300-oy-(p[0]-ay)*s]);
+ const ns='http://www.w3.org/2000/svg',svg=D.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 740 300');svg.setAttribute('role','img');svg.setAttribute('aria-label','Apercu du trace Garmin partage');
+ const line=D.createElementNS(ns,'polyline');line.setAttribute('points',points.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' '));line.setAttribute('fill','none');line.setAttribute('stroke','#ffa34a');line.setAttribute('stroke-width','5');line.setAttribute('stroke-linecap','round');line.setAttribute('stroke-linejoin','round');svg.append(line);return svg
+}
+async function mapOpen(hero,btn,pts){btn.disabled=true;try{
+ if(!W.L?.map){if(!D.querySelector('link[href*="leaflet.css"]')){const css=E('link');css.rel='stylesheet';css.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';D.head.append(css)}
+ if(!W.__ad951Leaflet){W.__ad951Leaflet=new Promise((ok,no)=>{const script=E('script');script.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';script.onload=ok;script.onerror=()=>no(Error('Carte indisponible'));D.head.append(script)})}await W.__ad951Leaflet}
+ if(!W.L?.map||!hero.isConnected)throw Error('Carte indisponible');
+ const el=E('div','ad951-leaflet');hero.querySelector('.ad951-route-svg')?.replaceWith(el);btn.remove();const map=W.L.map(el,{scrollWheelZoom:false});W.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'&copy; OpenStreetMap'}).addTo(map);const path=W.L.polyline(pts,{color:'#ff9f45',weight:5}).addTo(map);map.fitBounds(path.getBounds(),{padding:[15,15]});W.setTimeout(()=>{if(el.isConnected)map.invalidateSize();else map.remove()},120)
+ }catch(e){btn.disabled=false;tell(String(e.message||e),true)}}
+function showRoute(article,row){const hero=article.querySelector('.v931-hero');if(!hero||hero.dataset.kind==='photo'||hero.dataset.kind==='shared-route'||hero.dataset.kind==='route')return;
+ const pts=decode(row.route_polyline);if(pts.length<2||pts.length!==Number(row.route_point_count))return;const svg=svgRoute(pts);if(!svg)return;
+ const box=E('div','ad951-route-svg');box.append(svg);hero.replaceChildren(box);
+ const hint=E('span','v931-hero-hint','GPS Garmin autorise - depart/arrivee masques ('+row.endpoint_mask_m+' m)');hero.append(hint);
+ const btn=E('button','ad951-map-open','Voir sur la carte');btn.type='button';btn.onclick=()=>mapOpen(hero,btn,pts);hero.append(btn);hero.dataset.kind='shared-route'}
+async function sharing(post,shared,btn){if(id()!==String(post.user_id))return;
+ const ask=shared?'Retirer le trace GPS de la publication sans modifier ton activite Garmin ?':"Partager un EXTRAIT Garmin avec tes amis acceptes ? Les points a moins de 500 m du depart et de l'arrivee sont retires. Verifie aussi les autres lieux prives sur le parcours avant de confirmer.";
+ if(!W.confirm(ask))return;btn.disabled=true;
+ try{const {S,c}=await owner();if(c.owner!==String(post.user_id))throw Error('Compte incorrect');
+ if(shared){const r=await c.client.from('dopamine_feed_routes').delete().eq('post_id',String(post.id)).eq('owner_id',c.owner);S.assert(c);if(r.error)throw r.error;tell('Parcours GPS retire du Fil.');await W.refreshDopamineFeed?.()}else{
+ const s=await S.ownedSession(c,String(post.session_id));S.assert(c);
+ if(!W.DopamineGarminFeedV940?.originalGarmin?.(s))throw Error('Source Garmin originale non verifiee');
+ const r=await c.client.from('dopamine_activity_streams').select('route_polyline,route_point_count,file_sha256,import_format,device_attribution').eq('user_id',c.owner).eq('session_id',Number(post.session_id)).maybeSingle();S.assert(c);if(r.error)throw r.error;
+ const g=r.data,p=s.session_payload?.provenance||{};
+ if(!g?.route_polyline||String(g.device_attribution?.manufacturer||'').toLowerCase()!=='garmin'||(p.fileSha256&&g.file_sha256!==p.fileSha256)||!['fit','gpx','tcx'].includes(String(g.import_format||'').toLowerCase()))throw Error('Trace original Garmin manquant ou non verifie');
+ const all=decode(g.route_polyline);if(all.length<2||all.length!==Number(g.route_point_count))throw Error('Trace GPS incomplet');
+ const pts=redact(all,500);if(pts.length<5)throw Error('Parcours trop proche des zones masquees pour etre publie');
+ const poly=encode(pts);if(poly.length>16000)throw Error('Parcours trop long pour le Fil');
+ const wr=await c.client.from('dopamine_feed_routes').upsert({post_id:String(post.id),owner_id:c.owner,route_polyline:poly,route_point_count:pts.length,endpoint_mask_m:500,updated_at:new Date().toISOString()},{onConflict:'post_id'});S.assert(c);if(wr.error)throw wr.error;tell('Parcours Garmin masque et partage avec tes amis.');
+ }}catch(e){tell(missing(e)?'Active le module GPS en executant le SQL V9.51 dans Supabase.':String(e.message||e).slice(0,200),true)}finally{btn.disabled=false;refresh()}}
+async function refresh(){const tick=++epoch,me=id(),list=posts();if(!me||!list.length)return;const c=db();if(!c)return;
+ const r=await c.from('dopamine_feed_routes').select('post_id,owner_id,route_polyline,route_point_count,endpoint_mask_m').in('post_id',list.map(x=>String(x.id))).limit(200);
+ if(tick!==epoch||me!==id()||r.error)return;const sharedRoutes=new Map((r.data||[]).map(x=>[String(x.post_id),x]));
+ for(const post of list){const article=D.querySelector('#dopamine-feed-content article.df-post[data-v931-post-id="'+String(post.id)+'"]');if(!article)continue;
+ const shared=sharedRoutes.get(String(post.id));if(shared)showRoute(article,shared);
+ if(String(post.user_id)!==me||post.audience!=='community'||!post.session_id)continue;
+ const actions=article.querySelector('.df-post-actions');if(!actions)continue;
+ let b=article.querySelector('.ad951-share-gps');if(!b){b=E('button','df-btn ad951-share-gps');b.type='button';actions.append(b)}
+ b.textContent=shared?'Retirer mon GPS partage':'Partager mon trace GPS';b.onclick=()=>sharing(post,!!shared,b);
+ }}
+function schedule(){W.clearTimeout(timer);timer=W.setTimeout(refresh,200)}
+function watch(){const h=D.getElementById('dopamine-feed-content');if(!h||host===h)return;obs?.disconnect();obs=new MutationObserver(schedule);obs.observe(h,{childList:true,subtree:false});host=h;schedule()}
+async function reconcile(){const me=id();if(!me||lastRecon===me&&Date.now()-lastAt<90000)return;let enabled=false;try{enabled=dopamineFeedState.autoPublish===true}catch(_){return}if(!enabled)return;
+ lastRecon=me;lastAt=Date.now();try{const {S,c}=await owner();const r=await c.client.rpc('dopamine_v951_reconcile_my_garmin_feed');S.assert(c);if(r.error)return;
+ if(Number(r.data?.created)>0){tell(r.data.created+' sortie(s) Garmin publiee(s) automatiquement');await W.refreshDopamineFeed?.()}}catch(e){console.warn('Garmin auto:',e.message||e)}}
+function init(){watch();new MutationObserver(watch).observe(D.getElementById('view-feed')||D.body,{childList:true,subtree:false});const prior=W.refreshDopamineFeed;if(typeof prior==='function'&&!prior.__ad951){const wrapper=async function(...args){const result=await prior.apply(this,args);schedule();W.setTimeout(reconcile,650);return result};wrapper.__ad951=true;W.refreshDopamineFeed=wrapper;}D.addEventListener('dopamine:feed-refreshed',()=>{schedule();W.setTimeout(reconcile,500)});D.addEventListener('click',e=>{if(e.target?.closest?.('#nav-feed,[data-ad31-feed-tab],#ad31-feed-tabs'))W.setTimeout(()=>{watch();schedule();reconcile()},550)},true);W.addEventListener('dopamine:auth-changed',()=>{epoch++;lastRecon='';lastAt=0;schedule()});W.DopamineGarminFeedV951=Object.freeze({redact,encode,refresh,reconcile})}
+if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})(window,document);
+
 </script>
 </body>
 </html>
