@@ -323,8 +323,18 @@
  function selectedPublic(event){
    const r=event.detail?.segment,h=$('dcs-map-title');
    if(!r||!h)return;
-   const title=String(r.title||'Segment');
-   // L'en-tete de la carte est gere par le moteur historique : ne pas changer sa structure.
+   if(h.dataset.v956NameClick!=='1'){
+     h.dataset.v956NameClick='1';
+     h.tabIndex=0;
+     h.setAttribute('role','button');
+     h.title='Ouvrir la fiche et les classements du segment';
+     h.style.cursor='pointer';
+     h.style.textDecoration='underline';
+     h.style.textUnderlineOffset='3px';
+     const go=()=>{D.querySelector('#dsv9-tabs [data-kind="Segment"]')?.click();$('dsv9-tabs')?.scrollIntoView({block:'start',behavior:'smooth'});};
+     h.addEventListener('click',go);
+     h.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go();}});
+   }
  }
  function schedule(force){
    setTimeout(async()=>{
