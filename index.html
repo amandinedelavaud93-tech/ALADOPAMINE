@@ -5,7 +5,7 @@
 <!-- A LA DOPAMINE V9.4.4: Fichier Garmin reutilisable en memoire et complement verifie apres lecture Supabase. -->
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>À LA DOPAMINE — V9.52 | Modération des segments Garmin</title>
+  <title>À LA DOPAMINE — V9.53 | Notifications et modération</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22%3E%3Crect width=%22128%22 height=%22128%22 rx=%2224%22 fill=%22%230b1422%22/%3E%3Cpath d=%22M68 13 29 70h27l-5 45 48-65H70z%22 fill=%22%23f97316%22 stroke=%22%23ffd08a%22 stroke-width=%223%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
   <script id="dopamine-source-isolation">
@@ -4449,7 +4449,7 @@ dialog.dn-inbox[open]{border-color:#506985!important;box-shadow:0 30px 100px #00
       <li><a href="#" onclick="document.getElementById('legal-terms-modal').style.display='flex'">Mentions légales &amp; Confidentialité</a></li>
       <li><a href="#" onclick="alert('Contact')">Contact</a></li>
     </ul>
-    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Version V9.52 - 13/12/2026 - Modération Garmin intégrée visible · Auth et trophées préservés</span></div>
+    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Version V9.53 - 13/12/2026 - Notifications & modération optimisées · Garmin et données préservés</span></div>
   </div>
 
   <!-- MODALE MENTIONS LÉGALES & POLITIQUE DE CONFIDENTIALITÉ -->
@@ -14992,7 +14992,7 @@ document.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;co
         if (String(row.receiver_id) === state.owner ? row.status === 'pending' : String(row.sender_id) === state.owner && !row.response_read && ['accepted', 'refused'].includes(row.status)) output.push({ id: `participation:${row.id}`, kind: 'participation', category: 'community', row });
       }
       if (notificationEnabled('sport')) for(const row of state.segmentNotes){
-        if(!row.read_at)output.push({id:`segment:${row.id}`,kind:'segment',category:'sport',row});
+        if(!row.read_at || row._stillPending===true)output.push({id:`segment:${row.id}`,kind:'segment',category:'sport',row});
       }
       for (const row of state.native) {
         const category = categoryOf(row);
@@ -15207,20 +15207,31 @@ document.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;co
       const heading=names[row.action]||'Décision de modération du segment';
       const c=card('sport',heading,String(row.note||'Consulte la décision et le parcours.').slice(0,500),'Suivi des segments',friendlyDate(row.created_at));
       if(row.segment_id){
-        const link=button('Voir le segment',()=>closeTo(()=>{
-          Promise.resolve(window.DopamineCommunitySegments?.openSegment?.(row.segment_id)).catch(()=>{});
+        const moderatorEvent=['segment_pending','report_open'].includes(String(row.action||''));
+        const link=button(moderatorEvent?'Examiner le dossier':'Voir le segment',()=>closeTo(()=>{
+          if(moderatorEvent&&window.DopamineModerationV953?.openCommunity){
+            window.DopamineModerationV953.openCommunity(row.segment_id);
+          } else {
+            Promise.resolve(window.DopamineCommunitySegments?.openSegment?.(row.segment_id)).catch(()=>{});
+          }
         }),'dn-action-primary');
         c.actions.append(link);
-        // Le nom n'est lu que si la RLS l'autorise pour ce compte.
+        if(row.read_at&&row._stillPending){c.outer.classList.add('dn-v953-read-pending');c.outer.append(el('span','Lu · dossier toujours à contrôler','dn-v953-pending-note'));}
+        // Only use values that the Supabase RLS allows this reviewer to see.
         if(supabaseClient?.from) Promise.resolve(supabaseClient.from('dopamine_community_segments')
-          .select('title,distance_m,sport').eq('id',row.segment_id).maybeSingle())
+          .select('id,title,distance_m,sport,creator_alias,review_status,created_by,is_anonymous').eq('id',row.segment_id).maybeSingle())
           .then(result=>{
             if(!current(id,epoch)||result.error||!result.data)return;
-            const item=result.data, name=String(item.title||'').trim().slice(0,100);
+            const item=result.data,name=String(item.title||'').trim().slice(0,100);
             if(!name)return;
             c.outer.querySelector('h4').textContent=heading+' · '+name;
             const metres=Number(item.distance_m), distance=Number.isFinite(metres)&&metres>0?(metres>=1000?(metres/1000).toLocaleString('fr-FR',{maximumFractionDigits:2})+' km':Math.round(metres)+' m'):'';
-            link.textContent='Ouvrir « '+name+' »'+(distance?' · '+distance:'');
+            const sport=item.sport==='velo'?'Vélo':item.sport==='course'?'Course à pied':'Sport non renseigné';
+            const alias=String(item.creator_alias||'').trim();
+            const status=item.review_status==='pending'?'En attente':item.review_status==='approved'?'Approuvé':item.review_status==='rejected'?'Refusé':item.review_status==='legacy'?'À contrôler':String(item.review_status||'Statut inconnu').slice(0,28);
+            const info=el('p',[sport,distance,'Créateur : '+(alias||'non affiché'),status].filter(Boolean).join(' · '),'dn-v953-segment-meta');
+            const actionRow=c.outer.querySelector('.dn-card-actions');actionRow?.before(info);
+            link.textContent=moderatorEvent?'Examiner le parcours':('Ouvrir « '+name+' »');
           }).catch(()=>{});
       }
       let pending=false;
@@ -15232,10 +15243,13 @@ document.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;co
             .update({read_at:stamp}).eq('id',row.id).eq('recipient_id',id).select('id');
           if(!current(id,epoch))return;
           if(result.error||!result.data?.some(item=>String(item.id)===String(row.id)))throw new Error('Lecture non enregistrée');
-          row.read_at=stamp;state.notice='Décision marquée comme lue.';render();count();
+          row.read_at=stamp;state.notice='Notification lue. Le dossier reste à contrôler tant qu’une décision n’est pas enregistrée.';render();count();
         }catch(_){if(current(id,epoch))cardError(c.status,'Lecture non enregistrée. Réessaie.');}
         finally{pending=false;mark.disabled=false;}
-      },'dn-action-secondary');c.actions.append(mark);return c.outer;
+      },'dn-action-secondary');
+      if(!row.read_at)c.actions.append(mark);
+      else if(row._stillPending)c.actions.append(el('span','Notification lue · décision toujours attendue','dn-v953-read-label'));
+      return c.outer;
     }
     if (kind === 'participation') {
       const incoming = String(row.receiver_id) === id;
@@ -15354,7 +15368,7 @@ document.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;co
       const callout = el('div', '', 'dn-first-visit'); callout.append(icon('fa-arrow-up'), el('p', 'Premier passage : choisis Oui ou Non dans Préférences, puis valide tes choix.'));
       fixedHeader.append(callout);
     }
-    const summary = el('div', '', 'dn-summary'), mainSummary = el('div'); mainSummary.append(el('strong', String(list.length)), el('span', list.length === 1 ? 'notification à traiter' : 'notifications à traiter'));
+    const summary = el('div', '', 'dn-summary'), mainSummary = el('div'); mainSummary.append(el('strong', String(list.length)), el('span', list.length === 1 ? 'information ou dossier à suivre' : 'informations ou dossiers à suivre'));
     const refreshButton = button('', () => refresh(true), 'dn-refresh'); refreshButton.append(icon('fa-rotate'), el('span', state.loading ? 'Actualisation…' : 'Actualiser')); refreshButton.disabled = state.loading;
     refreshButton.dataset.notificationFocus = 'refresh';
     summary.append(mainSummary, refreshButton); fixedHeader.append(summary);
@@ -15596,7 +15610,7 @@ document.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;co
           pageRows(() => supabaseClient.from('friendships').select('id,sender_id,created_at').eq('receiver_id', id).eq('status', 'pending').order('id'), isCurrent),
           pageRows(() => supabaseClient.from('dopamine_staff_notifications')
             .select('id,segment_id,action,note,created_at,read_at')
-            .eq('recipient_id',id).is('read_at',null).order('id',{ascending:false}), isCurrent),
+            .eq('recipient_id',id).order('id',{ascending:false}).limit(150), isCurrent),
           pageRows(() => supabaseClient.from('dopamine_release_announcements')
             .select('id,announcement_key,version_label,title,message,category,priority,action_target,published_at')
             .eq('is_active',true).order('published_at',{ascending:false}), isCurrent),
@@ -15611,6 +15625,33 @@ document.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;co
           else state.errors.push(labels[index]); // Keep same-account last known rows until a successful retry.
         });
         window.dopamineParticipationRows = state.invitations;
+        // V9.53: a read moderation alert remains actionable while its dossier is pending.
+        // A DB status is required; do not infer 'done' from read_at or a UI action.
+        const pendingIds=[...new Set(state.segmentNotes.filter(x=>['segment_pending','report_open'].includes(x.action)&&x.segment_id).map(x=>String(x.segment_id)))];
+        if(pendingIds.length){
+          for(let offset=0;offset<pendingIds.length;offset+=80){
+            const status=await supabaseClient.from('dopamine_community_segments')
+              .select('id,review_status,is_active').in('id',pendingIds.slice(offset,offset+80));
+            if(!isCurrent())return;
+            if(!status.error){
+              const byId=new Map((status.data||[]).map(x=>[String(x.id),x]));
+              for(const row of state.segmentNotes){
+                const found=byId.get(String(row.segment_id));
+                if(found&&row.action==='segment_pending')row._stillPending=found.is_active!==false&&['pending','legacy'].includes(found.review_status);
+              }
+            }
+          }
+        }
+        // An open report is a pending task even if its message has been read.
+        const reportIds=[...new Set(state.segmentNotes.filter(x=>x.action==='report_open'&&x.segment_id).map(x=>String(x.segment_id)))];
+        if(reportIds.length){for(let offset=0;offset<reportIds.length;offset+=80){
+          const r=await supabaseClient.from('dopamine_community_segment_reports')
+            .select('segment_id').eq('resolution','open').in('segment_id',reportIds.slice(offset,offset+80)).limit(200);
+          if(!isCurrent())return;
+          if(!r.error){const still=new Set((r.data||[]).map(x=>String(x.segment_id)));
+            for(const item of state.segmentNotes){if(item.action==='report_open'&&reportIds.slice(offset,offset+80).includes(String(item.segment_id)))item._stillPending=still.has(String(item.segment_id));}
+          }
+        }}
         const ids = [...new Set([...state.requests.map(r => r.sender_id), ...state.invitations.flatMap(r => [r.sender_id, r.receiver_id])].map(String).filter(value => value && value !== id))];
         const names = new Map(), avatars = new Map();
         for (let offset = 0; offset < ids.length; offset += 100) {
@@ -24554,6 +24595,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
       if(!state.reviewRows.length){out.append(node('p','Aucun segment à contrôler pour le moment.','dcs-empty'));drawMapLayers();return;}
       state.reviewRows.forEach(row=>{
         const box=node('article',null,'dcs-review-card');
+        box.dataset.reviewSegmentId=String(row.id);
         box.append(node('strong',String(row.title||'Segment')));
         box.append(node('p','Créateur vérifié : '+creatorLabel(row)+' · '+(sportNames[row.sport]||row.sport)+' · '+fmt(Number(row.distance_m||0))+' · '+reviewLabel(row)));
         const days=elapsedDays(row.submitted_at||row.created_at);
@@ -25868,7 +25910,7 @@ dialog.dn89-panel.dn-center.dn-session-preview[open]{width:min(700px,calc(100vw 
  function render(){
    const panel=dialog(),b=bell();
    if(!cache||cache.owner!==active()||!cache.approved){hide();return;}
-   const count=cache.pending+cache.reports;
+   const count=cache.pending+cache.reports+(cache.garmin||0);
    if(b){
      let flag=b.querySelector('.dsa-bell-count');
      if(count){if(!flag){flag=doc.createElement('span');flag.className='dsa-bell-count';b.append(flag);}flag.textContent=count>99?'99+':String(count);flag.title=count+' dossier(s) à modérer';}
@@ -25892,9 +25934,9 @@ dialog.dn89-panel.dn-center.dn-session-preview[open]{width:min(700px,calc(100vw 
      });box.append(action);body.prepend(box);
    }
    const label=cache.role==='admin'?'Administrateur':cache.role==='moderator'?'Modérateur':'Validateur';
-   const summary=label+' · '+cache.pending+' segment(s) en attente'+(cache.role==='validator'?' (signalements gérés par la modération)':' · '+cache.reports+' signalement(s) ouvert(s).');
+   const summary=label+' · '+cache.pending+' segment(s) communautaire(s) · '+(cache.garmin||0)+' dossier(s) Garmin'+(cache.role==='validator'?' (signalements réservés à la modération)':' · '+cache.reports+' signalement(s) ouvert(s).');
    const info=box.querySelector('.dsa-summary');if(info&&info.textContent!==summary)info.textContent=summary;
-   const warning=box.querySelector('.dsa-warning');if(warning){warning.hidden=!cache.error;if(cache.error)warning.textContent='Derniers compteurs connus : actualisation indisponible, réessaie.';}
+   const warning=box.querySelector('.dsa-warning');if(warning){warning.hidden=!cache.error&&!cache.partial;if(cache.error)warning.textContent='Compteurs partiellement indisponibles : consulte À contrôler pour les détails.';else if(cache.partial)warning.textContent='Plus de 500 sens en attente : affichage du nombre de dossiers potentiellement partiel.';}
  }
  async function refresh(){
    const id=active(),client=db();
@@ -25910,14 +25952,15 @@ dialog.dn89-panel.dn-center.dn-session-preview[open]{width:min(700px,calc(100vw 
        if(role.error){if(cache?.owner===id&&cache.approved){cache.error=true;render();return;}cache=null;hide();return;}if(!['admin','moderator','validator'].includes(role.data?.role)){cache=null;hide();return;}
        const grantedRole=role.data.role;
        const mayHandleReports=grantedRole==='admin'||grantedRole==='moderator';
-       const [p,r]=await Promise.all([
+       const [p,r,g]=await Promise.all([
          client.from('dopamine_community_segments').select('id',{count:'exact',head:true}).eq('is_active',true).eq('review_status','pending'),
          mayHandleReports
           ? client.from('dopamine_community_segment_reports').select('id',{count:'exact',head:true}).eq('resolution','open')
-          : Promise.resolve({count:0,error:null})
+          : Promise.resolve({count:0,error:null}),
+         client.from('dopamine_segment_pair_proposals').select('pair_id').in('review_status',['pending','needs_changes']).limit(500)
        ]);
        if(active()!==id||token!==seq)return;
-       cache={owner:id,role:grantedRole,approved:true,pending:safe(p.count),reports:mayHandleReports?safe(r.count):0,error:!!(p.error||r.error)};
+       cache={owner:id,role:grantedRole,approved:true,pending:p.error?0:safe(p.count),reports:mayHandleReports?(r.error?0:safe(r.count)):0,garmin:g.error?0:new Set((g.data||[]).map(x=>String(x.pair_id)).filter(Boolean)).size,error:!!(p.error||r.error||g.error),partial:g.data?.length>=500};
        render();
      }catch(_){if(active()===id&&token===seq){if(cache?.owner===id&&cache.approved){cache.error=true;render();}else{cache=null;hide();}}}
      finally{if(token===seq)request=null;}
@@ -30779,15 +30822,14 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
      if(token!==seq||!dlg.open||id!==uid())return;
      rows=(pairs.data||[]).filter(p=>(props.data||[]).some(x=>x.pair_id===p.id));proposals=props.data||[];alerts=dups.data||[];
      message(rows.length+' dossiers Garmin accessibles · '+alerts.length+' rapprochements GPS · '+(reviewerAal==='aal2'?'2FA vérifiée.':'2FA (AAL2) requise pour valider.'));renderList();
-     if(rows.some(r=>r.id===selectedPairId))renderSelected();else if(rows.length){selectedPairId=rows[0].id;renderSelected();}
-     else detail.append(E('p','Aucun dossier Garmin lisible dans cette file. Si le compteur annonce des sens en attente, vérifier les droits RLS des tables dopamine_segment_pairs et dopamine_segment_pair_proposals et la session administrateur.'));
+     if(rows.some(r=>r.id===selectedPairId))renderSelected();else {const next=rows.find(p=>proposals.some(x=>x.pair_id===p.id&&['pending','needs_changes'].includes(x.review_status)));if(next){selectedPairId=next.id;dir=next.direction_mode==='single'?next.single_direction:'A_B';renderSelected();} else detail.append(E('p','Aucun dossier Garmin lisible dans cette file. Si le compteur annonce des sens en attente, vérifier les droits RLS des tables dopamine_segment_pairs et dopamine_segment_pair_proposals et la session administrateur.'));}
    }catch(error){if(token!==seq)return;list.replaceChildren(E('p','Impossible de charger la file de modération.'));message(String(error?.message||'Accès impossible').slice(0,200),true);}
  }
- function renderList(){list.replaceChildren();list.append(E('strong','File des demandes'));
-   if(!rows.length){list.append(E('p','Aucun dossier.'));return;}
-   for(const p of rows){const pp=proposals.filter(x=>x.pair_id===p.id);const matches=alerts.filter(x=>x.proposed_pair_id===p.id||x.existing_pair_id===p.id);const pending=pp.filter(x=>x.review_status==='pending'||x.review_status==='needs_changes').length;
+ function renderList(){list.replaceChildren();const pendingPairs=rows.filter(p=>proposals.some(x=>x.pair_id===p.id&&['pending','needs_changes'].includes(x.review_status)));list.append(E('strong',pendingPairs.length+' dossier(s) à contrôler'));
+   if(!pendingPairs.length){list.append(E('p','Aucun dossier en attente.'));return;}
+   for(const p of pendingPairs){const pp=proposals.filter(x=>x.pair_id===p.id);const matches=alerts.filter(x=>x.proposed_pair_id===p.id||x.existing_pair_id===p.id);const pending=pp.filter(x=>x.review_status==='pending'||x.review_status==='needs_changes').length;
      const btn=E('button',null,p.id===selectedPairId?'active':'');btn.type='button';
-     btn.append(E('strong',(pp.find(x=>x.direction==='A_B')?.title||pp[0]?.title||'Parcours')+' · '+p.sport),E('span',(p.direction_mode==='single'?'Sens unique volontaire':'Deux sens liés')+' · '+p.submission_status+' · '+pending+' sens à examiner'+(matches.length?' · '+matches.length+' alerte(s)':'')));
+     btn.append(E('strong',(pp.find(x=>x.direction==='A_B')?.title||pp[0]?.title||'Parcours')),E('span',(p.sport==='velo'?'Vélo':'Course')+' · '+(p.direction_mode==='single'?'Sens unique':'A → B / B → A')+' · '+pending+' sens en attente'+(matches.length?' · '+matches.length+' similitude(s)':'')));
      btn.onclick=()=>{selectedPairId=p.id;dir=p.direction_mode==='single'?p.single_direction:'A_B';renderList();renderSelected();};list.append(btn);
    }
  }
@@ -30825,13 +30867,14 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
    const noteLabel=E('label','Message explique au createur (la raison reste dans son historique)');
    const note=E('textarea');note.placeholder=own&&reviewerRole==='admin'?'Justifie la decision sur ton segment (20 caracteres minimum)':'Explique clairement le probleme et comment le corriger.';
    note.maxLength=900;note.setAttribute('aria-label','Message pour le createur');form.append(reasonLabel,reasonType,noteLabel,note);wrap.append(form);
+   const actionBar=E('div',null,'v953-review-actionbar');wrap.append(actionBar);
    for(const [text,act,cls] of [['Approuver ce sens','approve','primary'],['Demander correction','needs_changes',''],['Refuser ce sens','reject','danger']]){
      const b=E('button',text,cls);b.type='button';b.disabled=!['pending','needs_changes'].includes(pr.review_status)||(own&&reviewerRole!=='admin')||reviewerAal!=='aal2';
      b.onclick=async()=>{
        if(busy||!['pending','needs_changes'].includes(pr.review_status))return;
        const reason=note.value.trim(),category=reasonType.value;if(own&&reason.length<20){message('Administrateur : message de 20 caracteres minimum pour ton propre segment.',true);note.focus();return;}if(act!=='approve'&&(!category||reason.length<12)){message('Choisis un motif et ecris au moins 12 caracteres pour expliquer la decision.',true);note.focus();return;}
        if(!root.confirm('Décision sur '+(pr.direction==='A_B'?'A → B':'B → A')+' uniquement : '+text+' ?\nCette action ne publie PAS le segment.'))return;
-       busy=true;wrap.querySelectorAll('button').forEach(x=>x.disabled=true);message('Décision de modération en cours…');
+       busy=true;[...wrap.querySelectorAll('button'),...actionBar.querySelectorAll('button')].forEach(x=>x.disabled=true);message('Décision de modération en cours…');
        try{
          const c=db();if(!await auth())throw Error('Authentification modérateur expirée.');
          const result=await c.rpc('dcs_review_pair_proposal_v930',{p_proposal_id:pr.id,p_action:act,p_reason_code:category||null,p_message:reason||null});
@@ -30839,9 +30882,9 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
          if(result.data?.ok!==true||result.data?.published!==false)throw Error('Réponse serveur inattendue. Actualise les décisions avant toute nouvelle action.');
          message('Décision enregistrée. La proposition reste privée : publication séparée après homologation GPS.');
          doc.dispatchEvent(new Event('dopamine:segment-review-updated'));await load();
-       }catch(error){message('Décision impossible : '+String(error?.message||error).slice(0,230),true);wrap.querySelectorAll('button').forEach(x=>x.disabled=false);}
+       }catch(error){message('Décision impossible : '+String(error?.message||error).slice(0,230),true);[...wrap.querySelectorAll('button'),...actionBar.querySelectorAll('button')].forEach(x=>x.disabled=reviewerAal!=='aal2');}
        finally{busy=false;}
-     };wrap.append(b);
+     };actionBar.append(b);
    }
    if(own&&['pending','needs_changes'].includes(pr.review_status)){
      const editor=E('div',null,'v929-own-title-editor');const name=E('input');name.type='text';name.maxLength=100;name.value=String(pr.title||'');name.setAttribute('aria-label','Nom du segment a corriger');
@@ -30880,7 +30923,7 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
      if(maps.length===2){let lock=false;for(let i=0;i<2;i++)maps[i].on('moveend',()=>{if(lock)return;lock=true;try{const other=maps[1-i];other.setView(maps[i].getCenter(),maps[i].getZoom(),{animate:false});}finally{lock=false;}});}
    }catch(err){message('Carte de comparaison indisponible : '+String(err?.message||err).slice(0,170),true);}
  }
- function renderSelected(){++renderVersion;dismantleMaps();detail.replaceChildren();const pair=rows.find(p=>p.id===selectedPairId);if(!pair)return;
+ function renderSelected(){++renderVersion;dismantleMaps();detail.replaceChildren();dlg?.querySelector('.v927-mod-bottom .v953-review-actionbar')?.remove();const pair=rows.find(p=>p.id===selectedPairId);if(!pair)return;
    const matches=alerts.filter(x=>x.proposed_pair_id===pair.id||x.existing_pair_id===pair.id);
    const first=matches[0];
    // Always show the OLD pair on the left and the newly submitted pair on the right,
@@ -30892,13 +30935,18 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
    // A reversed match needs the OTHER existing direction for like-for-like maps.
    const existingDir=first?.direction_relation==='reverse'?(dir==='A_B'?'B_A':'A_B'):dir;
    const previous=old?proposal(old.id,existingDir):null;
-   const two=E('div',null,'v927-mod-compare');two.append(card('existing',old,existingDir,previous),card('proposed',right,dir,proposed));detail.append(two);
+   const two=E('div',null,'v927-mod-compare');
+   if(old&&previous&&cleanPoints(previous.points).length>=2){two.append(card('existing',old,existingDir,previous));}
+   else{two.classList.add('v953-no-similar');}
+   two.append(card('proposed',right,dir,proposed));detail.append(two);
    const analysis=E('div',null,'v927-mod-analysis');
    if(right.direction_mode==='single')analysis.append(E('p','Sens inverse non créé pour sécurité ('+(right.single_direction==='A_B'?'retour B → A':'aller A → B')+'). Motif déclaré : '+(right.single_direction_reason||'non fourni')+'.'));
-   if(matches.length){analysis.append(E('strong',matches.length+' rapprochement(s) GPS à examiner.'));for(const a of matches.slice(0,12)){
+   if(matches.length){analysis.append(E('strong',matches.length+' rapprochement(s) GPS à examiner.'));if(!old||!previous)analysis.append(E('p','Une alerte de similarité existe mais le tracé comparatif n’est pas accessible à ce compte. Ne conclus pas à une absence de doublon.'));for(const a of matches.slice(0,12)){
      const d=a.comparison_details||{};analysis.append(E('p','Motif '+a.match_kind+' · sens '+a.direction_relation+' · couverture du nouveau tracé '+Math.round(Number(d.coverageNew||a.overlap_ratio||0)*100)+' % · couverture existante '+Math.round(Number(d.coverageExisting||0)*100)+' % · rapport de longueurs '+String(d.lengthRatio||'—')+'. Aucun refus automatique.'));
    }}else analysis.append(E('p','Aucun segment privé similaire détecté. Vérifie néanmoins le profil, la sécurité routière et les éventuels segments publics.'));
-   detail.append(analysis);detail.append(makeReviewActions(proposed,right));detail.append(E('p','Le contrôle d’origine du fichier FIT reste à certifier côté serveur avant toute publication communautaire. Une approbation ici ne crée pas de segment public.'));
+   detail.append(analysis);const actions=makeReviewActions(proposed,right);detail.append(actions);
+   const bar=actions.querySelector('.v953-review-actionbar');const foot=dlg.querySelector('.v927-mod-bottom');if(bar&&foot){foot.append(bar);}
+   detail.append(E('p','Le contrôle d’origine du fichier FIT reste à certifier côté serveur avant toute publication communautaire. Une approbation ici ne crée pas de segment public.'));
    const renderToken=renderVersion;drawMaps(previous,proposed,renderToken,existingDir);
  }
  async function open(pairId){
@@ -34352,13 +34400,12 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
      const role=await c.from('dopamine_segment_reviewers').select('role').eq('user_id',id).maybeSingle();
      if(role.error||!['admin','moderator','validator'].includes(role.data?.role)||owner()!==id)return;
      setupReviewer();
-     const props=await c.from('dopamine_segment_pair_proposals').select('id,pair_id,direction,title,review_status', {count:'exact'}).in('review_status',['pending','needs_changes']).order('created_at',{ascending:false}).limit(150);
+     const props=await c.from('dopamine_segment_pair_proposals').select('id,pair_id,direction,title,review_status,distance_m', {count:'exact'}).in('review_status',['pending','needs_changes']).order('created_at',{ascending:false}).limit(150);
      if(owner()!==id)return;
      if(props.error)throw Error('Propositions Garmin non lisibles : '+props.error.message);
      const arr=props.data||[],pending=Number(props.count??arr.length);
      const heading=$('v952-garmin-summary'),list=$('v952-garmin-list');
-     if(heading){heading.dataset.pending=String(pending);heading.textContent='Garmin · '+pending+' sens à contrôler';}
-     updateBadge(pending);
+     if(heading){heading.dataset.pending=String(new Set(arr.map(x=>String(x.pair_id))).size);heading.textContent='Garmin · '+pending+' sens à contrôler';}
      if(list){list.replaceChildren();if(!pending)list.append(node('p','Aucun sens Garmin en attente.','v930-small'));}
      const ids=[...new Set(arr.map(pr=>String(pr.pair_id||'')).filter(Boolean))];
      let pairs=[];
@@ -34368,13 +34415,22 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
        pairs=q.data||[];
      }
      const pairMap=new Map(pairs.map(x=>[String(x.id),x]));
-     const grouped=new Map();for(const pr of arr){const k=String(pr.pair_id||'');if(!grouped.has(k))grouped.set(k,[]);grouped.get(k).push(pr);}
+     // Optional identity visible only if the existing profiles RLS grants access.
+     const creators=[...new Set(pairs.map(p=>String(p.created_by||'')).filter(Boolean))];
+     let names=new Map();
+     if(creators.length){const pn=await c.from('profiles').select('id,username').in('id',creators.slice(0,100));
+       if(owner()!==id)return;
+       if(!pn.error)names=new Map((pn.data||[]).map(x=>[String(x.id),String(x.username||'').trim()]));
+     }
+     const grouped=new Map();for(const pr of arr){const k=String(pr.pair_id||'');if(!k||k==='null')continue;if(!grouped.has(k))grouped.set(k,[]);grouped.get(k).push(pr);}
+     if(heading){heading.dataset.pending=String(grouped.size);heading.textContent='Garmin · '+grouped.size+' dossier(s) · '+pending+' sens à contrôler'+(pending>arr.length?' (liste partielle)':'');}
+     updateBadge(grouped.size);
      if(list){for(const [pairId,pr] of grouped){const p=pairMap.get(pairId);
        const row=node('article',null,'v952-garmin-row');
        const desc=node('div',null,'v952-row-title');
        const title=p?.sport==='velo'?'Vélo':p?.sport==='course'?'Course à pied':'Segment Garmin';
        desc.append(node('strong',String(pr.find(a=>a.direction==='A_B')?.title||pr[0]?.title||title),'v952-pair-title'));
-       desc.append(node('span',pr.map(a=>(a.direction==='A_B'?'A → B':a.direction==='B_A'?'B → A':'Sens')+' : '+(a.review_status==='needs_changes'?'À corriger':'En attente')).join(' · '),'v930-small'));
+       desc.append(node('span',[(p?.sport==='velo'?'Vélo':p?.sport==='course'?'Course à pied':'Garmin'),...(names.get(String(p?.created_by))?['Créateur : '+names.get(String(p?.created_by))]:[]), ...pr.map(a=>(a.direction==='A_B'?'A → B':a.direction==='B_A'?'B → A':'Sens')+' · '+(Number(a.distance_m)>0?(Number(a.distance_m)/1000).toLocaleString('fr-FR',{maximumFractionDigits:2})+' km · ':'')+(a.review_status==='needs_changes'?'À corriger':'En attente'))].join(' · '),'v930-small'));
        row.append(desc);
        if(p){const b=node('button','Examiner','v930-btn v952-inline-open');b.type='button';b.onclick=()=>root.DopaminePairModerationV927?.open?.(pairId);row.append(b);}
        else row.append(node('span','Dossier inaccessible — droits à vérifier','v952-unavailable'));
@@ -36316,5 +36372,85 @@ if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',init,{once:tru
 .v927-moderation-dialog .v952-security-warning button{white-space:normal}
 @media(max-width:680px){#view-gps #v952-garmin-review .v952-garmin-row{align-items:stretch;flex-direction:column}#view-gps #v952-garmin-review .v952-inline-open{width:100%}.v927-moderation-dialog .v952-security-warning button{width:100%}}
 </style>
+<style id="dopamine-v953-notif-review-style">
+/* V9.53 — NOTIF-01…05 / SEG-UX-01…05: presentation only, original decisions and permissions preserved. */
+.dn-inbox[open]{height:auto!important;min-height:0!important;max-height:min(81dvh,820px)!important;width:min(790px,calc(100vw - 28px))!important;max-width:calc(100vw - 28px)!important;overflow:hidden!important}
+.dn-inbox .dn-body{flex:0 1 auto!important;min-height:0!important;max-height:min(49dvh,475px)!important;overflow-y:auto!important;scrollbar-width:thin}
+.dn-inbox .dn-head{gap:12px!important}
+.dn-inbox .dn-notification-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))!important;align-content:start!important}
+.dn-inbox .dn-card{min-height:0!important}
+.dn-inbox .dn-card h4{font-size:.91rem!important;line-height:1.35!important;font-weight:800!important}
+.dn-inbox .dn-card p{font-size:.79rem!important;line-height:1.48!important;color:#d5e5f1!important}
+.dn-inbox .dn-v953-segment-meta{font-size:.77rem!important;color:#d6e7f2!important;background:#102d40;border:1px solid #476d81;padding:7px 9px;border-radius:8px;margin:9px 0!important}
+.dn-inbox .dn-v953-read-pending{border-left:3px solid #e6a650!important}
+.dn-inbox .dn-v953-pending-note{display:block;color:#ffdea7;font-size:.73rem;margin:5px 0 0 45px}
+.dn-inbox .dn-v953-read-label{color:#c6dcec;font-size:.77rem;align-self:center}
+.dn-inbox .dsa-inbox{padding:10px 12px!important;margin-bottom:8px!important}
+.dn-inbox .dsa-inbox h3{margin:0 0 4px!important;font-size:.91rem!important}
+#view-gps[data-d99-view="review"] #dcs-reviewer-panel .dcs-list{grid-template-columns:1fr!important;max-height:380px;gap:6px}
+#view-gps #dcs-reviewer-panel .dcs-review-card{padding:10px 12px!important;border-radius:9px!important;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;align-items:start}
+#view-gps #dcs-reviewer-panel .dcs-review-card>strong{font-size:.89rem;grid-column:1/-1}
+#view-gps #dcs-reviewer-panel .dcs-review-card>p{font-size:.77rem;line-height:1.48}
+#view-gps #dcs-reviewer-panel .dcs-review-card .dcs-review-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
+#view-gps #dcs-reviewer-panel .dcs-review-card .dcs-review-actions button{min-height:38px}
+#view-gps #v952-garmin-list{max-height:390px!important;padding:7px 10px!important;gap:6px!important}
+#view-gps #v952-garmin-review .v952-garmin-row{padding:10px 12px!important;min-height:52px!important}
+#view-gps #v952-garmin-review .v952-pair-title{font-size:.91rem!important;line-height:1.3}
+#view-gps #v952-garmin-review .v930-small{font-size:.78rem!important;line-height:1.45!important}
+.v927-moderation-dialog .v927-mod-content{grid-template-columns:clamp(212px,20vw,275px) minmax(0,1fr);gap:10px;overflow:auto;align-items:start}
+.v927-moderation-dialog .v927-mod-list{position:sticky;top:0;max-height:calc(95dvh - 150px);overflow:auto}
+.v927-moderation-dialog .v927-mod-list button{padding:11px 12px;line-height:1.4;font-size:.79rem}
+.v927-moderation-dialog .v927-mod-list button strong{font-size:.86rem;line-height:1.35}
+.v927-moderation-dialog .v927-mod-map{height:clamp(330px,49dvh,565px);min-height:280px}
+.v927-moderation-dialog .v927-mod-compare.v953-no-similar{grid-template-columns:minmax(0,1fr)!important}
+.v927-moderation-dialog .v927-mod-stats{grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:7px}
+.v927-moderation-dialog .v927-mod-stats span{font-size:.77rem;line-height:1.5}
+.v927-moderation-dialog .v927-mod-actions{display:flex!important;flex-direction:column;align-items:stretch!important;gap:10px!important;padding:10px 0 20px;min-width:0}
+.v927-moderation-dialog .v927-mod-actions>.v930-review-form{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:9px!important;width:100%}
+.v927-moderation-dialog .v927-mod-actions textarea{min-height:75px!important;width:100%;font-size:.82rem!important}
+.v927-moderation-dialog .v953-review-actionbar{position:relative;bottom:auto;z-index:90;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px;background:#10283cef;border:1px solid #587b92;border-radius:10px;box-shadow:0 -8px 26px #0008;backdrop-filter:blur(8px)}
+.v927-moderation-dialog .v953-review-actionbar button{font-size:.84rem!important;line-height:1.3!important;min-height:44px!important;white-space:normal!important}
+.v927-moderation-dialog .v927-mod-bottom .v953-review-actionbar{flex:1 1 100%;width:100%;order:10;box-sizing:border-box;padding:8px 10px;box-shadow:none;background:#172e40;border-color:#446c83}
+.v927-moderation-dialog .v953-review-actionbar button:disabled{opacity:.55;cursor:not-allowed}
+#dcs-moderation-dialog{max-height:min(86dvh,760px);overflow-y:auto}
+#dcs-moderation-dialog #dcs-moderation-form>.dcs-row{position:sticky;bottom:0;background:#10283cf2;padding:10px;border-top:1px solid #587b92;z-index:3}
+@media (max-width:1000px){.v927-moderation-dialog .v927-mod-content{grid-template-columns:210px minmax(0,1fr)}.v927-moderation-dialog .v927-mod-compare{grid-template-columns:minmax(0,1fr)!important}.v927-moderation-dialog .v927-mod-map{height:clamp(320px,47dvh,480px)}}
+@media (max-width:760px){.dn-inbox[open]{max-width:100vw!important;width:calc(100vw - 12px)!important;max-height:90dvh!important}.dn-inbox .dn-body{max-height:53dvh!important}.v927-moderation-dialog .v927-mod-content{grid-template-columns:minmax(0,1fr)!important;gap:9px;padding:8px}.v927-moderation-dialog .v927-mod-list{position:static;max-height:135px}.v927-moderation-dialog .v927-mod-actions>.v930-review-form{grid-template-columns:1fr!important}.v927-moderation-dialog .v927-mod-map{height:310px;min-height:250px}.v927-moderation-dialog .v953-review-actionbar{gap:5px;padding:8px}.v927-moderation-dialog .v953-review-actionbar button{font-size:.72rem!important;min-height:46px!important;padding:7px 4px!important}.v927-moderation-dialog .v927-mod-header{padding:10px 12px}.v927-moderation-dialog .v927-mod-header h2{font-size:1.04rem}.v927-moderation-dialog .v927-mod-bottom{padding:8px 10px;gap:6px}.v927-moderation-dialog .v927-mod-bottom .v953-review-actionbar{padding:6px}#view-gps #dcs-reviewer-panel .dcs-review-card{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:410px){.v927-moderation-dialog .v927-mod-map{height:270px;min-height:230px}.v927-moderation-dialog .v953-review-actionbar button{font-size:.69rem!important}}
+@media(prefers-reduced-motion:reduce){.dn-inbox .dn-card,.v927-moderation-dialog .v953-review-actionbar{transition:none!important}}
+</style>
+<script id="dopamine-v953-moderation-deep-links">
+(function(root,doc){'use strict';
+ if(root.DopamineModerationV953)return;
+ const status=(msg)=>{const box=doc.getElementById('dcs-reviewer-status');if(box)box.textContent=String(msg||'');};
+ async function openCommunity(id){
+   if(!id)return false;
+   try{
+     root.showPage?.('gps');
+     const opened=await root.DopamineCommunitySegments?.openReview?.();
+     if(!opened){status('Modération indisponible : vérifie tes droits administrateur ou modérateur.');return false;}
+     const tab=doc.getElementById('d910-tab-review');
+     if(tab&&!tab.hidden)tab.setAttribute('aria-pressed','true');
+     // Wait for the existing RLS-scoped moderation queue to load; never query another person's private trace.
+     for(let i=0;i<24;i++){
+       await new Promise(resolve=>root.setTimeout(resolve,200));
+       const panel=doc.getElementById('dcs-reviewer-panel');
+       if(!panel||panel.hidden)continue;
+       const card=[...panel.querySelectorAll('[data-review-segment-id]')].find(x=>x.dataset.reviewSegmentId===String(id));
+       if(card){card.scrollIntoView({block:'center',behavior:'smooth'});card.querySelector('.dcs-review-actions button')?.click();return true;}
+     }
+     status('Ce dossier est introuvable dans la file actuelle. Il est peut-être déjà traité, hors de la première page ou inaccessible à ce rôle.');
+     return false;
+   }catch(error){status('Impossible d’ouvrir ce dossier : '+String(error?.message||error).slice(0,150));return false;}
+ }
+ function openGarmin(id){if(!id)return false;
+   root.showPage?.('gps');
+   doc.getElementById('d910-tab-review')?.click();
+   root.setTimeout(()=>root.DopaminePairModerationV927?.open?.(String(id)),180);
+   return true;
+ }
+ root.DopamineModerationV953=Object.freeze({openCommunity,openGarmin,version:'9.53'});
+})(window,document);
+</script>
 </body>
 </html>
