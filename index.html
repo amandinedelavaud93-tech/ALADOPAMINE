@@ -9853,15 +9853,36 @@ const mapBox = document.getElementById('ad-map-box');
       const svg=document.getElementById('ad-gps-route-svg'); if(svg) svg.setAttribute('viewBox',svg.getAttribute('data-original-viewbox')||'0 0 640 220');
     };
 
+    // V9.56: avoid fitting Leaflet while the activity tab is hidden. A hidden
+    // container has no usable size, so re-center the first time it is visible.
     let dopamineActivityLeafletMap = null;
-    window.refreshDopamineActivityMapSize=function(){
+    let dopamineActivityLeafletRoute = null;
+    let dopamineActivityLeafletNeedsFit = false;
+    let dopamineActivityLeafletResizeObserver = null;
+    window.refreshDopamineActivityMapSize=function(forceFit=false){
       const map=dopamineActivityLeafletMap;if(!map)return;
-      const refresh=()=>{if(!map.getContainer||!map.getContainer().isConnected)return;try{map.invalidateSize({animate:false,pan:false});}catch(e){try{map.invalidateSize();}catch(_){}}};
+      let forced=false;
+      const refresh=()=>{
+        if(map!==dopamineActivityLeafletMap||!map.getContainer)return;
+        const node=map.getContainer();if(!node.isConnected)return;
+        const rect=node.getBoundingClientRect();
+        if(rect.width<40||rect.height<40){dopamineActivityLeafletNeedsFit=true;return;}
+        try{map.invalidateSize({animate:false,pan:false});}catch(e){try{map.invalidateSize();}catch(_){}}
+        if(dopamineActivityLeafletRoute&&(dopamineActivityLeafletNeedsFit||(forceFit&&!forced))){
+          try{
+            const bounds=dopamineActivityLeafletRoute.getBounds();
+            if(bounds&&bounds.isValid()){
+              map.fitBounds(bounds,{padding:[22,22],maxZoom:17,animate:false});
+              dopamineActivityLeafletNeedsFit=false;forced=true;
+            }
+          }catch(_){dopamineActivityLeafletNeedsFit=true;}
+        }
+      };
       requestAnimationFrame(()=>{refresh();setTimeout(refresh,120);setTimeout(refresh,450);});
     };
     document.addEventListener('click',event=>{
       const tab=event.target.closest('#dopamine-session-sheet [data-tab="allure"]');if(!tab)return;
-      setTimeout(()=>window.refreshDopamineActivityMapSize?.(),0);setTimeout(()=>window.refreshDopamineActivityMapSize?.(),180);setTimeout(()=>window.refreshDopamineActivityMapSize?.(),550);
+      setTimeout(()=>window.refreshDopamineActivityMapSize?.(true),0);setTimeout(()=>window.refreshDopamineActivityMapSize?.(),180);setTimeout(()=>window.refreshDopamineActivityMapSize?.(),550);
     },true);
 
     window.renderDopamineActivityLeaflet = async function(container, rawPoints, fallbackHtml, distances=[]) {
@@ -9882,15 +9903,29 @@ const mapBox = document.getElementById('ad-map-box');
         if (!window.L) throw new Error('Leaflet non chargé');
         const mapId = 'dopamine-activity-leaflet-map';
         container.innerHTML = `<div style="display:flex;justify-content:flex-end;gap:7px;margin-bottom:7px;flex-wrap:wrap;"><button type="button" data-gps-recenter style="border:1px solid #475569;border-radius:8px;background:#172033;color:#e2e8f0;padding:6px 11px;cursor:pointer;">Recentrer le parcours</button></div><div id="${mapId}" style="height:260px;min-height:220px;border-radius:10px;overflow:hidden;background:#111827;"></div><div style="font-size:.72rem;color:#94a3b8;margin-top:5px;">Fond cartographique © OpenStreetMap · Départ vert · Arrivée rouge</div>`;
+        if(dopamineActivityLeafletResizeObserver){try{dopamineActivityLeafletResizeObserver.disconnect();}catch(_){}dopamineActivityLeafletResizeObserver=null;}
         if (dopamineActivityLeafletMap) { try { dopamineActivityLeafletMap.remove(); } catch (_) {} dopamineActivityLeafletMap = null; }
+        dopamineActivityLeafletRoute=null;dopamineActivityLeafletNeedsFit=true;
         const map = window.L.map(mapId, {scrollWheelZoom:true}); dopamineActivityLeafletMap = map;
         const tiles = window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}).addTo(map);
         const route = window.L.polyline(points, {color:'#38bdf8',weight:5,opacity:.95,lineJoin:'round'}).addTo(map);
+        dopamineActivityLeafletRoute=route;
+        if(window.ResizeObserver){
+          const observer=new ResizeObserver(()=>{
+            if(dopamineActivityLeafletMap===map)window.refreshDopamineActivityMapSize?.();
+            else observer.disconnect();
+          });
+          observer.observe(map.getContainer());dopamineActivityLeafletResizeObserver=observer;
+        }
         window.L.circleMarker(points[0], {radius:6,color:'#052e16',weight:2,fillColor:'#22c55e',fillOpacity:1}).bindTooltip('Départ').addTo(map);
         window.L.circleMarker(points[points.length-1], {radius:6,color:'#450a0a',weight:2,fillColor:'#ef4444',fillOpacity:1}).bindTooltip('Arrivée').addTo(map);
         window.L.control.scale({metric:true,imperial:true,position:'bottomleft'}).addTo(map);
         let highlight=null;
-        const fit = () => {if(highlight){highlight.remove();highlight=null;} map.fitBounds(route.getBounds(), {padding:[22,22]});}; fit();
+        const fit = () => {
+          if(highlight){highlight.remove();highlight=null;}
+          dopamineActivityLeafletNeedsFit=true;
+          window.refreshDopamineActivityMapSize?.(true);
+        }; fit();
         if(distances.length===points.length && points.length===rawPoints.length && distances.every((v,i)=>v!=null&&Number.isFinite(Number(v))&&(!i||Number(v)>=Number(distances[i-1])))) window.adLapGps=(from,to,hover=false)=>{
           if(dopamineActivityLeafletMap!==map || !container.contains(map.getContainer())) return false;
           const selected=points.filter((p,i)=>Number(distances[i])>=from&&Number(distances[i])<=to);
@@ -9898,7 +9933,9 @@ const mapBox = document.getElementById('ad-map-box');
           if(highlight)highlight.remove(); highlight=window.L.polyline(selected,{color:'#ff7900',weight:8}).addTo(map);if(!hover)map.fitBounds(highlight.getBounds(),{padding:[35,35],maxZoom:15,animate:false});return true;
         };
         container.querySelector('[data-gps-recenter]')?.addEventListener('click', fit);
-        const refreshMapSize=()=>{if(!container.isConnected||dopamineActivityLeafletMap!==map)return;try{map.invalidateSize({animate:false,pan:false});}catch(_){try{map.invalidateSize();}catch(__){}}try{map.fitBounds(route.getBounds(),{padding:[22,22]});}catch(_){}};
+        const refreshMapSize=()=>{
+          if(container.isConnected&&dopamineActivityLeafletMap===map)window.refreshDopamineActivityMapSize?.();
+        };
         requestAnimationFrame(()=>{refreshMapSize();setTimeout(refreshMapSize,180);setTimeout(refreshMapSize,650);});
         tiles.once('load',refreshMapSize);
         let tileLoaded = false;
