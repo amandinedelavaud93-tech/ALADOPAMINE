@@ -78,7 +78,7 @@
    if(S.layer){try{S.layer.remove();}catch(_){}}S.layer=null;S.map=null;
    if(S.modal){try{S.modal.close();}catch(_){}S.modal.remove();S.modal=null;}
    if(S.detailMap){try{S.detailMap.remove();}catch(_){}}S.detailMap=null;
-   const panel=$('dcs-v956-owner-panel');if(panel)panel.hidden=true;
+   const panel=$('dcs-v956-owner-panel');if(panel){panel.hidden=true;panel.replaceChildren();}
  }
  function safeAuth(c,expected){return c.auth.getUser().then(r=>{if(r.error||String(r.data?.user?.id||'')!==expected||who()!==expected)throw Error('Compte propriétaire non confirmé.');return c;});}
  async function readMine(force){
@@ -97,7 +97,7 @@
      let all=[];
      if(owned.length){
        const r=await c.from('dopamine_segment_pair_proposals')
-         .select('id,pair_id,title,direction,sport,points,distance_m,review_status,promoted_segment_id,review_note,reviewed_at,created_at')
+         .select('id,pair_id,title,direction,points,distance_m,review_status,promoted_segment_id,review_note,reviewed_at,created_at')
          .in('pair_id',owned.map(p=>p.id)).limit(350);
        if(r.error)throw r.error;
        const byPair=new Map(owned.map(p=>[String(p.id),p]));
@@ -324,7 +324,7 @@
    const r=event.detail?.segment,h=$('dcs-map-title');
    if(!r||!h)return;
    const title=String(r.title||'Segment');
-   addTitleLink(h,()=>{$('dsv9-tabs')?.scrollIntoView({block:'start',behavior:'smooth'});D.querySelector('#dsv9-tabs [data-kind="Segment"]')?.click();});
+   // L'en-tete de la carte est gere par le moteur historique : ne pas changer sa structure.
  }
  function schedule(force){
    setTimeout(async()=>{
