@@ -5,7 +5,7 @@
 <!-- A LA DOPAMINE V9.4.4: Fichier Garmin reutilisable en memoire et complement verifie apres lecture Supabase. -->
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>À LA DOPAMINE — V9.66 | Homologation GPS automatique</title>
+  <title>À LA DOPAMINE — V9.68 | Segments, PR et imports Garmin</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22%3E%3Crect width=%22128%22 height=%22128%22 rx=%2224%22 fill=%22%230b1422%22/%3E%3Cpath d=%22M68 13 29 70h27l-5 45 48-65H70z%22 fill=%22%23f97316%22 stroke=%22%23ffd08a%22 stroke-width=%223%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
   <script id="dopamine-source-isolation">
@@ -22997,6 +22997,11 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
      const titles={new:'NOUVELLE',existing:'DÉJÀ IMPORTÉE',similar:'À VÉRIFIER',repeated:'FICHIER EN DOUBLE',invalid:'NON IMPORTABLE',imported:'AJOUTÉE LOCALEMENT',enriched:'COMPLÉMENT VÉRIFIÉ'};
      const heading=node('strong',`${titles[r.state]||r.state} · ${r.name||r.file.name}`);
      const meta=node('small',r.note||pretty(r));
+     if(r.parsed&&Array.isArray(r.parsed.points)){
+       const pts=r.parsed.points,valid=pts.filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon)).length;
+       const details=node('small','Fichier analysé : '+pts.length.toLocaleString('fr-FR')+' relevés · '+valid.toLocaleString('fr-FR')+' positions GPS exploitables. '+(r.state==='enriched'?'Complément serveur confirmé.':'Sauvegarde Supabase à confirmer.'));
+       details.className='dgq-v968-integrity';desc.append(details);
+     }
      desc.append(heading,meta);label.append(desc);item.append(label);
      if(r.state==='existing'||r.state==='similar'){
        const b=node('button','Vérifier seule');b.type='button';b.disabled=busy;
@@ -23100,6 +23105,17 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
        const check=await S.inspect(job.sessionId,{cancelled:()=>token!==epoch||!ready(uid)});
        ensureOwner(uid);
        if((opts.details&&!check.supplement?.stream)||(opts.gps&&!check.supplement?.route_polyline))throw Error('Le complément enregistré n’a pas été retrouvé : vérifie la synchronisation.');
+       if(opts.details&&Array.isArray(job.parsed?.points)){
+         const savedSamples=check.supplement?.stream?.samples;
+         if(!Array.isArray(savedSamples)||savedSamples.length!==job.parsed.points.length)
+           throw Error('Intégrité FIT : nombre de relevés différent entre fichier original et Supabase. Vérifie avant toute homologation.');
+         if(opts.gps){
+           const sourceGps=job.parsed.points.filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon)).length;
+           const storedGps=savedSamples.filter(p=>Array.isArray(p)&&Number.isFinite(p[2])&&Number.isFinite(p[3])).length;
+           if(storedGps!==sourceGps)
+             throw Error('Intégrité GPS : '+sourceGps+' positions dans le FIT contre '+storedGps+' conservées dans Supabase.');
+         }
+       }
        saved++;pending=pending.filter(p=>p!==job);
        document.dispatchEvent(new CustomEvent('dopamine:personal-streams-changed',{detail:{accountId:uid,sessionId:String(job.sessionId),kind:'saved'}}));
        const r=rows.find(x=>x===job.row);if(r){r.state='enriched';r.note='Supabase a confirmé '+(opts.details?`${check.supplement.stream.samples.length} relevés `:'')+(opts.gps?`${check.supplement.route_point_count} points GPS`:'')+'.';r.selected=false;}
@@ -27126,7 +27142,7 @@ dialog#dmfa77-dialog{position:fixed;inset:0;margin:auto!important;width:min(530p
    if(token!==selected.privacySeq||!live(owner))return;
    const values=pref.data||{};
    for(const input of form.querySelectorAll('[data-privacy-field]'))input.checked=values[input.dataset.privacyField]===true;
-   const opt=SELECT('dsv9-optin');if(opt)opt.checked=values.show_in_rankings===true;
+   const opt=SELECT('dsv9-optin');if(opt)opt.checked=values.show_in_rankings===true; const auto=SELECT('dsv968-auto-consent');if(auto)auto.checked=values.auto_publish_verified_passages===true;
    const cat=SELECT('dsv9-gender-category');if(cat)cat.value=values.gender_rank_category||'';
    SELECT('dsv9-old-passages').checked=false;
    const vis=profile.data?.visibility||'private';
@@ -27148,7 +27164,7 @@ dialog#dmfa77-dialog{position:fixed;inset:0;margin:auto!important;width:min(530p
    if(show&&check.data?.visibility!=='public')throw new Error('Ton profil doit être Public avant de rejoindre les classements.');
    const {error:optError}=await c.rpc('dcs_set_segment_rank_optin_v2',{p_show:show,p_include_historical:include});
    if(optError)throw optError;
-   const settings={gender_rank_category:SELECT('dsv9-gender-category')?.value||null};
+   const automatic=Boolean(SELECT('dsv968-auto-consent')?.checked); if(automatic&&!show)throw new Error('Active la participation aux classements avant de permettre la publication automatique.'); if(automatic&&!win.confirm('Autoriser la publication automatique de tous tes passages GPS homologués, y compris les anciens, dans RAD/RDM/RDF/ADL ? Tu pourras retirer cette autorisation dans tes préférences. Ton tracé GPS détaillé et tes données cardiaques restent privés.'))return; const settings={gender_rank_category:SELECT('dsv9-gender-category')?.value||null,auto_publish_verified_passages:automatic};
    for(const input of form.querySelectorAll('[data-privacy-field]'))settings[input.dataset.privacyField]=input.checked;
    if(!live(owner))throw new Error('Compte changé pendant la sauvegarde. Recharge les réglages.');
    const result=await c.from('dopamine_segment_privacy').update(settings).eq('user_id',owner).select('user_id');
@@ -38400,13 +38416,13 @@ W.DopamineSportV959=Object.freeze({version:'9.59',trophyAudit,showFeedCard});
    const {c,user}=await session();if(user!==me)return;
    const [efforts,privacy,profile]=await Promise.all([
      c.from('dopamine_community_segment_efforts').select('id,elapsed_seconds,activity_date,consent_public,verified').eq('segment_id',chosen).eq('athlete_id',user).eq('verified',true).order('elapsed_seconds',{ascending:true}).limit(200),
-     c.from('dopamine_segment_privacy').select('show_in_rankings').eq('user_id',user).maybeSingle(),
+     c.from('dopamine_segment_privacy').select('show_in_rankings,auto_publish_verified_passages').eq('user_id',user).maybeSingle(),
      c.from('profiles').select('visibility').eq('id',user).maybeSingle()
    ]);
    if(token!==selectionToken||selectionId!==chosen||account()!==me||!host.isConnected)return;
    if(efforts.error)throw efforts.error;
    const rows=efforts.data||[],shared=rows.filter(x=>x.consent_public===true),privateRows=rows.filter(x=>x.consent_public!==true);
-   const ready=profile.data?.visibility==='public'&&privacy.data?.show_in_rankings===true;
+   const ready=profile.data?.visibility==='public'&&privacy.data?.show_in_rankings===true; if(ready&&privacy.data?.auto_publish_verified_passages===true){host.append(node('p',null,'Publication automatique activée : Supabase rend publics les passages GPS homologués, sans clic individuel. Tu peux modifier cette autorisation dans tes préférences.'));}
    status.textContent=`${rows.length}${rows.length===200?' au moins':''} vérifié(s) · ${shared.length} avec accord · ${privateRows.length} sans accord`;
    if(!rows.length){host.append(node('p',null,'Aucun passage personnel homologué pour ce segment. Les chronos ne sont jamais déduits d’un dessin.'));return;}
    const best=rows[0];host.append(node('p',null,'Meilleur chrono vérifié : '+formatTime(best.elapsed_seconds)+' · '+date(best.activity_date)+'. '+(ready?'Les classements sont autorisés pour les efforts que tu choisis de publier.':'Tes performances restent privées tant que tu ne participes pas aux classements avec un profil public.')));
@@ -38414,7 +38430,7 @@ W.DopamineSportV959=Object.freeze({version:'9.59',trophyAudit,showFeedCard});
    addButton(actions,'Gérer la confidentialité',()=>{$('dsv9-privacy-go')?.click();});
    // Each effort remains opt-in: never publish previous FIT data without a click.
    const publish=privateRows[0],withdraw=shared[0];
-   if(publish){const b=addButton(actions,'Publier mon PR vérifié ('+formatTime(publish.elapsed_seconds)+')',async()=>{
+   if(publish&&privacy.data?.auto_publish_verified_passages!==true){const b=addButton(actions,'Publier mon PR vérifié ('+formatTime(publish.elapsed_seconds)+')',async()=>{
       if(!ready){notice(host,'Active d’abord un profil public et « Participer aux classements » dans tes paramètres. Aucun chrono n’a été publié.',true);return;}
       if(!W.confirm('Autoriser explicitement ce chrono Garmin dans les classements publics RAD/RDM/RDF/ADL ? Le tracé personnel complet et tes données cardiaques restent privés.'))return;
       b.disabled=true;
@@ -38445,15 +38461,14 @@ W.DopamineSportV959=Object.freeze({version:'9.59',trophyAudit,showFeedCard});
   }
  }
  // Notification cards must be SPORT + TOUT only. Wrap long rank-event feeds in one expandable group.
- function compactAlerts(){const panel=D.querySelector('dialog.dn-inbox[open]');if(!panel)return;
-  const active=panel.querySelector('.dn-filter[aria-pressed="true"]')?.dataset.filter||'all';
+ function compactAlerts(){
+  const panel=D.querySelector('dialog.dn-inbox[open]');if(!panel)return;
   const mini=panel.querySelector('#dsv9-notification-mini');if(!mini)return;
-  if(!['all','sport'].includes(active)){mini.hidden=true;return;}
-  if(mini.querySelector('.ad67-record-bundle'))return;
-  const cards=[...mini.querySelectorAll(':scope > .dsv9-feed-post')];
-  if(cards.length>=3){const fold=node('details','ad67-record-bundle');fold.open=false;
-    fold.append(node('summary',null,'🏅 '+cards.length+' évolutions de segments et records · afficher le détail'));
-    cards[0].before(fold);for(const card of cards)fold.append(card);
+  const active=panel.querySelector('.dn-filter[aria-pressed="true"]')?.dataset.filter||'all';
+  mini.hidden=!['all','sport'].includes(active);
+  for(const fold of mini.querySelectorAll('.ad67-record-bundle')){
+    while(fold.firstChild){const child=fold.firstChild;if(child.tagName==='SUMMARY'){child.remove();continue;}fold.before(child);}
+    fold.remove();
   }
   mini.dataset.ad67Compact='1';
  }
@@ -38473,5 +38488,49 @@ W.DopamineSportV959=Object.freeze({version:'9.59',trophyAudit,showFeedCard});
 })(window,document);
 
 </script>
+
+<style id="dopamine-v968-p0-p1-p2">
+@media(min-width:1200px){#view-gps,#view-gps .dcs-shell{max-width:1580px!important;width:min(1580px,97vw)!important}}
+#view-gps #d99-mine{padding:12px!important;margin:8px 0!important}
+#view-gps #d99-mine .d99-group-grid{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))!important;gap:7px!important;padding:8px!important}
+#view-gps #d99-mine .d99-mine-card{padding:9px 11px!important;gap:5px!important;min-height:0!important}
+#view-gps #d99-mine .d99-mine-card p{margin:0!important;line-height:1.35!important}
+#view-gps #v930-pairs .v930-pair-card{padding:10px 12px!important;gap:5px!important}
+#view-gps #v930-pairs .v930-direction{padding:7px 4px!important;min-height:0!important}
+#view-gps #d99-mine .d99-group>summary{padding:9px 12px!important}
+#view-gps #d99-mine .d99-mine-card button,#view-gps #v930-pairs button{min-height:34px}
+.dn-inbox .dn-notification-grid{grid-template-columns:minmax(0,1fr)!important}
+.dn-inbox #dsv9-notification-mini .dsv9-feed-post{margin:5px 0!important}
+.dn-inbox .dn-card p{overflow-wrap:anywhere;line-height:1.4!important}
+.dn-inbox .dn-card button{min-height:33px!important}
+#view-gps #dsv9-tabs>button{color:#eaf4fd!important}
+#view-gps .dcs-content details{scroll-margin-top:105px}
+#dopamine-direct-import-dialog .dai-shell{width:min(920px,calc(100vw - 20px))!important;max-width:920px!important}
+#dopamine-direct-import-dialog .dgq-batch-row{min-height:0!important;padding:7px 9px!important;gap:5px!important}
+#dopamine-direct-import-dialog .dgq-v968-integrity{display:block;color:#b1d9e7;font-size:.73rem;line-height:1.3}
+#dsv968-auto-choice{border:1px solid #477b88;border-radius:10px;padding:10px;background:#13303b;display:flex;align-items:flex-start;gap:8px;line-height:1.5}
+#dsv968-auto-choice strong{color:#e9fbff}#dsv968-auto-choice small{display:block;color:#bdd9e4}
+@media(max-width:720px){#view-gps #d99-mine .d99-group-grid{grid-template-columns:minmax(0,1fr)!important}#view-gps #v930-pairs .v930-direction{padding:9px 2px!important}#dopamine-direct-import-dialog .dai-shell{width:calc(100vw - 12px)!important;max-width:none!important}.dn-inbox #dsv9-notification-mini .dsv9-feed-post{padding:8px!important}}
+</style>
+<script id="dopamine-v968-privacy-ui">
+(function(W,D){
+ 'use strict';if(W.DopaminePrivacyV968)return;
+ function mount(){
+   const form=D.getElementById('dsv9-private-form'), opt=D.getElementById('dsv9-optin');
+   if(!form||!opt||D.getElementById('dsv968-auto-consent'))return;
+   const label=D.createElement('label');label.id='dsv968-auto-choice';
+   const checkbox=D.createElement('input');checkbox.type='checkbox';checkbox.id='dsv968-auto-consent';
+   const content=D.createElement('span');
+   const strong=D.createElement('strong');strong.textContent='Publier automatiquement mes passages GPS homologués dans les classements';
+   const small=D.createElement('small');small.textContent='Autorisation explicite, désactivée par défaut. Inclut les anciens PR homologués. Profil public obligatoire. Tu peux la retirer à tout moment. Aucune donnée GPS détaillée, cardiaque ou Strava n’est rendue publique.';
+   content.append(strong,small);label.append(checkbox,content);opt.closest('label')?.after(label);
+   checkbox.addEventListener('change',()=>{const status=D.getElementById('dsv9-privacy-status');if(status)status.textContent=checkbox.checked?'Ce choix sera appliqué uniquement après enregistrement et confirmation.':'Enregistre pour retirer cette autorisation.';});
+   W.DopamineSegmentExtras?.loadPrivacy?.();
+ }
+ if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
+ W.DopaminePrivacyV968=Object.freeze({version:'9.68'});
+})(window,document);
+</script>
+
 </body>
 </html>
