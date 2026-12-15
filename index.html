@@ -4458,7 +4458,7 @@ dialog.dn-inbox[open]{border-color:#506985!important;box-shadow:0 30px 100px #00
       <li><a href="#" onclick="document.getElementById('legal-terms-modal').style.display='flex'">Mentions légales &amp; Confidentialité</a></li>
       <li><a href="#" onclick="alert('Contact')">Contact</a></li>
     </ul>
-    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Version V9.66 - 14/12/2026 - Homologation GPS automatique · Calculs privés et classements sécurisés</span></div>
+    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Version V9.67 - 15/12/2026 - Fiches segments et notifications · Homologation Garmin V9.66.1 conservée</span></div>
   </div>
 
   <!-- MODALE MENTIONS LÉGALES & POLITIQUE DE CONFIDENTIALITÉ -->
@@ -23873,7 +23873,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     saving:false,deleting:false,opened:false,mapFailed:false,showRetired:false,showPending:false,moderating:false,reviewRows:[],reportRows:[],reviewerRole:'',moderationInstalled:null,checkingModeration:false,editingId:null,editingFromAccount:'',insertMode:false,
     owner:'',loadSeq:0,effortSeq:0,reportingId:null,publishingSeq:0,
     creatingFromAccount:'',reportSending:false,moderationTarget:null,moderationReport:null,editSaving:false,
-    neighborRows:[],identityName:'',profileCache:new Map(),profileRequests:new Map(),cityRequest:0,showPointNumbers:true,focusedPointIndex:null,reversePreview:false
+    neighborRows:[],identityName:'',profileCache:new Map(),profileRequests:new Map(),cityRequest:0,showPointNumbers:true,focusedPointIndex:null,reversePreview:false,focusedOnly:false
   };
   const account=()=>{try{return typeof activeUserId!=='undefined'?String(activeUserId||''):'';}catch(_){return '';}};
   const db=()=>{try{return typeof supabaseClient!=='undefined'?supabaseClient:null;}catch(_){return null;}};
@@ -24134,7 +24134,9 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     if(!state.map||!global.L||!state.layers)return;
     state.layers.clearLayers();if(state.mode==='draw')return;
     const L=global.L;
-    const primary=viewRows().filter(row=>validPoints(row.points));
+    const primary=state.focusedOnly&&state.selectedId&&state.mode==='browse'&&!state.moderating
+      ?state.rows.filter(row=>String(row.id)===String(state.selectedId)&&validPoints(row.points))
+      :viewRows().filter(row=>validPoints(row.points));
     const mapRows=new Map();
     if(state.moderating)for(const r of state.neighborRows){if(validPoints(r.points))mapRows.set(String(r.id),r);}
     for(const r of primary)mapRows.set(String(r.id),r);
@@ -24380,7 +24382,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     state.reversePreview=false;
     // In ordinary exploration, keep only departure/arrival markers; points remain for editors/reviewers.
     if(!state.moderating&&state.mode==='browse')state.showPointNumbers=false;
-    state.selectedId=r.id;renderList();drawMapLayers();
+    state.selectedId=r.id;state.focusedOnly=state.mode==='browse'&&!state.moderating;renderList();drawMapLayers();
     $('dcs-score-title').textContent='Classement · '+String(r.title||'Segment').slice(0,100);
     $('dcs-score-caption').textContent='Passages GPS vérifiés et autorisés uniquement. Aucune performance inventée.';
     $('dcs-report').hidden=String(r.created_by)===account()||!account()||!r.is_active||(creationMode()&&!['approved','legacy'].includes(r.review_status));
@@ -24388,7 +24390,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     $('dcs-edit-trace').hidden=String(r.created_by)!==account()||!r.is_active||!creationMode();
     $('dcs-withdraw').hidden=String(r.created_by)!==account()||!r.is_active;
     $('dcs-permanent-delete').hidden=String(r.created_by)!==account();
-    $('dcs-map-title').textContent=String(r.title||'Segment').slice(0,100);
+    $('dcs-map-title').textContent='Parcours sur la carte · '+String(r.title||'Segment').slice(0,100);
     $('dcs-map-caption').textContent=(sportNames[r.sport]||'Sport')+' · '+fmt(number(r.distance_m))+' · '+reviewLabel(r)+' · tracé dessiné, pas de suivi routier ni temps GPS';
     $('dcs-selected-details').hidden=false;
     $('dcs-selected-details').textContent='Créateur : '+creatorLabel(r)+' · '+reviewLabel(r)+' · créé le '+date(r.created_at)+(r.review_status==='pending'?' · '+waitDescription(r):'')+(r.reviewed_at?' · décision le '+date(r.reviewed_at):'');
@@ -24402,6 +24404,13 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     }
     loadLeaderboard(r.id);
     document.dispatchEvent(new CustomEvent('dopamine:dcs-selected',{detail:{segment:r}}));
+    if(zoom&&state.map&&validPoints(r.points)){
+      const target=String(r.id),route=r.points;
+      [150,460].forEach(ms=>global.setTimeout(()=>{
+        if(String(state.selectedId)!==target||!state.map||!isPageVisible()||state.mode!=='browse')return;
+        try{state.map.invalidateSize({animate:false,pan:false});state.map.fitBounds(global.L.latLngBounds(route),{padding:[38,38],maxZoom:16,animate:false});}catch(_){}
+      },ms));
+    }
   }
 
   async function verifyUser(expected){
@@ -24968,7 +24977,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     return true;
   }
   function browsePublicV99(){
-    currentOwner();state.showPending=false;state.showRetired=false;state.moderating=false;state.reversePreview=false;
+    currentOwner();state.showPending=false;state.showRetired=false;state.moderating=false;state.reversePreview=false;state.focusedOnly=false;
     $('dcs-panel-title').textContent='Explorer les segments';
     $('dcs-show-pending').textContent='Mes segments en attente';$('dcs-show-retired').textContent='Mes segments retirés';
     showBrowse();
@@ -24984,7 +24993,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     }
     if(state.rows.some(r=>String(r.id)===uid)){selectSegment(uid,true);return true;}
     return false;
-  },openSpecific:openSpecificV99,browsePublic:browsePublicV99,refresh:load,loadMore,
+  },openSpecific:openSpecificV99,browsePublic:browsePublicV99,refresh:load,loadMore,currentSelection:()=>state.rows.find(r=>String(r.id)===String(state.selectedId))||null,
     loadRelief:(id)=>loadElevation(String(id||state.selectedId||''),false),
     setDirectionPreview:reverse=>{
       if(!state.selectedId||state.mode!=='browse'||state.moderating)return false;
@@ -27019,12 +27028,16 @@ dialog#dmfa77-dialog{position:fixed;inset:0;margin:auto!important;width:min(530p
  function selectTab(kind){
   if(kind!=='Segment'&&!KINDS[kind])return;
   selected.kind=kind;
+  const active=win.DopamineCommunitySegments?.currentSelection?.();
+  if(active?.id&&(!selected.id||String(selected.id)!==String(active.id))){selected.id=String(active.id);selected.info={...active};}
   doc.querySelectorAll('#dsv9-tabs [data-kind]').forEach(b=>{const on=b.dataset.kind===kind;b.setAttribute('aria-selected',on?'true':'false');b.tabIndex=on?0:-1;});
   const segment=SELECT('dsv9-segment-pane'),ranking=SELECT('dsv9-rank-pane');if(segment)segment.hidden=kind!=='Segment';if(ranking)ranking.hidden=kind==='Segment';
   if(kind!=='Segment')loadRanking(kind);
  }
  async function loadRanking(kind){
   const view=SELECT('dsv9-rank-pane');if(!view)return;
+  const active=win.DopamineCommunitySegments?.currentSelection?.();
+  if(active?.id&&(!selected.id||String(selected.id)!==String(active.id))){selected.id=String(active.id);selected.info={...active};}
   const token=++selected.rankSeq,id=selected.id,owner=profileId();
   clear(view);
   const head=node('header',null,'dsv9-lead'),title=node('div');title.append(node('h4',`${KINDS[kind].icon} ${kind} — ${KINDS[kind].title}`),node('p',KINDS[kind].sub));head.append(title,btn('Actualiser',()=>loadRanking(kind)));view.append(head);
@@ -27185,7 +27198,12 @@ dialog#dmfa77-dialog{position:fixed;inset:0;margin:auto!important;width:min(530p
  async function readInbox(){const {c,owner}=await requireUser();const result=await c.from('dopamine_segment_rank_events')
    .select('id,segment_id,effort_id,ranking_kind,event_kind,old_rank,new_rank,old_seconds,new_seconds,old_passages_60,new_passages_60,is_notification,is_share_offer,offer_status,read_at,created_at')
    .eq('recipient_id',owner).order('created_at',{ascending:false}).limit(35);
-  if(result.error)throw result.error;return {rows:result.data||[],owner};}
+  if(result.error)throw result.error;
+  const rows=result.data||[],ids=[...new Set(rows.map(r=>r.segment_id).filter(Boolean))];
+  if(ids.length){const parts=await c.from('dcs_public_segments_v8').select('id,title').in('id',ids).limit(35);
+    if(!parts.error){const names=new Map((parts.data||[]).map(x=>[String(x.id),String(x.title||'Segment').slice(0,100)]));
+      for(const row of rows)row.segment_title=names.get(String(row.segment_id))||'Segment';}}
+  return {rows,owner};}
  async function refreshInbox(){const token=++selected.inboxSeq,targets=[SELECT('dsv9-inbox'),SELECT('dsv9-notification-mini')].filter(Boolean);if(!targets.length)return;
   for(const el of targets){clear(el);appendText(el,'Lecture des notifications de segments…','dsv9-small');}
   try{const {rows,owner}=await readInbox();if(token!==selected.inboxSeq||!live(owner))return;for(const el of targets)renderInbox(el,rows,el.id==='dsv9-notification-mini');updateBellCount(rows);}
@@ -27196,9 +27214,12 @@ dialog#dmfa77-dialog{position:fixed;inset:0;margin:auto!important;width:min(530p
   clear(host);const relevant=rows.filter(r=>r.is_notification||(r.is_share_offer&&r.offer_status==='offered'));if(!relevant.length){if(compact){host.hidden=true;return;}appendText(host,'Aucune alerte de classement pour le moment.','dsv9-small');return;}host.hidden=false;if(compact)host.append(node('h4','⚡ Classements et records'));
   for(const r of relevant.slice(0,compact?4:24)){
    const item=node('div',null,'dsv9-feed-post');
-   const heading=node('strong',`${KINDS[r.ranking_kind]?.icon||'🏅'} ${TEXT[r.event_kind]||'Évolution de classement'} · ${r.ranking_kind}`);
+   const heading=node('strong',`${KINDS[r.ranking_kind]?.icon||'🏅'} ${TEXT[r.event_kind]||'Évolution de classement'} · ${r.segment_title||'Segment'} · ${r.ranking_kind}`);
    item.append(heading);
-   appendText(item,`${r.old_rank?'Rang '+r.old_rank+' → ':''}${r.new_rank?'rang '+r.new_rank:'Rang non disponible'} · ${fmtDate(r.created_at)}`,'dsv9-small');
+   const change=r.event_kind==='pr_improved'
+      ? `${r.new_seconds>0?'Nouveau chrono : '+fmtTime(r.new_seconds)+' · ':''}${fmtDate(r.created_at)} · Performance personnelle vérifiée`
+      : `${r.old_rank?'Rang '+r.old_rank+' → ':''}${r.new_rank?'rang '+r.new_rank:'Évolution enregistrée'} · ${fmtDate(r.created_at)}`;
+   appendText(item,change,'dsv9-small');
    const acts=node('div',null,'dsv9-actions');acts.append(btn('Voir le segment',()=>goSegment(r.segment_id)));
    if(r.is_share_offer&&r.offer_status==='offered'){
     acts.append(btn('⚡ Proposer dans le Fil',()=>openShare(r),'dsv9-btn dsv9-btn-primary'));
@@ -27297,7 +27318,9 @@ dialog#dmfa77-dialog{position:fixed;inset:0;margin:auto!important;width:min(530p
   ],async v=>{if(v.p_status==='dismissed'&&v.p_action!=='none')throw new Error('Une plainte rejetée ne peut pas masquer de contenu.');if(!win.confirm('Confirmer cette décision de modération ?'))throw new Error('Décision annulée.');const {c}=await requireUser();const r=await c.rpc('dcs_resolve_segment_content_report_v1',{p_report:report.id,p_status:v.p_status,p_action:v.p_action,p_note:v.p_note||null});if(r.error||r.data!==true)throw r.error||new Error('Décision non confirmée.');loadModeration();renderFeed();});}
  // Fit the stock notification center without editing its logic; one extra section in .dn-body.
  function bindBell(){const panel=doc.querySelector('dialog.dn-inbox');if(!panel)return;
-  const insert=()=>{if(!panel.open)return;const body=panel.querySelector('.dn-body');if(!body||body.querySelector('#dsv9-notification-mini'))return;
+  const insert=()=>{if(!panel.open)return;const filter=panel.querySelector('.dn-filter[aria-pressed="true"]')?.dataset.filter||'all';
+   if(filter!=='all'&&filter!=='sport')return;
+   const body=panel.querySelector('.dn-body');if(!body||body.querySelector('#dsv9-notification-mini'))return;
    const host=node('section',null,'dsv9-card');host.id='dsv9-notification-mini';host.hidden=true;
    body.prepend(host);refreshInbox();};
   const observer=new MutationObserver(insert);observer.observe(panel,{childList:true});panel.addEventListener('click',e=>{if(e.target.closest?.('[data-dsv9-refresh]'))refreshInbox();});insert();
@@ -27436,6 +27459,14 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
     const list=n('div',null,'dng-stats');
     for(const [label,k,unit]of keys){const v=rows.map(r=>r[k]).filter(x=>finite(x));if(!v.length)continue;
       const item=n('div',null,'dng-stat');item.append(n('small',label),n('strong',fmt(v.reduce((a,b)=>a+b,0)/v.length,k===6?1:0)+' '+unit),n('small',fmt(v.length,0)+' mesures disponibles'));list.append(item);}
+    const recordedHR=rows.map(r=>r[5]).filter(v=>finite(v,25,250));
+    if(recordedHR.length){
+      const hrMax=Math.max(...recordedHR),hrAverage=recordedHR.reduce((a,b)=>a+b,0)/recordedHR.length;
+      const peak=n('div',null,'dng-stat');peak.append(n('small','FC maximale mesurée (FIT original)'),n('strong',fmt(hrMax,0)+' bpm'),n('small',fmt(recordedHR.length,0)+' points · FC moyenne '+fmt(hrAverage,0)+' bpm'));
+      list.append(peak);
+    }else{
+      const unknown=n('div',null,'dng-stat');unknown.append(n('small','FC maximale mesurée'),n('strong','—'),n('small','Aucune mesure cardiaque exploitable dans ce FIT : aucune valeur inventée.'));list.append(unknown);
+    }
     const gps=rows.filter(r=>finite(r[2],-90,90)&&finite(r[3],-180,180)).length;
     const st=n('div',null,'dng-stat');st.append(n('small','Position GPS dans les relevés'),n('strong',fmt(gps,0)+' points'),n('small','Trace privée, non publiée'));list.append(st);
     block.append(list,n('p','Ces données complètent la séance existante. Elles ne changent ni ton RPE, ni la météo, ni le terrain, ni les kilomètres/XP.','dng-muted'));
@@ -36959,11 +36990,25 @@ dialog.v927-moderation-dialog[open]{width:calc(100vw - 22px)!important;max-width
  }
  function metric(label,value){const box=el('div',null,'v955-stat');box.append(el('strong',value),el('span',label));return box;}
  async function stats(segment){const card=mountStats();if(!card||!segment?.id)return;lastSegment=segment;const t=++statToken,owner=uid(),id=String(segment.id);
-   card.replaceChildren();const head=el('div',null,'v955-stat-header'),title=el('div');title.append(el('h4',segment.title||'Segment'),el('p',(segment.sport==='velo'?'Vélo':'Course à pied')+' · '+distance(segment.distance_m)+' · '+(segment.review_status==='approved'?'Public homologué par modération':'Segment historique'),'v955-message'));head.append(title,el('span','GPS public · temps vérifiés','v955-pub-chip'));card.append(head);
+   card.replaceChildren();const head=el('div',null,'v955-stat-header'),title=el('div');title.append(el('h4','Données vérifiées · '+(segment.title||'Segment')),el('p',(segment.sport==='velo'?'Vélo':'Course à pied')+' · '+distance(segment.distance_m)+' · '+(segment.review_status==='approved'?'Public homologué par modération':'Segment historique'),'v955-message'));head.append(title,el('span','GPS public · temps vérifiés','v955-pub-chip'));card.append(head);
    const loading=el('p','Lecture des passages GPS homologués…','v955-message');card.append(loading);
-   try{const c=await auth(owner),res=await c.rpc('dcs_segment_public_stats_v955',{p_segment:id});if(res.error)throw res.error;if(!res.data?.ok)throw Error('Statistiques serveur non confirmées');
-     if(t!==statToken||uid()!==owner||!card.isConnected)return;const s=res.data;loading.remove();const grid=el('div',null,'v955-stat-grid');
-     grid.append(metric('Passages homologués et publics',String(s.passages??'—')),metric('Sportifs classés',String(s.participants??'—')),
+   try{const c=await auth(owner),res=await c.rpc('dcs_segment_public_stats_v955',{p_segment:id});
+     let s=res.data?.ok&&!res.error?res.data:null,partial=false;
+     if(!s){
+       // Fallback to the already-installed privacy-filtered leaderboard RPC.
+       // This is a LOWER BOUND if the first 50 athletes do not cover the whole leaderboard.
+       const board=await c.rpc('dcs_segment_leaderboard_v1',{p_segment:id,p_kind:'RAD',p_limit:50});
+       if(board.error)throw board.error;
+       const rows=Array.isArray(board.data)?board.data:[];partial=rows.length===50;
+       const validTimes=rows.map(row=>Number(row.best_seconds)).filter(x=>Number.isFinite(x)&&x>0);
+       s={ok:true,participants:rows.length,passages:rows.reduce((sum,row)=>sum+(Number(row.passages_total)||0),0),
+          passages60j:rows.reduce((sum,row)=>sum+(Number(row.passages_60)||0),0),
+          recordSeconds:validTimes.length?Math.min(...validTimes):null};
+     }
+     if(t!==statToken||uid()!==owner||!card.isConnected)return;loading.remove();
+     const grid=el('div',null,'v955-stat-grid');
+     if(partial)grid.title='Totaux minimums : la fonction de classement a fourni ses 50 premières lignes uniquement.';
+     grid.append(metric('Passages publics autorisés',(partial?'≥ ':'')+String(s.passages??'—')),metric('Sportifs classés',(partial?'≥ ':'')+String(s.participants??'—')),
        metric('Meilleur chrono vérifié',s.recordSeconds!=null?time(s.recordSeconds):'—'),metric('Passages sur 60 jours',String(s.passages60j??'—')));card.append(grid);
      let relief=segment.elevation_profile&&typeof segment.elevation_profile==='object'?segment.elevation_profile:{};
      if(relief.ascent_m==null||relief.descent_m==null){try{const fit=await c.rpc('dcs_v960_public_relief',{p_segment:id});
@@ -37851,7 +37896,7 @@ W.DopamineSportV959=Object.freeze({version:'9.59',trophyAudit,showFeedCard});
  }
  async function show(segment){const summary=$('v962-public-summary');if(!summary||!segment?.id)return;const ticket=++seq,id=String(segment.id),account=identity();selection=segment;
   summary.replaceChildren();summary.hidden=false;
-  const top=E('div','v962-summary-head');top.append(E('h4',null,(segment.title||'Segment')+' · '+(segment.sport==='velo'?'Vélo':'Course à pied')),E('span','v962-note','Parcours public · sens indépendant'));summary.append(top);
+  const top=E('div','v962-summary-head');top.append(E('h4',null,'Résumé sportif · '+(segment.sport==='velo'?'Vélo':'Course à pied')),E('span','v962-note','Parcours public · sens indépendant'));summary.append(top);
   const grid=E('div','v962-summary-grid');grid.append(metric('Distance',dist(segment.distance_m)),metric('D+','—'),metric('D−','—'),metric('Pente nette','—'),metric('Passages homologués','—'));summary.append(grid);
   const route=E('div','v962-gps');summary.append(route);mapGraphic(route,segment.points);
   const info=E('p','v962-note','Relief Garmin et passages : vérification en cours. Les chiffres non mesurés restent « — ».');summary.append(info);
@@ -37868,8 +37913,16 @@ W.DopamineSportV959=Object.freeze({version:'9.59',trophyAudit,showFeedCard});
     return [a,d,g,start,end,cover].every(Number.isFinite)&&a>=0&&d>=0&&cover>=75&&Math.abs((a-d)-(end-start))<=Math.max(3,Math.abs(end-start)*.1);};
    const relief=!calls[0].error&&validPublicRelief(calls[0].data)?calls[0].data:null;
    const surf=!calls[1].error&&calls[1].data?.status==='estimated'?calls[1].data:null;
-   const stats=!calls[2].error&&calls[2].data?.ok?calls[2].data:null;
-   grid.replaceChildren(metric('Distance',dist(segment.distance_m)),metric('D+',relief?meters(relief.ascent_m):'—'),metric('D−',relief?meters(relief.descent_m):'—'),metric('Pente nette',relief?grade(relief.grade_net_pct):'—'),metric('Passages homologués',stats?.passages??'—'));
+   let stats=!calls[2].error&&calls[2].data?.ok?calls[2].data:null;
+   if(!stats){
+     const board=await c.rpc('dcs_segment_leaderboard_v1',{p_segment:id,p_kind:'RAD',p_limit:50});
+     if(!board.error&&Array.isArray(board.data)){
+       const rows=board.data;stats={passages:rows.reduce((sum,row)=>sum+(Number(row.passages_total)||0),0),
+         limited:rows.length===50};
+     }
+   }
+   if(ticket!==seq||!summary.isConnected||identity()!==account)return;
+   grid.replaceChildren(metric('Distance',dist(segment.distance_m)),metric('D+',relief?meters(relief.ascent_m):'—'),metric('D−',relief?meters(relief.descent_m):'—'),metric('Pente nette',relief?grade(relief.grade_net_pct):'—'),metric('Passages publics',stats?(stats.limited?'≥ ':'')+String(stats.passages):'—'));
    info.textContent=(relief?'Relief : '+relief.source+' · '+String(relief.altitude_coverage_pct??'—')+' % de couverture FIT. ':'Relief indisponible. ')+
     (surf?'Terrain proposé : '+surf.pavedPct+' % revêtu · '+surf.unpavedPct+' % non revêtu · '+surf.unknownPct+' % inconnu (OSM, non certifié).':'Terrain non enregistré ou inconnu.');
   }catch(error){if(ticket===seq)info.textContent='Mesures manquantes : aucune valeur inventée. '+String(error?.message||error).slice(0,90)}
@@ -38188,5 +38241,237 @@ W.DopamineSportV959=Object.freeze({version:'9.59',trophyAudit,showFeedCard});
 })(window,document);
 </script>
 
+<style id="dopamine-v967-layout">
+/* À LA DOPAMINE V9.67 — lisibilité de l'existant, sans toucher aux données. */
+#view-gps #d99-stage.d99-has-selection{gap:9px!important}
+#view-gps #d99-stage.d99-has-selection>.dcs-map-panel{border-color:#3b5f75!important}
+#view-gps #d99-stage.d99-has-selection #dcs-map{height:clamp(310px,42vh,490px)!important;min-height:290px!important}
+#view-gps #d99-stage.d99-has-selection>.dcs-score{padding:12px 14px!important;margin:0!important;overflow:visible!important}
+#view-gps #d99-stage .dcs-map-toolbar{padding:8px 11px!important;gap:8px!important}
+#view-gps #d99-stage.d99-has-selection .dcs-map-toolbar strong{color:#ffcd9d;font-size:.95rem;line-height:1.35}
+#view-gps .d99-detail-top{display:flex!important;justify-content:flex-end!important;margin:0 0 3px!important;padding:0!important}
+#view-gps .d99-detail-top>small{display:none!important}
+#view-gps .d99-detail-top>button{min-height:32px!important;padding:5px 9px!important}
+#view-gps .dcs-score-top{display:flex;align-items:center;gap:9px;justify-content:space-between;margin-bottom:3px}
+#view-gps .dcs-score-top h3{font-size:clamp(.95rem,1.3vw,1.12rem);color:#eaf6ff}
+#view-gps #dcs-score-caption{display:none!important}
+#view-gps #v962-public-summary{padding:12px!important;margin:0 0 8px!important;border-radius:11px}
+#view-gps #v962-public-summary .v962-summary-head{margin:0 0 9px!important}
+#view-gps #v962-public-summary .v962-summary-head h4{font-size:1rem!important;color:#fff4e8!important;line-height:1.3}
+#view-gps #v962-public-summary .v962-summary-grid{grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:6px!important}
+#view-gps #v962-public-summary .v962-value{padding:8px!important;min-height:0!important}
+#view-gps #v962-public-summary .v962-value strong{font-size:1rem!important}
+/* The full Leaflet map already shows the trace. Do not duplicate its tiny silhouette. */
+#view-gps #v962-public-summary .v962-gps{display:none!important}
+#view-gps #v962-public-summary .v962-note{margin-top:5px!important;line-height:1.4}
+#view-gps #dsv9-tabs{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:5px!important;overflow:visible!important;padding:4px 0 8px!important;margin:2px 0 5px!important}
+#view-gps #dsv9-tabs>button{width:100%!important;min-width:0!important;min-height:41px!important;display:flex;align-items:center;justify-content:center;gap:4px;padding:8px 5px!important;font-size:clamp(.72rem,.85vw,.83rem)!important;border-radius:8px!important;line-height:1.15!important;white-space:nowrap!important}
+#view-gps #dsv9-tabs>button[aria-selected="true"]{background:#a95a23!important;border-color:#ffc187!important;color:#fff6e8!important}
+#view-gps #dsv9-tabs>button:focus-visible{outline:2px solid #ffbb76!important;outline-offset:2px}
+#view-gps #dsv9-segment-pane>.dcs-review-callout{padding:6px 10px!important;margin:4px 0!important;font-size:.74rem!important}
+#view-gps #v955-segment-stats{padding:10px 12px!important;margin:6px 0!important}
+#view-gps #v955-segment-stats .v955-stat-header{margin-bottom:6px!important}
+#view-gps #v955-segment-stats .v955-stat-header h4{font-size:.92rem!important}
+#view-gps #v955-segment-stats .v955-stat-grid{gap:6px!important;margin:5px 0!important}
+#view-gps #v955-segment-stats .v955-stat{padding:8px!important;gap:3px!important}
+#view-gps #v955-segment-stats .v955-stat strong{font-size:1rem!important}
+#view-gps .dcs-map-footer{padding:7px 10px!important;min-height:29px!important}
+#view-gps #dcs-selected-details{font-size:.72rem!important;line-height:1.4}
+#view-gps #dcs-altitude{margin:6px 0!important}
+#view-gps #dcs-leaderboard{margin:0!important}
+#view-gps .ad67-legacy-summary{margin:7px 0;border:1px solid #33586e;border-radius:9px;background:#0e2232;padding:0 10px}
+#view-gps .ad67-legacy-summary>summary{cursor:pointer;padding:9px 5px;color:#c5deee;font-weight:700;font-size:.78rem}
+#view-gps .ad67-owner-privacy{margin:9px 0!important;background:#10293a;border:1px solid #3c7282;border-radius:10px;padding:10px 12px;display:grid;gap:7px;color:#dceaf5}
+#view-gps .ad67-owner-privacy .ad67-privacy-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+#view-gps .ad67-owner-privacy strong{font-size:.86rem;color:#ffe0ad}
+#view-gps .ad67-owner-privacy p{margin:0;color:#c5dbea;line-height:1.48;font-size:.78rem}
+#view-gps .ad67-owner-privacy .ad67-buttons{display:flex;gap:7px;flex-wrap:wrap}
+#view-gps .ad67-owner-privacy button{border:1px solid #65869e;background:#1a3b54;color:#f5fbff;border-radius:7px;min-height:34px;padding:6px 10px;font-size:.77rem;cursor:pointer;font-weight:700}
+#view-gps .ad67-owner-privacy button.ad67-publish{background:#c8762e;border-color:#ffbf7e;color:#171c28}
+#view-gps .ad67-owner-privacy button:disabled{opacity:.55;cursor:not-allowed}
+#view-gps .ad67-owner-privacy [data-error="true"]{color:#ffbfa2}
+#view-gps .dsv9-ranked-list{display:grid;gap:5px}
+#view-gps .dsv9-rank-row{padding:9px 11px!important;margin:0!important;min-width:0}
+#view-gps .dsv9-rank-person{min-width:0;overflow-wrap:anywhere}
+#view-gps .dsv9-rank-result{font-variant-numeric:tabular-nums}
+#view-gps #dsv9-rank-pane>.dsv9-lead{margin:5px 0 7px!important}
+#view-gps #dsv9-rank-pane>.dsv9-lead h4{margin:0;font-size:1rem}
+#view-gps .v962-empty-public-table{border:1px solid #35536b;border-radius:8px;overflow:hidden}
+#view-gps .dsv9-empty{border:1px dashed #416079;background:#112437;border-radius:9px;padding:10px 12px!important;color:#cfdfed;font-size:.8rem}
+/* Moderation controls: retain all actions on narrow touch displays. */
+#view-gps .v927-moderation-dialog button,#view-gps #dcs-reviewer-panel button{touch-action:manipulation}
+#view-gps #v930-pairs .v930-direction .ad964-visibility{min-width:120px}
+/* Notifications : one compact row per event, not repeated in unrelated categories. */
+.dn-inbox[open]{width:min(980px,calc(100vw - 20px))!important;max-height:88dvh!important}
+.dn-inbox .dn-body{max-height:min(65dvh,620px)!important;overflow-y:auto!important}
+.dn-inbox .dn-notification-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:7px!important}
+.dn-inbox .dn-notification-grid>.dn-card{padding:9px 11px!important;min-height:0!important;gap:5px!important}
+.dn-inbox .dn-notification-grid .dn-card-content{min-height:0!important}
+.dn-inbox .dn-notification-grid .dn-card h4{font-size:.83rem!important;line-height:1.3!important;margin:3px 0!important}
+.dn-inbox .dn-notification-grid .dn-card p{font-size:.74rem!important;line-height:1.35!important;margin:3px 0!important}
+.dn-inbox .dn-notification-grid .dn-card-actions{padding-top:5px!important;gap:5px!important}
+.dn-inbox .dn-notification-grid .dn-card-actions button{min-height:29px!important;padding:4px 7px!important;font-size:.71rem!important}
+.dn-inbox #dsv9-notification-mini{padding:8px 11px!important;margin:0 0 8px!important;border-color:#8e633a!important}
+.dn-inbox #dsv9-notification-mini>h4{margin:2px 0 6px;font-size:.86rem;color:#ffdfb4}
+.dn-inbox #dsv9-notification-mini .dsv9-feed-post{margin:4px 0!important;padding:7px 9px!important;min-width:0;display:grid;gap:4px;border-radius:8px}
+.dn-inbox #dsv9-notification-mini .dsv9-feed-post strong{font-size:.8rem;line-height:1.32;overflow-wrap:anywhere}
+.dn-inbox #dsv9-notification-mini .dsv9-feed-post p{margin:0!important;font-size:.73rem!important;color:#c8dce9!important}
+.dn-inbox #dsv9-notification-mini .dsv9-actions{display:flex;flex-wrap:wrap;gap:5px;margin:0!important}
+.dn-inbox #dsv9-notification-mini .dsv9-actions button{padding:4px 8px!important;min-height:29px!important;font-size:.72rem!important}
+.dn-inbox #dsv9-notification-mini .ad67-record-bundle>summary{padding:8px 5px;cursor:pointer;color:#ffe1b9;font-size:.82rem;font-weight:800}
+/* Feed: keep existing interactions, make layout easier to read. */
+#view-feed .df-post.v931-activity-post{box-sizing:border-box!important;max-width:1180px!important;width:100%!important;padding:13px 15px!important;margin-inline:auto!important}
+#view-feed .df-post.v931-activity-post .df-post-top{gap:8px!important}
+#view-feed .df-post.v931-activity-post .v942-stats-top{gap:6px!important}
+#view-feed .df-post.v931-activity-post .v942-stats-top .df-stat{min-height:58px!important;padding:9px 7px!important}
+#view-feed .df-post.v931-activity-post button:focus-visible{outline:2px solid #ffaf73!important;outline-offset:2px}
+/* Activity / calendar: mobile overflowing controls, proper tap target; GPS panels remain scrollable. */
+#view-calendar .ad32-panel-head,#view-calendar .ad32-day-actions{flex-wrap:wrap!important;gap:7px!important}
+#view-calendar #ad32-gps-map{min-width:0!important;max-width:100%!important;overflow:hidden!important}
+#dopamine-session-sheet .ad-panel{min-width:0!important}
+#dopamine-session-sheet .ad-panel .ad-table{max-width:100%;display:block;overflow-x:auto}
+@media (max-width:960px){
+ #view-gps #d99-stage.d99-has-selection #dcs-map{height:350px!important}
+ #view-gps #v962-public-summary .v962-summary-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+ #view-gps #dsv9-tabs{grid-template-columns:repeat(6,minmax(100px,1fr))!important;overflow-x:auto!important;scrollbar-width:thin!important}
+ #view-gps #dsv9-tabs>button{font-size:.76rem!important}
+ #view-gps #v955-segment-stats .v955-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+@media (max-width:650px){
+ #view-gps #d99-stage.d99-has-selection #dcs-map{height:315px!important;min-height:260px!important}
+ #view-gps .dcs-score-top{gap:5px}
+ #view-gps #d99-stage.d99-has-selection>.dcs-score{padding:9px!important}
+ #view-gps #v962-public-summary .v962-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ .dn-inbox .dn-notification-grid{grid-template-columns:1fr!important}
+ .dn-inbox #dsv9-notification-mini{padding:7px!important}
+ .dn-inbox .dn-body{max-height:64dvh!important}
+ #view-feed .df-post.v931-activity-post{padding:9px!important}
+ #view-calendar .ad32-session-line{min-width:0!important;flex-wrap:wrap!important}
+ #view-calendar .ad32-session-line>*{min-width:0!important}
+}
+@media(prefers-reduced-motion:reduce){#view-gps #dsv9-tabs>button{transition:none!important}}
+
+#view-gps .ad67-owner-privacy[hidden],#view-gps #v962-public-summary[hidden]{display:none!important}
+#view-gps .ad67-extra-summary{margin:8px 0!important;padding:0 10px!important;border-radius:9px;border:1px solid #33586e;background:#102338}
+#view-gps .ad67-extra-summary>summary{cursor:pointer;padding:9px 5px;color:#ffe1b6;font-size:.81rem;font-weight:750}
+#view-gps .ad67-extra-summary>#v955-segment-stats{border:0!important;margin:0 0 9px!important;padding:8px!important;background:transparent!important}
+
+</style>
+<script id="dopamine-v967-ux">
+/* À LA DOPAMINE V9.67 — presentation + authorized personal effort choices only.
+   No geolocation storage, no artificial GPS, no Strava community data, no XP writes. */
+(function(W,D){
+ 'use strict';
+ if(W.DopamineUXV967)return;
+ const $=id=>D.getElementById(id);
+ const node=(tag,cls,content)=>{const a=D.createElement(tag);if(cls)a.className=cls;if(content!==undefined&&content!==null)a.textContent=String(content);return a;};
+ const account=()=>{try{return String(activeUserId||'')}catch(_){return ''}};
+ const client=()=>{try{return typeof supabaseClient!=='undefined'?supabaseClient:null}catch(_){return null}};
+ const formatTime=value=>{let v=Number(value);if(!Number.isFinite(v)||v<=0)return '—';v=Math.round(v);const m=Math.floor(v/60),s=String(v%60).padStart(2,'0');return m>=60?Math.floor(m/60)+':'+String(m%60).padStart(2,'0')+':'+s:m+':'+s;};
+ const date=value=>{const d=new Date(value);return Number.isFinite(d.getTime())?d.toLocaleDateString('fr-FR'):'Date inconnue';};
+ let selectionToken=0,selectionId='';
+ function legacyFold(){
+  const box=$('dcs-leaderboard');if(box&&!box.closest('.ad67-legacy-summary')){
+    const fold=node('details','ad67-legacy-summary'),title=node('summary',null,'Détail des chronos · consultation complémentaire');
+    fold.append(title);box.before(fold);fold.append(box);
+  }
+  const stats=$('v955-segment-stats');if(stats&&!stats.closest('.ad67-extra-summary')){
+    const fold=node('details','ad67-extra-summary');fold.append(node('summary',null,'Détails du segment · relief, surface et outils Garmin'));
+    stats.before(fold);fold.append(stats);
+  }
+ }
+ function notice(container,message,error=false){let p=container.querySelector('[data-ad67-status]');
+  if(!p){p=node('p');p.dataset.ad67Status='1';container.append(p);}p.textContent=message;p.dataset.error=String(error);
+ }
+ async function session(){const c=client(),user=account();if(!c?.auth?.getUser||!user)throw Error('Connecte-toi pour consulter tes données.');
+  const r=await c.auth.getUser();if(r.error||String(r.data?.user?.id)!==user||account()!==user)throw Error('La connexion a changé.');return {c,user};
+ }
+ function privacyHost(){const tabs=$('dsv9-tabs');if(!tabs)return null;
+  let el=$('ad67-segment-private');if(!el){el=node('section','ad67-owner-privacy');el.id='ad67-segment-private';el.hidden=true;el.setAttribute('aria-label','Mes passages Garmin et confidentialité');tabs.before(el);}return el;
+ }
+ function addButton(host,label,handler,kind=''){const b=node('button',kind,label);b.type='button';b.addEventListener('click',handler);host.append(b);return b;}
+ async function privacyView(segment){const host=privacyHost();if(!host||!segment?.id)return;
+  const token=++selectionToken,chosen=String(segment.id),me=account();selectionId=chosen;
+  host.replaceChildren();host.hidden=!me;
+  if(!me)return;
+  const heading=node('div','ad67-privacy-head');heading.append(node('strong',null,'Mes passages Garmin · '+String(segment.title||'Segment').slice(0,90)));
+  const status=node('span',null,'Lecture sécurisée…');status.style.cssText='color:#bed6e8;font-size:.73rem';heading.append(status);host.append(heading);
+  try{
+   const {c,user}=await session();if(user!==me)return;
+   const [efforts,privacy,profile]=await Promise.all([
+     c.from('dopamine_community_segment_efforts').select('id,elapsed_seconds,activity_date,consent_public,verified').eq('segment_id',chosen).eq('athlete_id',user).eq('verified',true).order('elapsed_seconds',{ascending:true}).limit(200),
+     c.from('dopamine_segment_privacy').select('show_in_rankings').eq('user_id',user).maybeSingle(),
+     c.from('profiles').select('visibility').eq('id',user).maybeSingle()
+   ]);
+   if(token!==selectionToken||selectionId!==chosen||account()!==me||!host.isConnected)return;
+   if(efforts.error)throw efforts.error;
+   const rows=efforts.data||[],shared=rows.filter(x=>x.consent_public===true),privateRows=rows.filter(x=>x.consent_public!==true);
+   const ready=profile.data?.visibility==='public'&&privacy.data?.show_in_rankings===true;
+   status.textContent=`${rows.length}${rows.length===200?' au moins':''} vérifié(s) · ${shared.length} avec accord · ${privateRows.length} sans accord`;
+   if(!rows.length){host.append(node('p',null,'Aucun passage personnel homologué pour ce segment. Les chronos ne sont jamais déduits d’un dessin.'));return;}
+   const best=rows[0];host.append(node('p',null,'Meilleur chrono vérifié : '+formatTime(best.elapsed_seconds)+' · '+date(best.activity_date)+'. '+(ready?'Les classements sont autorisés pour les efforts que tu choisis de publier.':'Tes performances restent privées tant que tu ne participes pas aux classements avec un profil public.')));
+   const actions=node('div','ad67-buttons');host.append(actions);
+   addButton(actions,'Gérer la confidentialité',()=>{$('dsv9-privacy-go')?.click();});
+   // Each effort remains opt-in: never publish previous FIT data without a click.
+   const publish=privateRows[0],withdraw=shared[0];
+   if(publish){const b=addButton(actions,'Publier mon PR vérifié ('+formatTime(publish.elapsed_seconds)+')',async()=>{
+      if(!ready){notice(host,'Active d’abord un profil public et « Participer aux classements » dans tes paramètres. Aucun chrono n’a été publié.',true);return;}
+      if(!W.confirm('Autoriser explicitement ce chrono Garmin dans les classements publics RAD/RDM/RDF/ADL ? Le tracé personnel complet et tes données cardiaques restent privés.'))return;
+      b.disabled=true;
+      try{const a=await session();if(a.user!==me||chosen!==selectionId)return;
+        const result=await a.c.rpc('dcs_set_effort_public_v22',{p_effort:publish.id,p_public:true});
+        if(result.error||result.data!==true)throw result.error||Error('Confirmation non reçue.');
+        notice(host,'Consentement du passage enregistré. Actualisation des classements…');
+        await privacyView(segment);W.DopamineSegmentExtras?.selectTab?.('RAD');D.dispatchEvent(new CustomEvent('dopamine:segment-server-verified'));
+      }catch(e){if(chosen===selectionId)notice(host,'Publication non confirmée : '+String(e.message||e).slice(0,200),true);}finally{b.disabled=false;}
+     },'ad67-publish');if(!ready)b.title='Nécessite un profil public et la participation aux classements.';}
+   if(withdraw){addButton(actions,'Retirer mon chrono public',async()=>{
+     if(!W.confirm('Retirer ce chrono des classements publics ? Ton PR privé sera conservé.'))return;
+     try{const a=await session();if(a.user!==me||chosen!==selectionId)return;
+       const result=await a.c.rpc('dcs_set_effort_public_v22',{p_effort:withdraw.id,p_public:false});
+       if(result.error||result.data!==true)throw result.error||Error('Confirmation non reçue.');
+       await privacyView(segment);W.DopamineSegmentExtras?.selectTab?.('RAD');D.dispatchEvent(new CustomEvent('dopamine:segment-server-verified'));
+     }catch(e){if(chosen===selectionId)notice(host,'Retrait non confirmé : '+String(e.message||e).slice(0,200),true);}
+   });}
+   if(privateRows.length>1)host.append(node('p',null,`${privateRows.length-1} autre(s) passage(s) privé(s) restent consultables dans ton historique PR. La publication ne concerne que le passage choisi.`));
+   if(rows.length===200)host.append(node('p',null,'Plus de 200 résultats : ce résumé n’affiche que les 200 premiers.'));
+  }catch(error){if(token===selectionToken&&selectionId===chosen&&host.isConnected){status.textContent='Privé';host.append(node('p',null,'Impossible de lire tes passages avec les droits actuels : '+String(error.message||error).slice(0,175)));}}
+ }
+ function selected(event){const segment=event?.detail?.segment;if(!segment?.id)return;
+  legacyFold();privacyView(segment);
+  const mini=$('dcs-selected-details');if(mini&&mini.textContent.includes('Créateur')){
+    const divider=mini.textContent.split(' · créé le ')[0];
+    mini.textContent=divider+' · Statut vérifié sur Supabase';
+  }
+ }
+ // Notification cards must be SPORT + TOUT only. Wrap long rank-event feeds in one expandable group.
+ function compactAlerts(){const panel=D.querySelector('dialog.dn-inbox[open]');if(!panel)return;
+  const active=panel.querySelector('.dn-filter[aria-pressed="true"]')?.dataset.filter||'all';
+  const mini=panel.querySelector('#dsv9-notification-mini');if(!mini)return;
+  if(!['all','sport'].includes(active)){mini.hidden=true;return;}
+  if(mini.querySelector('.ad67-record-bundle'))return;
+  const cards=[...mini.querySelectorAll(':scope > .dsv9-feed-post')];
+  if(cards.length>=3){const fold=node('details','ad67-record-bundle');fold.open=false;
+    fold.append(node('summary',null,'🏅 '+cards.length+' évolutions de segments et records · afficher le détail'));
+    cards[0].before(fold);for(const card of cards)fold.append(card);
+  }
+  mini.dataset.ad67Compact='1';
+ }
+ function init(){legacyFold();privacyHost();
+  D.addEventListener('dopamine:dcs-selected',selected);
+  D.addEventListener('dopamine:segment-server-verified',()=>{const segment=W.DopamineCommunitySegments?.currentSelection?.();if(segment)privacyView(segment);});
+  W.addEventListener('dopamine:auth-changed',()=>{selectionId='';selectionToken++;const h=privacyHost();if(h){h.replaceChildren();h.hidden=true;}});
+  const existing=W.DopamineCommunitySegments?.currentSelection?.();if(existing?.id)privacyView(existing);
+  const bell=D.querySelector('dialog.dn-inbox');if(bell){
+   const observer=new MutationObserver(()=>{W.requestAnimationFrame(compactAlerts)});
+   observer.observe(bell,{childList:true,subtree:true});
+   D.addEventListener('click',e=>{if(e.target.closest?.('.dn-filter'))W.setTimeout(compactAlerts,50);},true);
+  }
+ }
+ if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',init,{once:true});else init();
+ W.DopamineUXV967=Object.freeze({version:'9.67',refreshPrivate:()=>{const segment=W.DopamineCommunitySegments?.currentSelection?.();if(segment)privacyView(segment);}});
+})(window,document);
+
+</script>
 </body>
 </html>
