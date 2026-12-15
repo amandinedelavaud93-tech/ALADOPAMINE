@@ -15310,7 +15310,7 @@ document.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;co
             if(!current(id,epoch)||result.error||!result.data)return;
             const item=result.data,name=String(item.title||'').trim().slice(0,100);
             if(!name)return;
-            const nameHeading=c.outer.querySelector('h4');nameHeading.replaceChildren(document.createTextNode(heading+' · '));
+            const nameHeading=c.outer.querySelector('h4');const freshHeading=row.action==='segment_pending'&&item.review_status==='approved'?'Segment déjà approuvé':heading;nameHeading.replaceChildren(document.createTextNode(freshHeading+' · '));
             const nameLink=button(name,()=>{
               Promise.resolve(window.DopamineSportSegmentV957?.openCommunity(row.segment_id)).catch(error=>cardError(c.status,'Fiche indisponible : '+String(error.message||error).slice(0,130)));
             },'dn-v957-name-link');nameLink.setAttribute('aria-label','Ouvrir la fiche sportive : '+name);
@@ -15321,7 +15321,7 @@ document.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;co
             const status=item.review_status==='pending'?'En attente':item.review_status==='approved'?'Approuvé':item.review_status==='rejected'?'Refusé':item.review_status==='legacy'?'À contrôler':String(item.review_status||'Statut inconnu').slice(0,28);
             const info=el('p',[sport,distance,'Créateur : '+(alias||'non affiché'),status].filter(Boolean).join(' · '),'dn-v953-segment-meta');
             const actionRow=c.outer.querySelector('.dn-card-actions');actionRow?.before(info);
-            link.textContent=moderatorEvent?'Examiner le parcours':('Ouvrir « '+name+' »');
+            link.textContent=moderatorEvent&&item.review_status!=='approved'?'Examiner le parcours':('Ouvrir « '+name+' »');
           }).catch(()=>{});
       }
       let pending=false;
@@ -28767,19 +28767,19 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
         if(!category[type].length)body.append(make('p','Aucun segment dans cette catégorie.','d99-placeholder'));
         for(const row of category[type]){
           const card=make('article',null,'d99-mine-card');
-          card.append(make('strong',row.title||'Segment sans titre'));
+          const title=make('button',row.title||'Segment sans titre','d99-segment-title');card.append(title);
           const label=type==='published'?'Publié':type==='retired'?'Retiré':row.review_status==='rejected'?'Correction demandée':row.review_status==='suspended'?'Suspendu':'En attente';
           const badge=make('span',label,'d99-status-badge '+(type==='waiting'?'waiting':type==='retired'?'retired':''));card.append(badge);
           const km=Number(row.distance_m||0),d=km>=1000?(km/1000).toLocaleString('fr-FR',{maximumFractionDigits:2})+' km':Math.round(km)+' m';
           card.append(make('p',(row.sport==='velo'?'Vélo':'Course à pied')+' · '+d+(row.event_name?' · '+row.event_name:'')));
-          const btn=make('button','Voir sur la carte','dcs-button');btn.type='button';btn.addEventListener('click',async()=>{
+          const btn=title;btn.type='button';btn.addEventListener('click',async()=>{
             if(!enterExplore({refresh:false}))return;
             msg.textContent='Ouverture du segment…';
             try{const found=await native()?.openSpecific?.(row.id);
               if(!found){msg.textContent='Ce segment n’est plus accessible avec ce compte. Actualise Mes segments.';showMode('mine');return;}
               msg.textContent='';
             }catch(_){msg.textContent='Impossible d’ouvrir ce segment. Réessaie après actualisation.';showMode('mine');}
-          });card.append(btn);body.append(card);
+          });body.append(card);
         }
         group.append(body);groupHost.append(group);
       }
@@ -38535,6 +38535,9 @@ W.DopamineSportV959=Object.freeze({version:'9.59',trophyAudit,showFeedCard});
 #view-gps #d99-mine .d99-group-grid{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))!important;gap:7px!important;padding:8px!important}
 #view-gps #d99-mine .d99-mine-card{padding:9px 11px!important;gap:5px!important;min-height:0!important}
 #view-gps #d99-mine .d99-mine-card p{margin:0!important;line-height:1.35!important}
+#view-gps #d99-mine .d99-segment-title{border:0!important;background:transparent!important;color:#f1f8ff!important;font-size:.86rem!important;font-weight:800!important;text-align:left!important;text-decoration:underline;text-decoration-color:#c9955a;text-underline-offset:3px;cursor:pointer;padding:0!important;min-height:0!important;overflow-wrap:anywhere}
+#view-gps #d99-mine .d99-segment-title:focus-visible{outline:2px solid #ffc386;outline-offset:3px}
+
 #view-gps #v930-pairs .v930-pair-card{padding:10px 12px!important;gap:5px!important}
 #view-gps #v930-pairs .v930-direction{padding:7px 4px!important;min-height:0!important}
 #view-gps #d99-mine .d99-group>summary{padding:9px 12px!important}
