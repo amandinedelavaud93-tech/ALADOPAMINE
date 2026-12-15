@@ -59,7 +59,12 @@ async function runOne(cfg,job){
  // A hard malformed stream is not silently treated as a zero-crossing.
  try{streamRows(stream.stream);}catch(e){if(e instanceof MatchError)return {result:'skipped',count:0,error:e.code};throw e;}
  let passages;
- try{passages=matchSegment(segment,stream.stream);}catch(e){if(e instanceof MatchError)return {result:'skipped',count:0,error:e.code};throw e;}
+ const gpsDiagnostics={};
+ try{passages=matchSegment(segment,stream.stream,{diagnostics:gpsDiagnostics});}
+ catch(e){if(e instanceof MatchError)return {result:'skipped',count:0,error:e.code};throw e;}
+ // Only aggregate counters: never print locations, trace coordinates, FIT
+ // samples, user IDs, secrets, or file fingerprints in application logs.
+ if(passages.length===0)console.info('[gps-auto] no_match',String(job.id),JSON.stringify(gpsDiagnostics));
  // The existing privileged SQL22 RPC performs a second, transactional check
  // of the immutable FIT fingerprint, athlete, segment, timestamps and duplicates.
  // Passing [] is intentional: it retracts stale results after a re-check.
@@ -70,6 +75,7 @@ async function runOne(cfg,job){
  });
  if(!verified||!Array.isArray(verified.matches))throw new WorkerError('homologation_rpc_invalide');
  const count=verified.matches.filter(v=>v.status!=='duplicate').length;
+ if(passages.length>0&&count===0)console.info('[gps-auto] matched_but_not_approved',String(job.id),verified.matches.length);
  return {result:'done',count,error:null};
 }
 
