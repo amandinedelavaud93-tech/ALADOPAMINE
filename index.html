@@ -3,6 +3,7 @@
 <head>
 <meta name="dopamine-cloud-fix" content="V9.27.4-single-flight"/>
 <!-- A LA DOPAMINE V9.4.4: Fichier Garmin reutilisable en memoire et complement verifie apres lecture Supabase. -->
+<!-- V9.69 / 15-12-2026 : lot Garmin, sauvegarde automatique des relevés après synchronisation ; compatibilité FC max. -->
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>À LA DOPAMINE — V9.66 | Homologation GPS automatique</title>
@@ -8873,7 +8874,7 @@ if (typeof loadFriendsList === 'function') {
             ? Number(getSessionDistanceKm(session) || 0)
             : Number(session.distance || 0);
           const avgHr = session.averageBpm || session.bpm || '--';
-          const maxHr = session.maxBpm || session.stravaDetails?.maxHeartrate || '--';
+          const maxHr = session.maxHr ?? session.max_hr ?? session.maxBpm ?? session.stravaDetails?.maxHeartrate ?? '--';
           const speedKmh = session.averageSpeedKmh || session.averageSpeed || (distKm && totalSec ? (distKm / (totalSec / 3600)).toFixed(2) : '--');
           const maxSpeedKmh = session.maxSpeedKmh || session.maxSpeed || (Number(session.stravaDetails?.maxSpeed)>0 ? Number((session.stravaDetails.maxSpeed*3.6).toFixed(2)) : '--');
           const cadence = session.cadence || session.averageCadence || session.stravaDetails?.averageCadence || session.stravaSummary?.averageCadence || '--';
@@ -19319,11 +19320,11 @@ dialog.dn89-panel.dn-center.dn-inbox{
  <div id="dgq-batch-list" aria-label="Aperçu de l'import groupé"></div>
  <fieldset class="dgq-batch-choices"><legend>Avant de confirmer un lot</legend>
   <label><input id="dgq-batch-original" type="checkbox"> Je confirme que les fichiers sélectionnés viennent de mon appareil ou du service Garmin et ne sont pas des exports Strava.</label>
-  <label><input id="dgq-batch-gps" type="checkbox"> Garder le GPS privé des nouvelles activités et des activités complétées (facultatif).</label>
-  <label><input id="dgq-batch-details" type="checkbox"> Conserver les relevés détaillés horodatés lorsque disponibles (facultatif).</label>
+  <label><input id="dgq-batch-gps" type="checkbox"> Conserver le GPS privé des sorties qui possèdent une trace exploitable (recommandé ; tu peux décocher).</label>
+  <label><input id="dgq-batch-details" type="checkbox"> Enregistrer automatiquement les relevés FIT, les tours, les zones et les mesures de performance (recommandé ; tu peux décocher).</label>
  </fieldset>
  <div class="dgq-actions"><button id="dgq-batch-import" type="button" disabled>Importer les nouvelles sélectionnées</button><button id="dgq-batch-complete" type="button" disabled>Compléter les séances existantes sélectionnées</button><button id="dgq-batch-retry" type="button" disabled>Vérifier les compléments en attente</button></div>
- <p class="dgq-help">Import avec confirmation explicite, sans fusion automatique des activités semblables. Les nouvelles séances sont d'abord enregistrées localement puis synchronisées ; les relevés privés sont confirmés séparément dans Supabase. Si la synchronisation reste en attente, aucun enregistrement cloud n'est présumé réussi.</p>
+  <p class="dgq-help">Une seule confirmation du lot : l'application enregistre ensuite le résumé et, dès que Supabase confirme la séance, ses relevés FIT privés, tours et GPS autorisés. Elle vérifie la sauvegarde, sans doublon ni XP supplémentaire. En cas d'échec cloud, les FIT d'origine restent nécessaires pour reprendre le complément.</p>
  </section>
  <p class="dgq-help">Le navigateur peut redemander l'autorisation. Seuls les noms et dates des fichiers sont affichés ; chaque import nécessite ta confirmation. À LA DOPAMINE ne télécharge pas les fichiers depuis Garmin Connect et ne lit pas le dossier en arrière-plan. Les ZIP doivent être extraits avant l'import.</p>
 </section>
@@ -22951,6 +22952,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
  const PAGE=25;
  let owner='',busy=false,rows=[],page=0,filesCount=0,epoch=0;
  let pending=[];  // Ephemeral references to the selected personal FIT files, never stored in IndexedDB.
+ let autoEnrichScheduled=false;
  function active(){try{return String(typeof activeUserId!=='undefined'?activeUserId||'':'');}catch(_){return '';}}
  function ready(uid=owner){return !!uid&&uid===active()&&modal.open&&!!root.appData&&!!root.dopamineDirectImportStore;}
  function core(){return root.DopamineDirectImportCore;}
@@ -22963,8 +22965,8 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
    const permitted=ready()&&!busy&&choices().original;
    const newCount=countOf(['new']);
    const oldCount=countOf(['existing']);
-   el.importNew.disabled=!permitted||newCount===0;
-   el.importNew.textContent=newCount?`Importer ${newCount} nouvelle(s) activité(s)`:'Importer les nouveautés sélectionnées';
+   el.importNew.disabled=!permitted||(newCount===0&&oldCount===0);
+   el.importNew.textContent=(newCount||oldCount)?`Enregistrer ${newCount} nouvelle(s) et compléter ${oldCount} existante(s)`:'Importer les FIT sélectionnés';
    el.complete.disabled=!permitted||oldCount===0||!(el.details.checked||el.gps.checked);
    el.complete.textContent=oldCount?`Compléter ${oldCount} activité(s) existante(s)`:'Compléter les séances existantes sélectionnées';
    el.retry.disabled=!permitted||pending.length===0||!(el.details.checked||el.gps.checked);
@@ -22994,7 +22996,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
        cb.addEventListener('change',()=>{r.selected=cb.checked;update();});label.append(cb);
      }
      const desc=node('span');
-     const titles={new:'NOUVELLE',existing:'DÉJÀ IMPORTÉE',similar:'À VÉRIFIER',repeated:'FICHIER EN DOUBLE',invalid:'NON IMPORTABLE',imported:'AJOUTÉE LOCALEMENT',enriched:'COMPLÉMENT VÉRIFIÉ'};
+     const titles={new:'NOUVELLE',existing:'DÉJÀ IMPORTÉE',similar:'À VÉRIFIER',repeated:'FICHIER EN DOUBLE',invalid:'NON IMPORTABLE',imported:'SAUVEGARDE EN COURS',enriched:'RELEVÉS FIT CONFIRMÉS'};
      const heading=node('strong',`${titles[r.state]||r.state} · ${r.name||r.file.name}`);
      const meta=node('small',r.note||pretty(r));
      desc.append(heading,meta);label.append(desc);item.append(label);
@@ -23049,7 +23051,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
          else{
            seen.add(r.hash);
            const found=C.duplicates(root.appData.sessionsHistory,r.hash,v);
-           if(found.exact){r.state='existing';r.sessionId=String(found.exact.id);r.note=pretty(r)+' · Correspondance par empreinte exacte.';existing++;}
+           if(found.exact){r.state='existing';r.selected=true;r.sessionId=String(found.exact.id);r.note=pretty(r)+' · Correspondance par empreinte exacte ; compléments vérifiés sans créer de séance.';existing++;}
            else if(found.candidates.length){r.state='similar';r.note=pretty(r)+' · '+found.candidates.length+' activité(s) proche(s), aucune fusion automatique.';similar++;}
            else{r.state='new';r.selected=true;r.note=pretty(r)+' · Candidate à un nouvel import.';newFiles++;}
          }
@@ -23078,11 +23080,11 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
  }
  function ensureOwner(uid){if(!ready(uid)||owner!==uid)throw Error('Le compte ou la fenêtre d’import a changé. Aucun autre import ne sera tenté.');}
  function summaryAfter(action,count,errors){
-   const base=action==='import'?`${count} nouvelle(s) séance(s) ajoutée(s) localement.`:`${count} complément(s) confirmé(s) dans Supabase.`;
+   const base=action==='import'?`${count} nouvelle(s) séance(s) ajoutée(s) localement.`:`${count} complément(s) FIT confirmé(s) dans Supabase.`;
    const suffix=errors.length?' '+errors.length+' opération(s) à reprendre. '+errors[0]:' '; 
-   status(base+suffix+(pending.length?` ${pending.length} complément(s) privé(s) restent à vérifier après synchronisation.`:''),errors.length>0);
+   status(base+suffix+(pending.length?` ${pending.length} complément(s) privé(s) attendent la fin de la synchronisation automatique.`:''),errors.length>0);
  }
- async function enrichPending(list,uid,token){
+ async function enrichPending(list,uid,token,{automatic=false}={}){
    const S=root.DopamineActivityStreams;
    let saved=0;const failures=[];
    for(let i=0;i<list.length;i++){
@@ -23094,8 +23096,24 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
      }
      status(`Vérification Supabase des compléments privés : ${i+1}/${list.length}…`);
      try{
-       // The activity summary MUST exist server-side before saving a private stream.
-       const result=await S.save(job.sessionId,job.parsed,job.hash,{original:true,details:opts.details,gps:opts.gps},{cancelled:()=>token!==epoch||!ready(uid)});
+       // Never guess that the cloud write succeeded. Retry briefly only when the
+       // summary has not yet reached Supabase, like the single-FIT importer.
+       let failure=null;
+       for(let attempt=0;attempt<(automatic?12:1);attempt++){
+         ensureOwner(uid);if(token!==epoch)throw Error('Import interrompu.');
+         try{
+           await S.save(job.sessionId,job.parsed,job.hash,{original:true,details:opts.details,gps:opts.gps},{cancelled:()=>token!==epoch||!ready(uid)});
+           failure=null;break;
+         }catch(err){
+           failure=err;
+           const code=String(err?.code||'');
+           const msg=String(err?.message||'');
+           // Do not retry malformed FIT data or access/privacy denials.
+           if(!automatic||attempt===11||!/activity_missing|data_changed|server_error|busy|not_connected|unconfirmed|synchronis|sauvegard|en attente|pas encore|lecture/i.test(code+' '+msg))break;
+           await new Promise(resolve=>setTimeout(resolve,1100));
+         }
+       }
+       if(failure)throw failure;
        ensureOwner(uid);
        const check=await S.inspect(job.sessionId,{cancelled:()=>token!==epoch||!ready(uid)});
        ensureOwner(uid);
@@ -23111,12 +23129,30 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
    }
    return {saved,failures};
  }
+ // A single batch confirmation now covers saving the private FIT stream.
+ // No persistent raw FIT copies; if the user switches accounts, the run stops.
+ async function autoEnrich(){
+   if(busy||!ready()||!pending.length||!el.original.checked)return;
+   const uid=active(),token=++epoch;busy=true;update();
+   status(`Enregistrement automatique des relevés Garmin dans Supabase : ${pending.length} complément(s)…`);
+   try{
+     const result=await enrichPending(pending.slice(),uid,token,{automatic:true});
+     if(token===epoch&&ready(uid))summaryAfter('complete',result.saved,result.failures);
+   }catch(e){if(token===epoch&&ready(uid))status('Complément Garmin à reprendre après synchronisation : '+String(e?.message||'Erreur'),true);}
+   finally{if(token===epoch){busy=false;render();}}
+ }
+ function scheduleAutoEnrich(){
+   if(autoEnrichScheduled||busy||!pending.length||!ready()||!el.original.checked)return;
+   autoEnrichScheduled=true;
+   setTimeout(()=>{autoEnrichScheduled=false;void autoEnrich();},350);
+ }
  async function importNew(){
    if(busy||!ready()||!el.original.checked)return;
    const selected=rows.filter(r=>r.state==='new'&&r.selected);
-   if(!selected.length)return;
+   const existing=rows.filter(r=>r.state==='existing'&&r.selected);
+   if(!selected.length&&!existing.length)return;
    const c=choices();
-   const text=`Importer ${selected.length} nouvelle(s) activité(s) ?\n\nLes séances déjà présentes et les activités proches seront exclues.\nGPS privé : ${c.gps?'oui':'non'}\nRelevés détaillés : ${c.details?'oui':'non'}\nRPE, météo et terrain resteront à compléter par le sportif.\n\nLes activités seront sauvegardées localement avant la synchronisation Supabase.`;
+   const text=`Importer ${selected.length} nouvelle(s) activité(s) et compléter ${existing.length} séance(s) existante(s) ?\n\nLes séances déjà présentes et les activités proches seront exclues.\nGPS privé : ${c.gps?'oui':'non'}\nRelevés détaillés : ${c.details?'oui':'non'}\nRPE, météo et terrain resteront à compléter par le sportif.\n\nLes activités seront sauvegardées localement avant la synchronisation Supabase.`;
    if(!root.confirm(text))return;
    busy=true;const uid=active(),token=++epoch;const errors=[];let added=0;
    try{
@@ -23124,22 +23160,35 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
        ensureOwner(uid);if(token!==epoch)break;
        const r=selected[i];status(`Import local ${i+1}/${selected.length} : ${r.file.name}…`);
        try{
-         const input=makeInput(r.parsed,c.gps);
+         const input=makeInput(r.parsed,c.gps&&Array.isArray(r.parsed.tracePoints)&&r.parsed.tracePoints.length>1);
          const result=await root.dopamineDirectImportStore.commit({context:root.dopamineDirectImportStore.capture(),parsed:r.parsed,fingerprint:r.hash,input,allowSimilar:false,cancelled:()=>token!==epoch||!ready(uid)});
          ensureOwner(uid);added++;
          r.state='imported';r.selected=false;r.note=pretty(r)+' · Enregistrée sur cet appareil. La synchronisation cloud reste à confirmer.';
          r.sessionId=String(result.id);
-         if(c.details||c.gps)pending.push({row:r,file:r.file,parsed:r.parsed,hash:r.hash,sessionId:r.sessionId,wanted:{details:c.details,gps:c.gps}});
+         const wanted={
+           details:c.details&&Array.isArray(r.parsed.points)&&r.parsed.points.length>1,
+           gps:c.gps&&Array.isArray(r.parsed.tracePoints)&&r.parsed.tracePoints.length>1
+         };
+         if(wanted.details||wanted.gps)pending.push({row:r,file:r.file,parsed:r.parsed,hash:r.hash,sessionId:r.sessionId,wanted});
          if(!result.cloudQueued){errors.push('Synchronisation non confirmée : import du lot arrêté pour protéger tes données.');break;}
        }catch(e){errors.push(r.file.name+' : '+String(e.message||'erreur inconnue').slice(0,200));break;}
        render();await new Promise(resolve=>setTimeout(resolve,0));
      }
      if(token===epoch&&ready(uid)){
+       // Existing files with the SAME original fingerprint are linked to
+       // their existing sessions. No extra session, distance or XP is created.
+       for(const r of existing){
+         if(!r.sessionId||!r.parsed)continue;
+         const wanted={details:c.details&&Array.isArray(r.parsed.points)&&r.parsed.points.length>1,
+           gps:c.gps&&Array.isArray(r.parsed.tracePoints)&&r.parsed.tracePoints.length>1};
+         if(wanted.details||wanted.gps)pending.push({row:r,file:r.file,parsed:r.parsed,hash:r.hash,sessionId:r.sessionId,wanted});
+         r.selected=false;
+       }
        render();summaryAfter('import',added,errors);
-       // No promise of a cloud save. The athlete explicitly retries enrichment after sync.
+       // The same confirmed batch request also schedules the private FIT stream.
      }
    }catch(e){if(token===epoch)status(`Import interrompu : ${e.message}`,true);}
-   finally{if(token===epoch){busy=false;render();}}
+   finally{if(token===epoch){busy=false;render();scheduleAutoEnrich();}}
  }
  async function completeExisting(){
    if(busy||!ready()||!el.original.checked)return;
@@ -23171,6 +23220,12 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
  el.importNew.addEventListener('click',importNew);
  el.complete.addEventListener('click',completeExisting);
  el.retry.addEventListener('click',retryComplements);
+ // The canonical cloud writer emits this event only after the session rows
+ // were confirmed. Resume automatic detail saves without another button.
+ doc.addEventListener('dopamine:cloud-sessions-saved',event=>{
+   if(String(event.detail?.userId||'')!==owner||!pending.length)return;
+   scheduleAutoEnrich();
+ });
  for(const c of [el.original,el.gps,el.details])c.addEventListener('change',update);
  doc.addEventListener('dopamine:garmin-folder-reset',()=>{if(!busy)reset();});
  doc.addEventListener('dopamine:import-state',e=>{
@@ -27480,6 +27535,17 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
     }
     return null;
   }
+  function renderFitLaps(stream){
+    const old=doc.getElementById('d920-device-laps');if(old)old.remove();
+    const fits=stream.fitExtras?.laps;
+    if(Array.isArray(fits)&&fits.length){
+      const aside=n('div',null,'dng-card');aside.id='d920-device-laps';aside.append(n('strong','Tours / laps originaux enregistrés par la Garmin'),n('p','Les tours réellement enregistrés par la montre sont distincts des kilomètres recalculés.','dng-muted'));
+      const tableFit=n('table',null,'ad-table'),th=n('thead'),tr=n('tr');
+      for(const label of ['Tour','Temps actif','Distance','FC moyenne','Puissance moyenne','D+ mesuré'])tr.append(n('th',label));th.append(tr);tableFit.append(th);
+      const tb=n('tbody');for(const lap of fits.slice(0,100))addRow(tb,[String(lap.number),finite(lap.timer,0)?time(lap.timer):'—',finite(lap.distance,0)?fmt(lap.distance/1000,2)+' km':'—',finite(lap.hr)?fmt(lap.hr,0)+' bpm':'—',finite(lap.watts)?fmt(lap.watts,0)+' W':'—',finite(lap.ascent)?fmt(lap.ascent,0)+' m':'—']);
+      tableFit.append(tb);aside.append(tableFit);panel('allure')?.append(aside);
+    }
+  }
   function splits(stream,sport,session){
     const rows=stream.samples,body=doc.getElementById('ad-splits-body');if(!body)return [];
     const table=body.closest('table'),head=table?.querySelector('thead tr');
@@ -27487,6 +27553,7 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
     const v927VapByKm=new Map((v927Vap?.perKm||[]).map(v=>[v.km,v.paceSeconds]));
     if(head){head.replaceChildren();for(const h of ['Km','Temps T','Allure M',...(showVap?['VAP* M']:[]),'Vitesse M','D+ (m)','FC M',sport==='velo'?'Cadence M (tr/min)':'Cadence M (pas/min)','Puissance M'])head.append(n('th',h));}
     body.replaceChildren();
+    renderFitLaps(stream);
     if(stream.distanceMethod==='unavailable'){
       addRow(body,['Distances non enregistrées : aucun kilomètre ne peut être calculé.']);return [];
     }
@@ -27525,15 +27592,6 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
         const note=n('p','D+ du r\u00e9sum\u00e9 FIT : '+fmt(deviceGain,0)+' m. Total indicatif des D+ par km calcul\u00e9s sur les altitudes brutes : '+fmt(rawGain,0)+' m. Ces deux m\u00e9thodes diff\u00e8rent : ne pas additionner ni confondre les chiffres.','v9274-elevation-note');
         note.id='v9274-elevation-note';table?.insertAdjacentElement('afterend',note);
       }
-    }
-    const old=doc.getElementById('d920-device-laps');if(old)old.remove();
-    const fits=stream.fitExtras?.laps;
-    if(Array.isArray(fits)&&fits.length){
-      const aside=n('div',null,'dng-card');aside.id='d920-device-laps';aside.append(n('strong','Tours / laps originaux enregistrés par la Garmin'),n('p','Les tours réellement enregistrés par la montre sont distincts des kilomètres recalculés.','dng-muted'));
-      const tableFit=n('table',null,'ad-table'),th=n('thead'),tr=n('tr');
-      for(const label of ['Tour','Temps actif','Distance','FC moyenne','Puissance moyenne','D+ mesuré'])tr.append(n('th',label));th.append(tr);tableFit.append(th);
-      const tb=n('tbody');for(const lap of fits.slice(0,100))addRow(tb,[String(lap.number),finite(lap.timer,0)?time(lap.timer):'—',finite(lap.distance,0)?fmt(lap.distance/1000,2)+' km':'—',finite(lap.hr)?fmt(lap.hr,0)+' bpm':'—',finite(lap.watts)?fmt(lap.watts,0)+' W':'—',finite(lap.ascent)?fmt(lap.ascent,0)+' m':'—']);
-      tableFit.append(tb);aside.append(tableFit);panel('technique')?.append(aside);
     }
     if(sport==='course'){
       const vap=win.DopamineVAPV926?.analyze?.(stream),prior=doc.getElementById('v926-vap-analysis');prior?.remove();
@@ -27645,7 +27703,13 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
   function zones(stream,sport,session){
     const card=sheet()?.querySelector('[data-dng-v946="zones"]'),list=doc.getElementById('ad-zones-list');if(!card)return;
     card.replaceChildren(); // explanatory methods belong to Donnees techniques
-    const user=app()?.user||{},fcKey=sport==='velo'?'fcmaxVelo':sport==='natation'?'fcmaxNatation':'fcmaxCourse';const maxHR=Number(user[fcKey]);
+    const user=app()?.user||{},fcKey=sport==='velo'?'fcmaxVelo':sport==='natation'?'fcmaxNatation':'fcmaxCourse';
+    const profileMax=Number(user[fcKey]);
+    const observedMax=Number(session?.maxHr??session?.max_hr??session?.maxBpm);
+    // If the athlete has not configured a physiological FCmax, show clearly
+    // labelled DESCRIPTIVE zones using the actual Garmin maximum of this run.
+    const maxHR=finite(profileMax,80,240)?profileMax:finite(observedMax,80,240)?observedMax:null;
+    const maxHRSource=finite(profileMax,80,240)?'FCmax du profil':'FC max observée sur cette séance (zones descriptives)';
     const renderDist=(title,units,limits,index,reference)=>{
       const totals=new Array(limits.length+1).fill(0);let coverage=0;
       for(let i=1;i<stream.samples.length;i++){
@@ -27658,7 +27722,7 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
       if(list)list.append(card);const text=n('p',title+' : '+time(coverage)+' de mesures exploitables.','dng-muted');sheet()?.querySelector('[data-dng-v946="zones"]')?.append(text);return true;
     };
     if(list)list.replaceChildren();
-    const hrOk=finite(maxHR,80,240)&&renderDist('Zones de fréquence cardiaque','bpm',[.60,.70,.80,.90].map(x=>maxHR*x),5,'FCmax '+maxHR+' bpm');
+    const hrOk=finite(maxHR,80,240)&&renderDist('Zones de fréquence cardiaque','bpm',[.60,.70,.80,.90].map(x=>maxHR*x),5,maxHRSource+' · '+maxHR+' bpm');
     const ftp=Number(user.ftpWatts);const pwrOk=sport==='velo'&&finite(ftp,50,1000)&&renderDist('Zones de puissance vélo','W',[.55,.75,.90,1.05].map(x=>ftp*x),7,'FTP '+ftp+' W');
     if(!hrOk){const message='Pour obtenir les zones cardiaques, renseigne ta FC maximale '+(sport==='velo'?'vélo':sport==='natation'?'natation':'course')+' dans ton profil et vérifie que le FIT contient les mesures.';card.append(n('p',message,'dng-muted'));if(list)list.append(n('p',message,'dng-muted'));}
     if(sport==='velo'&&!pwrOk&&list)list.append(n('p','Zones de puissance non calculées : renseigne ta FTP vélo et conserve les watts horodatés.','dng-muted'));
@@ -31981,7 +32045,7 @@ function conf(){const a=data();if(!a.dopamineCalendar||typeof a.dopamineCalendar
 let focus=fromIso(iso(new Date())),selected=iso(new Date()),mode='week',map=null,lastSession=null;
 function sessionMetrics(s){
  const bpm=number(s.averageBpm??s.averageHeartrate??s.average_heartrate??s.bpm);
- const max=number(s.maxBpm??s.maxHeartrate??s.max_heartrate??s.maxHeartRate);
+ const max=number(s.maxHr??s.max_hr??s.maxBpm??s.maxHeartrate??s.max_heartrate??s.maxHeartRate);
  const seconds=duration(s)*60,km=distance(s),dplus=climb(s),cadOriginal=number(s.averageCadence??s.cadence),cad=window.DopamineDataV945?.cadence?.(s,cadOriginal)??cadOriginal,watts=number(s.averageWatts??s.watts??s.power),rpe=number(s.rpe);
  const familyName=family(s),totalPaceSeconds=km>0&&seconds>0?Math.round(seconds/km):0;
  const pace=totalPaceSeconds>0&&familyName==='course'?Math.floor(totalPaceSeconds/60)+':'+String(totalPaceSeconds%60).padStart(2,'0')+'/km':km>0&&seconds>0?fmt(km/(seconds/3600),1)+' km/h':null;
