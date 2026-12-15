@@ -27060,6 +27060,46 @@ dialog#dmfa77-dialog{position:fixed;inset:0;margin:auto!important;width:min(530p
   if(!id){appendText(view,'Sélectionne un segment sur la carte ou dans la liste ci-dessus.','dsv9-empty');return;}
   if(!segmentApproved()){appendText(view,'Ce segment n’est pas encore approuvé ou n’est plus actif. Les classements publics ne sont pas disponibles.','dsv9-empty');return;}
   const info=node('div','Lecture des passages GPS vérifiés…','dsv9-empty');view.append(info);
+  // Personal PR comes from verified effort records; it never requires public opt-in.
+  if(kind==='PR'){
+    try{
+      const {c,owner:athlete}=await requireUser();
+      const result=await c.from('dopamine_community_segment_efforts')
+        .select('id,elapsed_seconds,activity_date,consent_public,verified')
+        .eq('segment_id',id).eq('athlete_id',athlete)
+        .eq('verified',true).order('elapsed_seconds',{ascending:true}).limit(200);
+      if(result.error)throw result.error;
+      if(token!==selected.rankSeq||selected.id!==id||selected.kind!=='PR'||!live(owner))return;
+      info.remove();
+      const rows=(result.data||[]).filter(r=>Number.isFinite(Number(r.elapsed_seconds))&&Number(r.elapsed_seconds)>0);
+      if(!rows.length){
+        appendText(view,'Aucun passage personnel homologué pour ce segment. Les activités originales éligibles seront étudiées par le moteur GPS.','dsv9-empty');
+        return;
+      }
+      const best=rows[0],distance=Number(selected.info?.distance_m)||0,sport=selected.info?.sport||'course';
+      const card=node('section',null,'dsv968-private-record');
+      card.append(node('h4','🥇 Mon record personnel homologué'));
+      card.append(node('strong',fmtTime(best.elapsed_seconds),'dsv968-pr-chrono'));
+      appendText(card,fmtDate(best.activity_date)+' · '+fmtSpeed(best.elapsed_seconds,distance,sport)+' · '+rows.length+' passage'+(rows.length===1?'':'s')+' vérifié'+(rows.length===1?'':'s')+' · '+(best.consent_public===true?'Classement public autorisé':'PR privé'),'dsv9-small');
+      view.append(card);
+      const history=node('section',null,'d958-personal-history');
+      history.append(node('h4','Historique de mes passages'));
+      for(const effort of rows){
+        const line=node('div',null,'d958-history-row');
+        line.append(node('span',fmtDate(effort.activity_date)));
+        line.append(node('strong',fmtTime(effort.elapsed_seconds)));
+        line.append(node('span',fmtSpeed(effort.elapsed_seconds,distance,sport)));
+        line.append(node('small',effort.consent_public===true?'Autorisé au classement':'Privé'));
+        history.append(line);
+      }
+      view.append(history);
+    }catch(error){
+      if(token===selected.rankSeq&&selected.id===id&&selected.kind==='PR'&&live(owner))
+        info.textContent='PR personnel temporairement indisponible : '+errorText(error);
+    }
+    return;
+  }
+
   try{
    const {c}=await requireUser();
    const {data,error}=await c.rpc('dcs_segment_leaderboard_v1',{p_segment:id,p_kind:kind,p_limit:kind==='PR'?1:10});
@@ -38511,6 +38551,10 @@ W.DopamineSportV959=Object.freeze({version:'9.59',trophyAudit,showFeedCard});
 #dsv968-auto-choice{border:1px solid #477b88;border-radius:10px;padding:10px;background:#13303b;display:flex;align-items:flex-start;gap:8px;line-height:1.5}
 #dsv968-auto-choice strong{color:#e9fbff}#dsv968-auto-choice small{display:block;color:#bdd9e4}
 @media(max-width:720px){#view-gps #d99-mine .d99-group-grid{grid-template-columns:minmax(0,1fr)!important}#view-gps #v930-pairs .v930-direction{padding:9px 2px!important}#dopamine-direct-import-dialog .dai-shell{width:calc(100vw - 12px)!important;max-width:none!important}.dn-inbox #dsv9-notification-mini .dsv9-feed-post{padding:8px!important}}
+
+#dsv9-rank-pane .dsv968-private-record{background:#102b3c;border:1px solid #477f94;border-radius:12px;padding:12px;margin:6px 0 12px}
+#dsv9-rank-pane .dsv968-private-record h4{margin:0 0 6px;color:#dcf2ff}
+#dsv9-rank-pane .dsv968-pr-chrono{font-variant-numeric:tabular-nums;font-size:1.55rem;color:#ffe4b9}
 </style>
 <script id="dopamine-v968-privacy-ui">
 (function(W,D){
