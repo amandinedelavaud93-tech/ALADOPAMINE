@@ -67,6 +67,27 @@ FOR EACH ROW
 WHEN (NEW.auto_publish_verified_passages IS TRUE AND NEW.show_in_rankings IS TRUE)
 EXECUTE FUNCTION public.dcs_v968_backfill_on_optin();
 
+-- Revoquer l'option automatique retire les autorisations publiques accordees
+-- a ses passages; leurs PR prives demeurent disponibles.
+CREATE OR REPLACE FUNCTION public.dcs_v968_revoke_on_optout()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $
+BEGIN
+ IF OLD.auto_publish_verified_passages IS TRUE AND NEW.auto_publish_verified_passages IS FALSE THEN
+   UPDATE public.dopamine_community_segment_efforts
+      SET consent_public = FALSE
+    WHERE athlete_id = NEW.user_id AND consent_public IS TRUE;
+ END IF;
+ RETURN NEW;
+END;
+$;
+
+DROP TRIGGER IF EXISTS dcs_v968_revoke_on_optout ON public.dopamine_segment_privacy;
+CREATE TRIGGER dcs_v968_revoke_on_optout
+AFTER UPDATE OF auto_publish_verified_passages ON public.dopamine_segment_privacy
+FOR EACH ROW EXECUTE FUNCTION public.dcs_v968_revoke_on_optout();
+
 -- Controle d'integrite d'import. Resultat agrege uniquement,
 -- jamais de coordonnees, FC ou details personnels renvoyes.
 CREATE OR REPLACE FUNCTION public.dcs_my_fit_audit_v968(p_session_id bigint)
@@ -125,6 +146,7 @@ REVOKE ALL ON FUNCTION public.dcs_my_fit_audit_v968(bigint) FROM anon;
 GRANT EXECUTE ON FUNCTION public.dcs_my_fit_audit_v968(bigint) TO authenticated;
 REVOKE ALL ON FUNCTION public.dcs_v968_auto_consent_effort() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.dcs_v968_backfill_on_optin() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.dcs_v968_revoke_on_optout() FROM PUBLIC;
 
 COMMIT;
 
