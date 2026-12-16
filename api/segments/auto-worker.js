@@ -3,6 +3,7 @@
  * Database triggers supply the queue after stream saves and segment publications.
  * Requires CRON_SECRET and a Supabase server-only secret key in Vercel.
  */
+import {resolve980} from './elevation.js';
 import crypto from 'node:crypto';
 import {matchSegment,streamRows,MatchError} from './_gps-matcher-v966.js';
 
@@ -108,6 +109,62 @@ export default async function handler(req,res){
     else result.retried++;
    }catch(e){console.error('[gps-auto] job_finalization_failed',String(job.id),String(e?.code||'error'));result.retried++;}
   }
+  if(Date.now()-start<18000){
+    try{for(let n=0;n<3 && Date.now()-start<18000;n++){
+     const j=await rpc(cfg,'ad980_claim',{});if(!j)break;
+     let output;
+     try{output=await enrich980(cfg,j)}catch(err){output={status:err instanceof MatchError?'gps_invalide':String(err.code||'erreur_calcul').slice(0,60)}}
+     await rpc(cfg,'ad980_finish',{p_ticket:j.ticket,p_status:output.status,p_data:output.data||{}});
+    }}catch{console.warn('[980] maintenance indisponible')}
+  }
   return res.status(200).json(result);
  }catch(e){console.error('[gps-auto] worker_failed',String(e?.code||'error'));return res.status(e?.status||503).json({ok:false,error:e?.code||'worker_unavailable'});}
+}
+
+export function stats980(rows,a,b){
+ const slice=rows.filter(x=>x[0]>=a&&x[0]<=b);
+ const valid=(x,lo,hi)=>Number.isFinite(x)&&x>=lo&&x<=hi;
+ function avg(k,lo,hi){
+  let sum=0,t=0,max=null;
+  for(let i=1;i<slice.length;i++){
+   const prev=slice[i-1],r=slice[i],dt=r[0]-prev[0];
+   if(r[8]||dt<=0||dt>15||!valid(prev[k],lo,hi)||!valid(r[k],lo,hi))continue;
+   t+=dt;sum+=dt*(prev[k]+r[k])/2;max=Math.max(max??0,prev[k],r[k]);
+  }
+  return t>0&&t>=.8*(b-a)?[Math.round(sum/t),max]:[null,null]
+ }
+ const [hr,peak]=avg(5,30,240),[cad]=avg(6,0,300),[power]=avg(7,0,3000);
+ let up=0,down=0,z=null,covered=0;
+ for(let i=0;i<slice.length;i++){
+  const r=slice[i],alt=r[4],dt=i?r[0]-slice[i-1][0]:0;
+  if(r[8]||dt>15)z=null;
+  if(!valid(alt,-500,12000)){z=null;continue}
+  if(z!==null){covered+=dt;const dz=alt-z;if(Math.abs(dz)<1)continue;if(dz>0)up+=dz;else down-=dz}
+  z=alt;
+ }
+ const ok=covered>=.8*(b-a)&&covered>0;
+ return {hr,peak,cad,power,up:ok?Math.round(up):null,down:ok?Math.round(down):null};
+}
+export async function enrich980(cfg,j){
+ const e=j.effort,id=j.kind==='relief'?j.ref:e.segment_id;
+ const segment=await one(cfg,'dopamine_community_segments',{id:'eq.'+id,select:'id,sport,points,distance_m,is_active,review_status'});
+ if(!segment?.is_active||segment.review_status!=='approved')return {status:'non_public'};
+ const geometry=segment.points;
+ if(j.kind==='relief'){
+  const {profile,stored}=await resolve980({url:cfg.url,secret:cfg.key},id,geometry);
+  return stored?{status:'ok',data:{geometry,profile}}:{status:'cache_indisponible'};
+ }
+ const uid=e.athlete_id,sid=e.activity_id;
+ if(!e.verified||!sid||!Number.isSafeInteger(Number(sid)))return {status:'sans_seance'};
+ const [session,stream]=await Promise.all([one(cfg,'sessions',ownerSession(uid,sid)),
+ one(cfg,'dopamine_activity_streams',{user_id:'eq.'+uid,session_id:'eq.'+sid,select:'stream,file_sha256,import_format,route_polyline,route_point_count,updated_at'})]);
+ if(!session||!stream||!original(session,stream)||(session.session_payload.discipline||session.session_payload.sport)!==segment.sport)return {status:'FIT_non_eligible'};
+ if(stream.stream.columns?.join(',')!=='t,d,lat,lon,alt,hr,cad,watts,break')return {status:'format_inconnu'};
+ const start=e.start_seconds??e.start_elapsed_seconds??e.start_offset_s;
+ const matches=matchSegment(segment,stream.stream).filter(p=>p.seconds===Number(e.elapsed_seconds)&&(start==null||Number(start)===p.startSeconds));
+ if(matches.length!==1)return {status:matches.length?'ambigu':'passage_non_retrouve'};
+ const {startSeconds:a,endSeconds:b}=matches[0];
+ const metrics=stats980(stream.stream.samples,a,b);
+ if(Object.values(metrics).every(v=>v==null))return {status:'mesures_absentes'};
+ return {status:'ok',data:{metrics,sha:stream.file_sha256,stamp:stream.updated_at,geometry}};
 }
