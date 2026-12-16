@@ -77,22 +77,42 @@ export default async function handler(req,res){
   if(!seg||seg.is_active!==true||(seg.review_status!=='approved'&&seg.created_by!==user))throw new S.HttpError('segment_not_accessible',404);
   // Don't transmit a private/pending segment to the third-party IGN API.
   if(seg.review_status!=='approved')throw new S.HttpError('segment_waiting_approval',409);
-  const coords=S.points(seg.points);const geoHash=S.hash(coords);const force=req.query?.refresh==='1';
-  if(seg.elevation_profile?.points?.length&&!force&&seg.elevation_profile.geometry_sha256===geoHash){return S.reply(res,200,{ok:true,profile:seg.elevation_profile,source:'IGN RGE ALTI',stored:true});}
-  let cache=null,cacheAvailable=true;
-  try{const x=await S.rest(cfg,'dopamine_segment_elevation_cache',{segment_id:'eq.'+id,select:'geometry_sha256,profile',limit:1});cache=x?.[0]||null;}catch(e){if(e.code==='database_schema_missing')cacheAvailable=false;else throw e;}
-  if(!force&&cache?.geometry_sha256===geoHash&&cache.profile?.points?.length)return S.reply(res,200,{ok:true,profile:cache.profile,source:'IGN RGE ALTI',stored:true});
+  const data=await resolve980(cfg,id,seg.points,req.query?.refresh==='1');
+  return S.reply(res,200,{ok:true,...data});
+ }catch(e){return S.error(res,e);}
+}
+export function reverse980(p,h){
+ const length=p.points.at(-1)[0],neg=n=>Number.isFinite(n)?-n:null;
+ return {...p,points:[...p.points].reverse().map(([d,z])=>[length-d,z]),ascent_m:p.descent_m,descent_m:p.ascent_m,
+ alt_start_m:p.alt_end_m,alt_end_m:p.alt_start_m,grade_net_pct:neg(p.grade_net_pct),
+ grade_max_up_pct:neg(p.grade_max_down_pct),grade_max_down_pct:neg(p.grade_max_up_pct),
+ geometry_sha256:h,reversed:true};
+}
+export async function resolve980(cfg,id,points,force=false){
+ const coords=S.points(points),geoHash=S.hash(coords),other=S.hash([...coords].reverse());
+ let cacheAvailable=true,p;
+ if(!force){
+ try{
+ const list=await S.rest(cfg,'dopamine_segment_elevation_cache',{geometry_sha256:'in.('+geoHash+','+other+')',select:'segment_id,geometry_sha256,profile',order:'calculated_at.desc',limit:50});
+ const valid=list.filter(x=>x.profile?.points?.length>1&&x.profile.geometry_sha256===x.geometry_sha256&&x.profile.source==='IGN RGE ALTI');
+ const exact=valid.find(x=>x.geometry_sha256===geoHash);
+ if(exact?.segment_id===id)return {profile:exact.profile,source:'IGN RGE ALTI',stored:true};
+ const rev=valid.find(x=>x.geometry_sha256===other);
+ p=exact?.profile||(rev?reverse980(rev.profile,geoHash):null);
+ }catch(e){if(e.code!=='database_schema_missing')throw e;cacheAvailable=false}
+ }
+ if(!p){
   const sampled=E.sample(coords,400),url='https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json';
   const body={lon:sampled.coords.map(x=>x[1]).join('|'),lat:sampled.coords.map(x=>x[0]).join('|'),resource:'ign_rge_alti_wld',delimiter:'|',indent:'false',measures:'false',zonly:'true'};
   const remote=await S.request(url,{method:'POST',headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify(body)},11000);
   if(!remote.ok)throw new S.HttpError('ign_temporarily_unavailable',503);
   const payload=await remote.json().catch(()=>null);const elevations=payload?.elevations;
   if(!Array.isArray(elevations)||elevations.length!==sampled.coords.length)throw new S.HttpError('ign_unexpected_response',503);
-  const values=elevations.map(x=>typeof x==='number'?x:x?.z),p={...E.profile(sampled.coords,sampled.total,values),geometry_sha256:geoHash,source:'IGN RGE ALTI',computed_at:new Date().toISOString()};
+  const values=elevations.map(x=>typeof x==='number'?x:x?.z);p={...E.profile(sampled.coords,sampled.total,values),geometry_sha256:geoHash,source:'IGN RGE ALTI',computed_at:new Date().toISOString()};
+ }
   let stored=false;
   // Optional non-invasive cache: never change the community segment's updated_at,
   // which is used by GPS homology verification to detect geometry revisions.
   if(cacheAvailable){try{await S.rest(cfg,'dopamine_segment_elevation_cache',{}, {method:'POST',headers:{'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({segment_id:id,geometry_sha256:geoHash,profile:p,source:'IGN RGE ALTI',calculated_at:new Date().toISOString()})});stored=true;}catch(e){console.warn('[elevation] cache unavailable',e.code);}}
-  return S.reply(res,200,{ok:true,profile:p,source:'IGN RGE ALTI',stored});
- }catch(e){return S.error(res,e);}
+  return {profile:p,source:'IGN RGE ALTI',stored};
 }
