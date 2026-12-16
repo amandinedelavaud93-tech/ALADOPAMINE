@@ -135,7 +135,7 @@
     if(button)button.textContent=state.connected?'Reconnecter Strava':'Connecter Strava';
     const actions=button?.parentElement;if(actions){let remove=document.getElementById('p50-disconnect-strava');if(state.connected&&!remove){remove=document.createElement('button');remove.type='button';remove.id='p50-disconnect-strava';remove.className='p50-button';remove.textContent='Déconnecter';remove.addEventListener('click',()=>disconnect(remove));actions.append(remove);}else if(!state.connected&&remove)remove.remove();}
   }
-  function reset(){epoch++;state={owner:S().owner(),connected:false,checkedAt:0,configured:null};pending=null;renderStatus();}
+  function reset(){epoch++;state={owner:S().owner(),connected:false,checkedAt:0,configured:null};pending=null;renderStatus();global.dispatchEvent(new Event('ad977-source'));}
   function noteOwner(){if(state.owner!==S().owner())reset();}
   async function request(ctx,path,body){
     S().assert(ctx);await S().verify(ctx);
@@ -157,7 +157,7 @@
     const task=(async()=>{try{
       const {data}=await request(ctx,'status');S().assert(ctx);if(mine!==epoch)throw failure('account_changed');
       if(data?.serverManaged!==true||typeof data.connected!=='boolean'||data.connected&&(!/^[1-9]\d{0,19}$/.test(String(data.athleteId||''))||!UUID.test(String(data.connectionId||''))))throw failure('server_not_configured');
-      state={owner:ctx.owner,connected:data.connected,athleteId:data.athleteId,connectionId:data.connectionId,configured:true,checkedAt:Date.now()};renderStatus();return metadata(ctx);
+      state={owner:ctx.owner,connected:data.connected,athleteId:data.athleteId,connectionId:data.connectionId,configured:true,checkedAt:Date.now()};renderStatus();global.dispatchEvent(new Event('ad977-source'));return metadata(ctx);
     }catch(error){if(mine===epoch&&S().sameAccount(ctx)){state={owner:ctx.owner,connected:false,configured:!['server_not_configured','storage_unavailable'].includes(error.code),checkedAt:Date.now()};renderStatus();}throw error;}})();
     pending=task;try{return await task;}finally{if(pending===task)pending=null;}
   }
@@ -4094,7 +4094,112 @@ dialog.dn-inbox[open]{border-color:#506985!important;box-shadow:0 30px 100px #00
 </main>
 
     <!-- ONGLETS : TROPHÉES & RANGS -->
-    <main id="view-trophies" class="app-page hidden">
+    <style>
+#view-trophies .card-title-flex,#view-trophies .quests-card>div:first-child,#view-trophies .quests-card .calc-inputs-grid,#ad32-trophy-quests,#ad59-trophy-audit,#ad975-audit-wrap,#view-trophies .pro-side-banner,#view-trophies:not([data-page977="1"]) .quests-card,#view-trophies:not([data-page977="0"]) #ad47-collection-ranks,#view-trophies:not([data-page977="2"]) #ad976-palmares,#view-trophies:not([data-page977="3"]):not([data-page977="4"]) .ad32-trophy-head,#view-trophies[data-page977="4"] .ad32-trophy-head>:not(#ad32-season-body),#view-trophies:not([data-page977="4"]) #ad32-season-body{display:none!important}
+#nav977,#tools977{display:flex;gap:6px;overflow:auto;padding:6px 0 12px;max-width:100%}
+#nav977 button,#tools977 button,.star977,.box977 select,#tools977 select{background:#152f44;border:1px solid #41627a;color:#ecf6ff;padding:10px;border-radius:9px;white-space:nowrap;cursor:pointer;font:600 13px system-ui}
+#nav977 button{flex:1;padding:13px}
+#nav977 [aria-pressed=true],#tools977 [aria-pressed=true],.star977:hover{border-color:#ffad52;color:#ffca83;background:#442b1d}
+.box977{font:14px/1.55 system-ui;color:#d4e6f4;border:1px solid #35566d;background:#102537;padding:14px;margin:12px 0;border-radius:12px;overflow:auto}
+.box977 summary{cursor:pointer;color:#ffcd81}
+.box977 td,.box977 th{padding:7px;text-align:left;border-bottom:1px solid #364f61;white-space:nowrap}
+.box977 strong{color:#ffcb83}
+#view-trophies [data-ad47-focus-sport=marche],#view-trophies [data-ad47-collection^="marche:"]{--ad47-sport:#43deff!important;border-left:4px solid #43deff!important}
+#view-trophies [data-ad47-sport=marche],#view-trophies [data-ad47-focus-sport=marche] .ad47-sport-rank-name{color:#43deff!important}
+#ad976-palmares [data-kind=RAD]{border-top:3px solid #ffcd69}
+#ad976-palmares [data-kind=RDM]{border-top:3px solid #579eff}
+#ad976-palmares [data-kind=RDF]{border-top:3px solid #cb99ff}
+#ad976-palmares [data-kind=ADL]{border-top:3px solid #ff8c43}
+#crowns977 .ad976-crown-grid{display:flex;overflow:auto;gap:8px}
+#crowns977 .ad976-crown-rank{min-width:76px;text-align:center}
+#crowns977 svg{width:72px;height:72px}
+#view-trophies .main-dashboard-box,#view-trophies .dashboard-layout{min-width:0;max-width:100%}
+#view-trophies .ad47-next{font-size:13px;line-height:1.4;color:#a6f1dc}
+#view-trophies .ad47-collection{height:auto;overflow-wrap:anywhere}
+</style>
+<script>
+(()=>{
+const $=id=>document.getElementById(id),el=(tag,txt='',cls='')=>{let e=document.createElement(tag);e.className=cls;e.textContent=txt;return e},
+state=()=>typeof appData==='object'&&appData?appData:{},uid=()=>typeof activeUserId!=='undefined'&&activeUserId?String(activeUserId):'',
+stamp=t=>Date.parse(t.unlockedAt||t.unlocked_at||t.earnedAt||t.earned_at||t.dateUnlocked||t.obtainedAt||'')||0,
+catalog=()=>state().trophies||[],repaint=()=>window.DopamineCollectionsV947?.render(),
+fmt=x=>x.toLocaleString('fr-FR',{maximumFractionDigits:2}),
+labels=['Natation','Vélo','Course à pied','HIIT & autres sports','Marche','Compétition'],sports=['natation','velo','course','autres','marche','competition'];
+let page=0,mode=0,order=0,owner=null,cache=[],openCard,notice='';
+function navigate(n){page=n;const view=$('view-trophies');view.dataset.page977=n;document.querySelectorAll('#nav977 button').forEach((b,i)=>b.setAttribute('aria-pressed',i===n))}
+function btn(txt,fn){let b=el('button',txt,'star977');b.type='button';b.onclick=fn;return b}
+function select(items,fn){let s=el('select');items.forEach((v,i)=>s.add(new Option(v,i)));s.onchange=()=>fn(+s.value);return s}
+window.archive977=(host,all,date)=>{
+ const years=[...new Set(all.map(t=>String(date(t)).slice(0,4)).filter(x=>/^\d{4}$/.test(x)))].sort().reverse();
+ const box=el('div','','box977'),out=el('div'),choices=['Carrière',...years],a=select(choices,draw),b=select(choices,draw);
+ a.setAttribute('aria-label','Première période');b.setAttribute('aria-label','Deuxième période');b.selectedIndex=years.length>1?2:0;a.selectedIndex=years.length?1:0;
+ function draw(){out.replaceChildren();let table=el('table');for(let i=-1;i<=6;i++){let tr=el('tr');tr.append(el('th',i<0?'Trophées':labels[i]||'Total'));for(let s of [a,b]){let y=choices[s.selectedIndex];tr.append(el('td',i<0?y:all.filter(t=>(!s.selectedIndex||String(date(t)).startsWith(y))&&(i===6||sports[i]===(['hiit','muscu'].includes(t.category)?'autres':t.category))).length))}table.append(tr)}out.append(table);
+ for(let t of all.filter(t=>!a.selectedIndex||String(date(t)).startsWith(choices[a.selectedIndex])).sort((x,y)=>stamp(y)-stamp(x)))out.append(el('div',(stamp(t)?new Date(stamp(t)).toLocaleDateString('fr-FR'):'Sans date')+' · '+(t.desc||t.title||t.id)))}
+ box.append(el('strong','Comparer mes saisons'),el('p','Seuls les trophées datés figurent dans les saisons. La carrière comprend aussi les acquisitions sans date.'),a,' et ',b,out);host.replaceChildren(box);draw()
+};
+window.favs977=()=>{try{return uid()?JSON.parse(localStorage.getItem('ad977:'+uid())||'[]'):[]}catch{return []}};
+window.pin977=host=>{host.querySelector('.pins977')?.remove();const fav=catalog().filter(t=>t.unlocked&&favs977().includes(t.id));if(fav.length){let box=el('div','','box977 pins977');box.append(el('strong','★ Mes favoris sur cet appareil'));fav.forEach(t=>box.append(el('div',t.desc||t.title)));host.prepend(box)}};
+window.toggle977=b=>{if(!uid()){b.textContent='Connexion requise';return}let f=favs977(),id=b.dataset.fav977;if(f.includes(id))f=f.filter(x=>x!==id);else if(f.length<3)f.push(id);else{b.textContent='3 favoris maximum';return}localStorage.setItem('ad977:'+uid(),JSON.stringify(f));b.textContent=f.includes(id)?'★ Retirer':'☆ Épingler';if($('p54-trophies-summary'))pin977($('p54-trophies-summary'));refresh977()};
+function sample(all){let obj={all};for(let k of sports)obj[k]=all.filter(s=>k==='autres'?['hiit','muscu','autres'].includes(trophySportOf(s)):trophySportOf(s)===k);return obj}
+function track(t,r){
+ if(!t)return null;let [f,num]=t.id.split('-'),n=+num,d=t.desc,u='',goal=0,v=0;
+ const inRange=(a,b)=>n>=a&&n<=b,sum=fn=>r.reduce((x,s)=>x+fn(s),0);
+ if(n<=({VEL:32,CAP:33,NTR:32,MAR:18}[f]||0)){u='km';v=sum(trophyDistance);goal=trophyGoalUnit(d,'km')||trophyGoalUnit(d,'m')/1000}
+ else if(f==='VEL'&&inRange(36,51)||f==='CAP'&&inRange(37,57)||f==='MAR'&&inRange(26,32)){u='m D+';v=sum(trophyElevation);goal=trophyGoalUnit(d,'m')}
+ else if(f==='VEL'&&inRange(101,110)||f==='CAP'&&inRange(67,76)||f==='MAR'&&inRange(33,40)||f==='NTR'&&inRange(36,46)||f==='SPO'&&n<=20){u='h';v=sum(trophyDuration)/60;goal=trophyGoalHours(d)}
+ else if(f==='SPO'&&inRange(21,25)){goal=trophyGoalNumber(d);v=r.length;u='séances'}
+ return goal>0?{percent:Math.min(100,v/goal*100),label:fmt(v)+' / '+fmt(goal)+' '+u}:null
+}
+window.filters977=(groups,next,best,rare,open)=>{
+ if(owner!==uid()){owner=uid();mode=order=0;navigate(0);notice='';$('test977')?.remove()}
+ openCard=open;cache=groups;let data=sample(dopamineCanonicalSessionsV937(state().sessionsHistory||[]).kept.filter(trophySourceAllowed));
+ for(let g of groups){g.goal=next(g,best(g));g.track977=track(g.goal,data[g.sport]);g.score=g.track977?.percent??-1;g.latest=Math.max(0,...g.earned.map(stamp));g.rarity=rare.percentages.get((best(g)||g.goal)?.id)??101}
+ return groups.filter(g=>[true,g.earned.length>0,g.items.some(t=>!t.unlocked),g.score>=80&&g.score<100,g.items.length&&g.items.every(t=>t.unlocked)][mode]).sort((a,b)=>[0,b.score-a.score,a.rarity-b.rarity,b.latest-a.latest,a.items.filter(t=>!t.unlocked).length-b.items.filter(t=>!t.unlocked).length][order])
+};
+let verified='',pending='';
+async function verify(c){
+ const id=String(c.athleteId),key=c.owner+'|'+id;if(pending===key||!window.crypto?.subtle)return;pending=key;
+ try{const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(id));if(Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')==='3f502dccaec6c1aeabb295b1aff9339e272860578e3c444080dfb8835c3dc499'&&uid()===String(c.owner)){verified=key;refresh977()}}catch{}finally{pending=''}
+}
+window.addEventListener('dopamine:auth-changed',()=>{verified='';$('test977')?.remove();$('crowns977')?.remove();$('high977')?.remove();setTimeout(repaint,350)});
+function mine(){const c=window.DopamineStravaServer?.connectionState?.();if(!uid()||!c?.connected||String(c.owner)!==uid())return false;if(verified===uid()+'|'+c.athleteId)return true;verify(c);return false}
+function simulate(out){
+ out.replaceChildren();if(!mine())return;
+ const cleaned=dopamineCanonicalSessionsV937(state().sessionsHistory||[]),rows=cleaned.kept,official=rows.filter(trophySourceAllowed),extra=rows.filter(s=>!trophySourceAllowed(s)&&String(s.stravaAthleteId||s.stravaSummary?.athleteId||s.strava?.athleteId||'')===(verified.split('|')[1])),a=sample(official),b=sample(official.concat(extra));
+ out.append(el('p',cleaned.excluded.length+' doublon(s) écarté(s). '+extra.length+' séances Strava seules identifiées en plus. '+(rows.length-official.length-extra.length)+' exclues sans correspondance vérifiée. Aucune écriture ni attribution de récompense.'));
+ const tbl=el('table');let head=el('tr');for(let s of ['Sport','Séances','Heures','km','D+ (m)','Semaines ≥ 2 séances'])head.append(el('th',s));tbl.append(head);
+ for(let [i,k] of sports.entries()){let tr=el('tr');tr.append(el('th',labels[i]));for(let fn of [r=>r.length,r=>r.reduce((n,s)=>n+trophyDuration(s),0)/60,r=>r.reduce((n,s)=>n+trophyDistance(s),0),r=>r.reduce((n,s)=>n+trophyElevation(s),0),r=>Object.values(r.reduce((m,s)=>{let w=trophyWeekKey(s);if(w)m[w]=(m[w]||0)+1;return m},{})).filter(n=>n>=2).length])tr.append(el('td',fmt(fn(a[k]))+' → '+fmt(fn(b[k]))));tbl.append(tr)}
+ out.append(tbl);
+ const details=el('details');details.append(el('summary','Détail des séances ajoutées au test'));
+ for(const s of extra)details.append(el('p',[trophyDate(s),s.title||trophySportOf(s),fmt(trophyDuration(s))+' min',fmt(trophyDistance(s))+' km',fmt(trophyElevation(s))+' m D+'].join(' · ')));
+ out.append(details);let diff=catalog().filter(t=>!t.isSecret&&!trophyCheckById(t,a)&&trophyCheckById(t,b));out.append(el('strong',diff.length+' critères publics supplémentaires remplis'));diff.forEach(t=>out.append(el('div',t.id+' · '+t.desc+(t.unlocked?' (déjà acquis)':''))));
+}
+window.addEventListener('ad977-source',()=>{if($('nav977'))refresh977()});
+window.rare977=ok=>{notice=ok?'Rareté • part des sportifs éligibles ayant ce trophée.':'Rareté indisponible • vérifie la fonction Supabase dopamine_trophy_rarity_v947.';if($('rare977'))$('rare977').textContent=notice};
+window.refresh977=()=>{
+ let root=$('view-trophies'),main=root?.querySelector('.main-dashboard-box'),pal=$('ad47-collection-ranks'),bar=$('ad47-sport-filters');if(!main||!pal||!bar)return;
+ if(!$('nav977')){const nav=el('nav');nav.id='nav977';nav.setAttribute('aria-label','Trophées');['Palmarès','Mes trophées','Légendes','Galerie','Archives'].forEach((v,i)=>nav.append(btn(v,()=>{navigate(i);if(i===1||i===0)repaint();if(i===2)$('ad976-palmares')?.querySelector('header button')?.click()})));main.prepend(nav);
+ root.addEventListener('click',e=>{if(e.target.closest('[data-ad47-focus-sport]')){mode=0;navigate(1)}},true)}
+ navigate(page);
+ const tools=$('tools977')||el('div');tools.id='tools977';tools.replaceChildren();
+ ['Tous','Obtenus','À débloquer','Presque atteints','Complétés'].forEach((v,i)=>{let b=btn(v,()=>{mode=i;repaint()});b.setAttribute('aria-pressed',mode===i);tools.append(b)});
+ let sort=select(['Ordre sportif','Progression','Rareté','Obtention récente','Difficulté • paliers restants'],i=>{order=i;repaint()});sort.value=order;sort.setAttribute('aria-label','Trier');tools.append(sort);bar.after(tools);
+ const note=$('rare977')||el('p');note.id='rare977';note.textContent=notice||'Rareté • — si aucun taux vérifié.';tools.after(note);
+ if(mode===3)note.textContent+=' Seuil de 80 % du prochain objectif chiffrable.';
+ const holder=$('high977')||el('div','','box977');holder.id='high977';holder.replaceChildren();pal.append(holder);
+ for(let [title,items] of [['Prochains objectifs mesurables',cache.filter(g=>g.score>=0&&g.score<100).sort((a,b)=>b.score-a.score).map(g=>[g,g.goal])],['Derniers trophées datés',cache.flatMap(g=>g.earned.filter(stamp).map(t=>[g,t])).sort((a,b)=>stamp(b[1])-stamp(a[1]))]]){
+ holder.append(el('strong',title));if(!items.length)holder.append(el('p','Aucun résultat disponible.'));
+ for(let [g,t] of items.slice(0,3)){let row=el('div');let b=btn(g.label+' · '+t.desc+' · '+(t.unlocked?new Date(stamp(t)).toLocaleDateString('fr-FR'):g.track977.label),()=>openCard(g.key));b.style.cssText='white-space:normal;text-align:left;width:100%;margin:4px 0';row.append(b);holder.append(row)}}
+ pin977(holder);
+ if(!mine())$('test977')?.remove();else if($('test977')?.open)simulate($('test977').lastElementChild);
+ if(mine()&&!$('test977')){let d=el('details','','box977'),out=el('div');d.id='test977';d.append(el('summary','Test privé Strava • compteurs officiels → simulation'),out);d.ontoggle=()=>{if(d.open)simulate(out)};holder.after(d)}
+};
+document.addEventListener('DOMContentLoaded',()=>{setTimeout(()=>{refresh977();const main=$('view-trophies').querySelector('.main-dashboard-box');if($('nav977'))main.prepend($('nav977'))},800)});
+addEventListener('pageshow',()=>{if($('nav977'))refresh977()});
+})();
+</script>
+
+<main id="view-trophies" class="app-page hidden">
       <section class="dashboard-layout">
         <div class="main-dashboard-box">
           <div class="card-title-flex">
@@ -7330,12 +7435,12 @@ function isSameCalendarDay(d1, d2) {
     function trophyComKind(s){return trophyText([s?.eventKind,s?.competitionDetails?.kind,s?.competitionDetails?.type,s?.format,s?.title,s?.competitionDetails?.title].filter(Boolean).join(' '));}
     function trophyComFormat(s){return trophyText(s?.competitionDetails?.format || s?.format || '').toUpperCase();}
     function trophyComRows(){return trophyRows('competition');}
-    function trophyCheckById(t){
+    function trophyCheckById(t, sample977=null){
       const match=/^(NTR|VEL|CAP|MAR|SPO|COM)-(\d{3})$/.exec(String(t?.id||''));
       if(!match || t.isSecret)return false;
       const fam=match[1],id=Number(match[2]),desc=trophyText(t.desc);
       const sport={NTR:'natation',VEL:'velo',CAP:'course',MAR:'marche',SPO:'autres',COM:'competition'}[fam];
-      const rows=trophyRows(sport);if(!rows.length)return false;
+      const rows=sample977 ? sample977[sport] : trophyRows(sport);if(!rows.length)return false;
       const first=trophyGoalNumber(desc),km=trophyGoalUnit(desc,'km'),meters=trophyGoalUnit(desc,'m'),hours=trophyGoalHours(desc);
       const sum=(m,selected=rows)=>selected.reduce((n,s)=>n+m(s),0);
       const hit=(m,limit,selected=rows)=>selected.some(s=>m(s)>=limit);
@@ -7428,18 +7533,18 @@ function isSameCalendarDay(d1, d2) {
         if(id<=39){const sub=['hiit','football','basket','tennis','padel','badminton','handball','rugby','escalade','ski','boxe','muscu','equitation','autres'][id-26];return rows.some(s=>sub==='ski'?['ski','snowboard'].includes(trophySubtype(s)):trophySubtype(s)===sub);}
         if(id<=47){const sub=id<=41?'muscu':id<=43?'racket':id<=45?'team':'climb-ski';return hours>0 && sum(trophyDuration,rows.filter(s=>trophyMatchesSubtype(s,sub)))>=hours*60;}
         if(id<=51){const byMonth=new Map();rows.forEach(s=>{const k=trophyMonthKey(s);if(!k)return;const x=byMonth.get(k)||new Set();x.add(trophySubtype(s));byMonth.set(k,x);});const qualifying=[...byMonth.values()].filter(x=>x.size>=2).length;const needed=id===48?1:id===49?3:id===50?6:12;return needed>0&&qualifying>=needed;}
-        if(id<=59){const all=typeof dopamineCanonicalSessionsV937==='function'?dopamineCanonicalSessionsV937(appData.sessionsHistory||[]).kept:(appData.sessionsHistory||[]);const kinds=new Set(all.filter(trophySourceAllowed).map(s=>['hiit','muscu','autres'].includes(trophySportOf(s))?trophySubtype(s):trophySportOf(s)).filter(Boolean));return kinds.size>=first;}
+        if(id<=59){const all=sample977?.all || (typeof dopamineCanonicalSessionsV937==='function'?dopamineCanonicalSessionsV937(appData.sessionsHistory||[]).kept:(appData.sessionsHistory||[]));const kinds=new Set(all.filter(s=>sample977||trophySourceAllowed(s)).map(s=>['hiit','muscu','autres'].includes(trophySportOf(s))?trophySubtype(s):trophySportOf(s)).filter(Boolean));return kinds.size>=first;}
         if(id===60)return false; // Requires a full verified multi-sport year.
         if(id<=65)return count(s=>trophyRpe(s)>=8)>=first;
         if(id<=69)return count(s=>trophyRpe(s)>=10)>=first;
         if(id<=73)return count(s=>trophyBpm(s)>150)>=first;
         if(id<=77)return count(s=>trophyDuration(s)>90)>=first;
-        if(id===78){const endurance=typeof dopamineCanonicalSessionsV937==='function'?dopamineCanonicalSessionsV937(appData.sessionsHistory||[]).kept:(appData.sessionsHistory||[]);const weeks=new Set(endurance.filter(s=>trophySourceAllowed(s)&&['course','velo','natation','marche'].includes(trophySportOf(s))).map(trophyWeekKey));return [...new Set(rows.map(trophyWeekKey))].filter(k=>k&&weeks.has(k)).length>=5;}
+        if(id===78){const endurance=sample977?.all || (typeof dopamineCanonicalSessionsV937==='function'?dopamineCanonicalSessionsV937(appData.sessionsHistory||[]).kept:(appData.sessionsHistory||[]));const weeks=new Set(endurance.filter(s=>(sample977||trophySourceAllowed(s))&&['course','velo','natation','marche'].includes(trophySportOf(s))).map(trophyWeekKey));return [...new Set(rows.map(trophyWeekKey))].filter(k=>k&&weeks.has(k)).length>=5;}
         if(id===79)return [...trophyGrouped(rows,trophyWeekKey).values()].some(n=>n>=3);
         if(id===80)return rows.length>=100;
       }
       if(fam==='COM'){
-        const cr=trophyComRows();
+        const cr=sample977?rows:trophyComRows();
         const tri=cr.filter(s=>/triathlon/.test(trophyComKind(s)));
         const dual=cr.filter(s=>/duathlon/.test(trophyComKind(s)));
         if(id<=6){const format=['XS','S','M','L','XL','XXL'][id-1];return tri.some(s=>trophyComFormat(s)===format);}
@@ -18051,7 +18156,7 @@ const oldRace=window.race812Open;window.race812Open=function(c){oldRace(c);const
     const list=Array.isArray(window.appData?.trophies)?window.appData.trophies:[];
     const unlocked=list.filter(x=>x && x.unlocked===true),total=list.length;
     root.innerHTML='<section class="p50-card"><div class="p50-section-heading"><div><h3>Mes trophées Dopamine</h3><p class="p50-muted">Les trophées réellement enregistrés dans ton compte, sans compter deux fois une activité.</p></div><span class="p50-chip">'+unlocked.length+' / '+total+'</span></div><div class="p54-trophy-grid"></div><div class="p50-card-actions"><button type="button" id="p54-all-trophies" class="p50-button p50-button-primary">Voir tous mes trophées</button></div></section>';
-    const grid=root.querySelector('.p54-trophy-grid');
+    const grid=root.querySelector('.p54-trophy-grid');window.pin977(root);
     (unlocked.length?unlocked.slice(0,12):[]).forEach(item=>{
       const card=document.createElement('article');card.className='p54-trophy-entry';
       const icon=document.createElement('i');icon.className='fa-solid fa-trophy';icon.setAttribute('aria-hidden','true');card.append(icon);
@@ -32461,12 +32566,18 @@ function renderQuests(){
  {type:'minutes',goal:120,name:'Bouger 120 minutes, tous sports confondus',alts:[{type:'km',goal:12},{type:'sessions',goal:3}]},
  {type:'sessions',goal:3,name:'Réaliser trois séances cette semaine',alts:[{type:'minutes',goal:150},{type:'km',goal:20}]}
  ];
- for(const id of ['ad32-quest-home','ad32-trophy-quests']){
+ for(const id of ['ad32-quest-home']){
   const host=$(id);if(!host)continue;host.replaceChildren();const head=make('div','ad32-panel-head');
   const end=plusDays(fromIso(week),6);head.innerHTML=`<div><h3>Quêtes Flash de la semaine</h3><small>Du ${esc(fromIso(week).toLocaleDateString('fr-FR',{day:'numeric',month:'long'}))} au ${esc(end.toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'}))} · 1 changement personnel / semaine</small></div>`;
   host.append(head);const cards=make('div','ad32-quest-grid ad38-quest-grid');
   q.personal.forEach((v,i)=>questCard(cards,'Quête personnelle '+(i+1),v,questProgress(v.type,week),week,true,i));
   commons.forEach((v,i)=>questCard(cards,'Quête commune '+(i+1),v,questProgress(v.type,week),week,false,i));host.append(cards);
+ const wins=questData().perfectWeeks977||[],ok=q.personal.length===2&&[...q.personal,...commons].every(v=>questProgress(v.type,week)>=v.goal||v.alts?.some(a=>questProgress(a.type,week)>=a.goal));
+ if(ok&&!wins.includes(week)){questData().perfectWeeks977=[...wins,week];save()}
+ const known=new Set(questData().perfectWeeks977||[]);let streak=0;
+ for(let d=plusDays(fromIso(week),ok?0:-7);known.has(weekId(d))&&streak<known.size;d=plusDays(d,-7))streak++;
+ head.append(make('small','ad32-secondary','Série • '+streak+' semaine(s) à 4/4 depuis le début du suivi'));
+
  }
  const personal=q.personal[0], oldTitle=$('quest-title-text'),oldText=$('quest-desc-text'),oldProgress=$('quest-progress-text'),oldBar=$('quest-bar');
  if(oldTitle)oldTitle.textContent='Quête Flash personnelle';if(oldText)oldText.textContent=personal.name;
@@ -32475,7 +32586,7 @@ function renderQuests(){
 }
 
 const RANKS=[['Bois','#9a7958'],['Bronze','#a76f44'],['Cuivre','#c98359'],['Argent','#bbcbd7'],['Or','#e9bb55'],['Platine','#d1e1ea'],['Saphir','#4f9fe6'],['Diamant','#b1edff'],['\u00c9lite','#a78bfa'],['L\u00e9gendaire','#f6a054'],['Mythique','#ffcb65']];
-function renderGallery(){const host=$('ad32-rank-gallery');if(!host)return;host.replaceChildren();for(let i=0;i<RANKS.length;i++){const [name,color]=RANKS[i],btn=make('button','ad32-rank'+(i>=6?' ornate':'')+(i===0?' active':''));btn.type='button';btn.style.setProperty('--rank',color);btn.setAttribute('aria-pressed',String(i===0));btn.innerHTML=`<span class="ad32-medal"><i class="fa-solid fa-medal" aria-hidden="true"></i><b>${i+1}</b></span><strong>${name}</strong>`;btn.onclick=()=>{for(const other of host.querySelectorAll('button')){other.classList.remove('active');other.setAttribute('aria-pressed','false');}btn.classList.add('active');btn.setAttribute('aria-pressed','true');const info=$('ad32-rank-info');if(info)info.textContent=name+' : visuel de rang. Ton rang effectivement gagn\u00e9 reste li\u00e9 aux XP et aux crit\u00e8res v\u00e9rifi\u00e9s, sans attribution fictive.';};host.append(btn);}}
+function renderGallery(){const host=$('ad32-rank-gallery');if(!host)return;host.replaceChildren();for(let i=0;i<RANKS.length;i++){const [name,color]=RANKS[i],btn=make('button','ad32-rank'+(i>=6?' ornate':'')+(i===0?' active':''));btn.type='button';btn.style.setProperty('--rank',color);btn.setAttribute('aria-pressed',String(i===0));btn.innerHTML=`<span class="ad32-medal"><i class="fa-solid fa-medal" aria-hidden="true"></i><b>${i+1}</b></span><strong>${name}</strong>`;btn.onclick=()=>{for(const other of host.querySelectorAll('button')){other.classList.remove('active');other.setAttribute('aria-pressed','false');}btn.classList.add('active');btn.setAttribute('aria-pressed','true');const info=$('ad32-rank-info');if(info)info.textContent=name+' • '+(i===0?'dès le premier progrès':i===10?'95 % et au plus 3 objectifs principaux restants':('à partir de '+[0,10,20,30,45,60,70,80,88,94][i]+' %'))+' · Consulter la galerie ne donne aucun XP.';};host.append(btn);}}
 function renderSeasons(){
  const el=$('ad32-season-body');if(!el)return;
  const store=data(),official=Array.isArray(store.trophies)?store.trophies:[],legacy=Array.isArray(store.trophyLegacyArchive)?store.trophyLegacyArchive:[];
@@ -32487,10 +32598,10 @@ function renderSeasons(){
  const archives={};for(const t of dated){const y=String(stamp(t)).slice(0,4);(archives[y]??=[]).push(t);}
  const years=Object.entries(archives).sort((a,b)=>b[0].localeCompare(a[0]));
  const xp=store.xpRecalcSummary;
- el.innerHTML=`<div class="ad32-summary-strip"><div><small>Obtenus dans le catalogue</small><b>${earned.length} / ${official.length}</b></div><div><small>Archives hors catalogue</small><b>${past.length}</b></div><div><small>Obtenus en ${year} (datés)</small><b>${annual.length}</b></div><div><small>Dates connues</small><b>${dated.length}</b></div></div>${years.length?'<div class="ad32-archive-list">'+years.map(([year,ts])=>`<div><strong>Archives ${year}</strong><span>${ts.length} trophée(s) daté(s)</span></div>`).join('')+'</div>':'<p class="ad32-secondary">Aucune date d’obtention connue : aucune archive annuelle fictive.</p>'}<p class="ad32-secondary">Les trophées historiques ne sont pas ajoutés une deuxième fois au catalogue actuel. Dates absentes et rareté communautaire : non inventées.${xp?.version?' Activités : '+xp.sessionCount+', doublons XP exclus : '+xp.duplicates+'.':''}</p>`;
+ window.archive977(el,all,stamp);
 }
 root.DopamineTrophiesV937=Object.freeze({refresh:renderSeasons});
-function mountTrophies(){const view=$('view-trophies');if(!view)return;const content=view.querySelector('.main-dashboard-box');if(!content)return;const panel=make('section','ad32-trophy-head');panel.innerHTML='<div class="ad32-panel-head"><div><span class="ad32-quest-kicker">GALERIE DOPAMINE</span><h2>Les 11 rangs et m\u00e9daillons</h2><p class="ad32-secondary">Galerie de styles de Bois \u00e0 Mythique. Le classement personnel et les troph\u00e9es existants sont conserv\u00e9s plus bas.</p></div></div><div id="ad32-rank-gallery" class="ad32-ranks"></div><p id="ad32-rank-info" class="ad32-secondary">S\u00e9lectionne un m\u00e9daillon pour consulter son rang.</p><div id="ad32-trophy-quests" class="ad32-quest-area"></div><div id="ad32-season-body" class="ad32-panel"></div>';
+function mountTrophies(){const view=$('view-trophies');if(!view)return;const content=view.querySelector('.main-dashboard-box');if(!content)return;const panel=make('section','ad32-trophy-head');panel.innerHTML='<div class="ad32-panel-head"><div><span class="ad32-quest-kicker">GALERIE DOPAMINE</span><h2>Les 11 rangs et m\u00e9daillons</h2><p class="ad32-secondary">Galerie de styles de Bois \u00e0 Mythique. La galerie ne rapporte pas d’XP.</p></div></div><div id="ad32-rank-gallery" class="ad32-ranks"></div><p id="ad32-rank-info" class="ad32-secondary">S\u00e9lectionne un m\u00e9daillon pour consulter son rang.</p><div id="ad32-trophy-quests" class="ad32-quest-area"></div><div id="ad32-season-body" class="ad32-panel"></div>';
  content.prepend(panel);renderGallery();renderSeasons();renderQuests();const filter=$('trophy-filter');if(filter&& !filter.querySelector('option[value="all"]')){ /* preserve historical options */ }
 }
 function guardEdit(){const modal=$('edit-session-modal');if(!modal)return;let dirty=false;modal.addEventListener('input',e=>{if(e.target.matches('input,textarea,select')&&modal.style.display!=='none')dirty=true;},true);modal.addEventListener('change',e=>{if(e.target.matches('input,textarea,select')&&modal.style.display!=='none')dirty=true;},true);
@@ -36542,10 +36653,10 @@ const sportDefs=[
  ['distance','Distance cumulée','fa-route',[1,32]],['grande','Grandes sorties','fa-bicycle',[33,35]],['deniv','Dénivelé','fa-mountain',[36,56]],['montagne','Cols et montagne','fa-mountain-sun',[57,65]],['puissance','Vitesse et puissance','fa-gauge-high',[66,80]],['terrain','Terrains et home-trainer','fa-road',[81,100]],['temps','Temps cumulé','fa-stopwatch',[101,110]],['regularite','Régularité','fa-calendar-check',[111,120]]]},
  {key:'course',name:'Course à pied',icon:'fa-person-running',color:'#4eda9b',prefix:'CAP',families:[
  ['distance','Distance cumulée','fa-person-running',[1,33]],['emblematique','Distances emblématiques','fa-flag-checkered',[34,36]],['deniv','Dénivelé','fa-mountain',[37,66]],['temps','Durée de course','fa-stopwatch',[67,82]],['route','Route et tapis','fa-road',[87,89,96,98]],['trail','Sentiers et montagne','fa-tree',[90,95]],['meteo','Météo','fa-cloud-sun-rain',[99,101]],['regularite','Séances et régularité','fa-calendar-check',[83,86,102,120]]]},
- {key:'marche',name:'Marche',icon:'fa-person-walking',color:'#38ced1',prefix:'MAR',families:[
- ['distance','Distance cumulée','fa-shoe-prints',[1,18]],['grande','Grandes marches','fa-person-hiking',[19,25]],['deniv','Dénivelé','fa-mountain',[26,32]],['temps','Durée de marche','fa-hourglass-half',[33,44]],['nombre','Nombre de séances','fa-shoe-prints',[45,48]],['regularite','Régularité','fa-calendar-check',[49,60]]]},
  {key:'autres',name:'HIIT & autres sports',icon:'fa-bolt',color:'#c494f4',prefix:'SPO',families:[
  ['temps','Temps d’activité','fa-hourglass-half',[1,20]],['nombre','Nombre de séances','fa-list-check',[21,25,80,80]],['decouverte','Découverte des sports','fa-person-circle-plus',[26,39]],['heures','Heures par sport','fa-clock',[40,47]],['diversite','Diversité sportive','fa-shapes',[48,60]],['intensite','Intensité','fa-bolt',[61,73]],['longue','Séances longues et combinées','fa-dumbbell',[74,79]]]},
+ {key:'marche',name:'Marche',icon:'fa-person-walking',color:'#43deff',prefix:'MAR',families:[
+ ['distance','Distance cumulée','fa-shoe-prints',[1,18]],['grande','Grandes marches','fa-person-hiking',[19,25]],['deniv','Dénivelé','fa-mountain',[26,32]],['temps','Durée de marche','fa-hourglass-half',[33,44]],['nombre','Nombre de séances','fa-shoe-prints',[45,48]],['regularite','Régularité','fa-calendar-check',[49,60]]]},
  {key:'competition',name:'Compétition',icon:'fa-flag-checkered',color:'#f0808e',prefix:'COM',families:[
  ['formats','Formats triathlon et duathlon','fa-person-swimming',[1,7]],['triathlons','Triathlons répétés','fa-medal',[8,16]],['variete','Variété des épreuves','fa-ranking-star',[17,30]],['courses','Courses officielles','fa-flag-checkered',[31,42,45,50]],['progres','Progrès personnels','fa-stopwatch',[43,44]],['nombre','Nombre de compétitions','fa-trophy',[51,70]]]}];
 const secretFams={
@@ -36784,16 +36895,16 @@ function nextOf(group,best){const sorted=group.items.slice().sort((a,b)=>(Number
  return sorted.slice(index+1).find(t=>!t.unlocked&&!isOptionalTrophy(t))||sorted.find(t=>!t.unlocked&&!isOptionalTrophy(t))||null;
 }
 const rarity={owner:'',loaded:false,percentages:new Map(),busy:false,lastAt:0,missingRpc:false};
-function rarityText(id){if(!id)return 'Rareté après obtention';if(!rarity.loaded)return 'Rareté non disponible';const pct=rarity.percentages.get(String(id));return Number.isFinite(pct)?`${pct.toLocaleString('fr-FR',{maximumFractionDigits:1})} %`:'Rareté non disponible';}
-function applyRarity(){for(const el of doc.querySelectorAll('[data-ad47-rarity-id]')){const id=el.dataset.ad47RarityId;const pct=rarity.percentages.get(id);if(Number.isFinite(pct)){el.innerHTML=`<strong>${pct.toLocaleString('fr-FR',{maximumFractionDigits:1})} %</strong> des sportifs éligibles`;el.dataset.state='available';}else{el.textContent=id?'Rareté non disponible':'Rareté après obtention';el.dataset.state='missing';}}}
+function rarityText(id){if(!id)return 'Rareté après obtention';if(!rarity.loaded)return '—';const pct=rarity.percentages.get(String(id));return Number.isFinite(pct)?`${pct.toLocaleString('fr-FR',{maximumFractionDigits:1})} %`:'—';}
+function applyRarity(){for(const el of doc.querySelectorAll('[data-ad47-rarity-id]')){const id=el.dataset.ad47RarityId;const pct=rarity.percentages.get(id);if(Number.isFinite(pct)){el.innerHTML=`<strong>${pct.toLocaleString('fr-FR',{maximumFractionDigits:1})} %</strong> des sportifs éligibles`;el.dataset.state='available';}else{el.textContent=id?'—':'Rareté après obtention';el.dataset.state='missing';}}}
 async function loadRarities(force=false){const owner=account();if(owner==='guest'||typeof supabaseClient==='undefined'||!supabaseClient||!supabaseClient.rpc)return;
  if(rarity.owner!==owner){rarity.owner=owner;rarity.loaded=false;rarity.percentages.clear();rarity.lastAt=0;rarity.missingRpc=false;}
  if(rarity.busy||(!force&&(rarity.missingRpc||Date.now()-rarity.lastAt<10*60*1000)))return;
  rarity.busy=true;const ids=getCatalogue().filter(t=>!t.isSecret||t.unlocked).map(t=>String(t.id));
- try{const response=await supabaseClient.rpc('dopamine_trophy_rarity_v947',{p_trophy_ids:ids});if(account()!==owner)return;if(response.error){rarity.missingRpc=true;console.info('[T27] Rareté communautaire indisponible : exécuter le SQL V9.47 dans Supabase si nécessaire.');return;}
- rarity.percentages.clear();for(const r of Array.isArray(response.data)?response.data:[]){const num=Number(r.percentage);if(r.trophy_id&&r.percentage!==null&&Number.isFinite(num)&&num>=0&&num<=100)rarity.percentages.set(String(r.trophy_id),num);}
+ try{const response=await supabaseClient.rpc('dopamine_trophy_rarity_v947',{p_trophy_ids:ids});if(account()!==owner)return;if(response.error){rarity.missingRpc=true;window.rare977?.(false);console.info('[T27] Rareté communautaire indisponible : exécuter le SQL V9.47 dans Supabase si nécessaire.');return;}
+ rarity.percentages.clear();for(const r of Array.isArray(response.data)?response.data:[]){const num=Number(r.percentage);if(r.trophy_id&&r.percentage!==null&&Number.isFinite(num)&&num>=0&&num<=100)rarity.percentages.set(String(r.trophy_id),num);}window.rare977?.(rarity.percentages.size>0);
  rarity.loaded=true;rarity.lastAt=Date.now();applyRarity();
- }catch(err){console.info('[T27] Données de rareté indisponibles.',err?.message||err);}finally{rarity.busy=false;}
+ }catch(err){window.rare977?.(false);console.info('[T27] Données de rareté indisponibles.',err?.message||err);}finally{rarity.busy=false;}
 }
 const filterSports=[{key:'all',name:'Toutes',icon:'fa-layer-group'},...sportDefs.map(s=>({key:s.key,name:s.name,icon:s.icon}))];
 let inRender=false,lastRanks=null,lastRankAccount='',rankCheckEnabled=false;
@@ -36803,9 +36914,9 @@ function updateRankOverview(){
   const xpLevel=Number(data()?.level)||1;
   main.innerHTML=`<div class="ad47-general-medal">${medal(general.index,'fa-trophy',`Rang général : ${general.name}`)}</div>
    <div class="ad47-general-info"><div class="ad47-general-eyebrow">TON RANG GÉNÉRAL · 6 DISCIPLINES</div>
-     <h3>${esc(general.name)}</h3><div class="ad47-general-description">Progression calculée en équilibrant les six sports</div>
+     <h3>${esc(general.name)}</h3><div class="ad47-general-description">Moyenne des 6 disciplines, hors défis facultatifs</div>
      <div class="ad47-general-track" role="progressbar" aria-label="Progression générale des collections sportives" aria-valuenow="${Math.round(general.percent)}" aria-valuemin="0" aria-valuemax="100"><span style="width:${general.percent}%"></span></div>
-     <span class="ad47-general-note">Rang de collection distinct du niveau XP actuel</span></div>
+     <span class="ad47-general-note">${general.index<0?'Bois dès le premier objectif principal':general.index===10?'Rang maximal':('Prochain rang • '+tierNames[general.index+1]+' à '+[0,10,20,30,45,60,70,80,88,94,95][general.index+1]+' %'+(general.index===9?' et 3 objectifs principaux restants au maximum':''))}</span></div>
    <div class="ad47-general-numbers"><strong>${general.done}<small> / ${general.total}</small></strong><span>trophées obtenus</span><strong>${Math.round(general.percent)} %</strong><span>progression générale</span><span class="ad47-xp-note">XP · Niveau ${xpLevel}</span></div>`;
  }
  const grid=$('ad47-ranks-by-sport');if(grid)grid.innerHTML=sportDefs.map(s=>{
@@ -36839,17 +36950,17 @@ function render(){const host=$('trophies-grid-container');if(!host||inRender)ret
   filterBar.innerHTML=filterSports.map(s=>`<button type="button" data-ad47-sport="${s.key}" class="${actual===s.key?'is-active':''}" aria-pressed="${actual===s.key}"><i class="fa-solid ${s.icon}" aria-hidden="true"></i>${esc(s.name)}</button>`).join('');
   filterBar.querySelectorAll('[data-ad47-sport]').forEach(btn=>btn.addEventListener('click',()=>{const sel=$('trophy-filter');if(sel){sel.value=btn.dataset.ad47Sport==='autres'?'hiit-all':btn.dataset.ad47Sport;}render();}));
   let number=$('ad47-collections-count');if(!number){number=doc.createElement('p');number.id='ad47-collections-count';host.parentElement?.insertBefore(number,host);}
-  const shown=groups.filter(g=>{const e=g.earned.length;return actual==='all'||(actual==='unlocked'&&e>0)||(actual==='locked'&&g.items.some(t=>!t.unlocked))||(actual===g.sport);});
+  const shown=window.filters977(groups,nextOf,bestOf,rarity,openDetail).filter(g=>{const e=g.earned.length;return actual==='all'||(actual==='unlocked'&&e>0)||(actual==='locked'&&g.items.some(t=>!t.unlocked))||(actual===g.sport);});
   if(number)number.textContent=`${shown.length} collection${shown.length>1?'s':''} affichée${shown.length>1?'s':''} · Chaque carte montre le dernier palier gagné, puis le prochain objectif. Les anciens paliers restent acquis sans occuper une carte.`;
   host.innerHTML=shown.map(g=>{
    const done=g.items.filter(t=>t.unlocked).length,secretCount=g.secrets.length,total=g.items.length,best=bestOf(g),next=nextOf(g,best),p=completionTier(ordinaryItems(g.items).filter(t=>t.unlocked).length,ordinaryItems(g.items).length),latest=best||null;
    const body=latest?esc(latest.desc||latest.title):'Premier palier à conquérir';
    const goal=next?`Ensuite : ${esc(next.desc||next.title)}`:(done===total&&total>0?'Collection publique complète':'Aucun nouveau palier identifié');
    const rare=(latest||next)?`<span class="ad47-rarity" data-ad47-rarity-id="${esc((latest||next).id)}">${esc(rarityText((latest||next).id))}</span>`:'<span class="ad47-rarity">Rareté non disponible</span>';
-   return `<article class="ad47-collection ${done?'is-earned':'is-locked'}" style="--ad47-sport:${g.color}" data-ad47-collection="${esc(g.key)}" tabindex="0" role="button" aria-label="Voir la collection ${esc(g.title)} en ${esc(g.label)}"><div class="ad47-medal-slot">${medal(p.index,g.icon,`Médaillon de collection ${p.name}`)}<small>${esc(p.name)}</small></div><div class="ad47-collection-main"><span class="ad47-kicker"><i class="fa-solid ${g.iconSport}" aria-hidden="true"></i> ${esc(g.label)}</span><h4>${esc(g.title)}</h4><div class="ad47-best">${body}</div><div class="ad47-meta">${done} / ${total} trophées publics${secretCount?` · ${secretCount} secret${secretCount>1?'s':''} découvert${secretCount>1?'s':''}`:''}</div><div class="ad47-next">${goal}</div></div><div class="ad47-footer"><div class="ad47-collection-count">Progression ${Math.round(p.percent)} %</div>${rare}<div class="ad47-progress-track" aria-hidden="true"><span style="width:${p.percent}%"></span></div></div></article>`;
+   return `<article class="ad47-collection ${done?'is-earned':'is-locked'}" style="--ad47-sport:${g.color}" data-ad47-collection="${esc(g.key)}" tabindex="0" role="button" aria-label="Voir la collection ${esc(g.title)} en ${esc(g.label)}"><div class="ad47-medal-slot">${medal(p.index,g.icon,`Médaillon de collection ${p.name}`)}<small>${esc(p.name)}</small></div><div class="ad47-collection-main"><span class="ad47-kicker"><i class="fa-solid ${g.iconSport}" aria-hidden="true"></i> ${esc(g.label)}</span><h4>${esc(g.title)}</h4><div class="ad47-best">${body}</div><div class="ad47-meta">${done} / ${total} trophées publics${secretCount?` · ${secretCount} secret${secretCount>1?'s':''} découvert${secretCount>1?'s':''}`:''}</div><div class="ad47-next">${goal}</div></div><div class="ad47-footer"><div class="ad47-collection-count">${esc(g.track977?.label||("Paliers "+Math.round(p.percent)+" %"))}</div>${rare}<div class="ad47-progress-track" aria-hidden="true"><span style="width:${g.track977?.percent??p.percent}%"></span></div></div></article>`;
   }).join('')||'<p class="ad47-detail-summary">Aucune collection ne correspond à ce filtre.</p>';
-  host.querySelectorAll('[data-ad47-collection]').forEach(card=>{const open=()=>openDetail(card.dataset.ad47Collection);card.addEventListener('click',open);card.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}});});
-  updateRankOverview();rankCheckEnabled=true;try{root.DopamineTrophiesV937?.refresh?.();}catch(_){ }
+  host.querySelectorAll('[data-ad47-collection]').forEach(card=>{const open=()=>{openDetail(card.dataset.ad47Collection);const filter=$('tools977')?.querySelector('[aria-pressed=true]')?.textContent;if(filter==='À débloquer'||filter==='Presque atteints'||filter==='Obtenus')$('ad47-trophy-detail')?.querySelector('[data-ad974-trophy-filter="'+(filter==='Obtenus'?'earned':'remaining')+'"]')?.click()};card.addEventListener('click',open);card.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}});});
+  updateRankOverview();window.refresh977();rankCheckEnabled=true;try{root.DopamineTrophiesV937?.refresh?.();}catch(_){ }
   if(account()!=='guest'&&!rarity.loaded&&!rarity.busy&&!rarity.missingRpc)loadRarities();
  }finally{inRender=false;}
 }
@@ -36859,7 +36970,7 @@ function openDetail(key){
  const date=t=>{const stamp=t?.unlockedAt||t?.unlocked_at||t?.earnedAt||t?.earned_at||t?.dateUnlocked||t?.obtainedAt;if(!stamp)return '';const d=new Date(stamp);return Number.isNaN(d.getTime())?'':' · '+d.toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'numeric'});};
  const optional=list.items.filter(isOptionalTrophy);
  const sorted=list.items.slice().sort((a,b)=>{const ap=isOptionalTrophy(a)?1:0,bp=isOptionalTrophy(b)?1:0;if(ap!==bp)return ap-bp;const anum=Number(String(a.id).split('-').pop())||0,bnum=Number(String(b.id).split('-').pop())||0;return anum-bnum;});
- const row=t=>`<div class="ad974-trophy-row ${t.unlocked?'ad974-earned':'ad974-locked'}" data-ad974-state="${t.unlocked?'earned':'remaining'}"><span class="ad974-trophy-symbol" aria-hidden="true">${t.unlocked?'✓':'○'}</span><div class="ad974-trophy-copy"><strong>${esc(t.desc||t.title||t.id)}</strong><small>${esc(t.id)}${t.unlocked?' · Obtenu'+esc(date(t)):' · À débloquer'}${isOptionalTrophy(t)?' · Défi facultatif':''}</small></div><span class="ad974-rarity" data-ad47-rarity-id="${esc(t.id)}">${esc(rarityText(t.id))}</span></div>`;
+ const row=t=>`<div class="ad974-trophy-row ${t.unlocked?'ad974-earned':'ad974-locked'}" data-ad974-state="${t.unlocked?'earned':'remaining'}"><span class="ad974-trophy-symbol" aria-hidden="true">${t.unlocked?'✓':'○'}</span><div class="ad974-trophy-copy"><strong>${esc(t.desc||t.title||t.id)}</strong><small>${esc(t.id)}${t.unlocked?' · Obtenu'+esc(date(t)):' · À débloquer'}${isOptionalTrophy(t)?' · Défi facultatif':''}</small>${t.unlocked?'<button type="button" class="star977" data-fav977="'+esc(t.id)+'">'+(window.favs977().includes(t.id)?'★ Retirer':'☆ Épingler')+'</button>':''}</div><span class="ad974-rarity" data-ad47-rarity-id="${esc(t.id)}">${esc(rarityText(t.id))}</span></div>`;
  dlg.innerHTML=`<div class="ad47-detail-body ad974-trophy-detail">
  <header class="ad974-dialog-head"><span class="ad974-trophy-kicker">${esc(family.label)} · ${esc(family.title)}</span><button type="button" class="ad974-modal-x" data-close aria-label="Fermer">×</button></header>
  <div class="ad47-detail-top">${medal(tier.index,family.icon,`Médaillon ${tier.name}`)}<div><h3>${esc(family.title)}</h3><span class="ad47-detail-summary">${done} / ${total} objectifs obtenus · Rang ${esc(tier.name)}</span><p class="ad974-detail-sub">${coreDone} / ${ordinary.length} objectifs de progression · ${Math.round(tier.percent)} %</p></div></div>
@@ -36869,7 +36980,8 @@ function openDetail(key){
  <div class="ad974-trophy-list" role="list" aria-label="Objectifs, états et pourcentages de rareté">${sorted.map(row).join('')}</div>
  <footer class="ad974-trophy-footer">Rareté : pourcentage des sportifs éligibles possédant le trophée, selon la fonction Supabase. Non disponible si la base ne renvoie pas ce chiffre.</footer>
  </div>`;
- dlg.querySelector('[data-close]')?.addEventListener('click',()=>dlg.close());
+ dlg.querySelector('[data-close]')?.addEventListener('click',()=>dlg.close()); 
+ dlg.querySelectorAll('[data-fav977]').forEach(b=>b.onclick=()=>window.toggle977(b));
  dlg.querySelectorAll('[data-ad974-trophy-filter]').forEach(button=>button.addEventListener('click',()=>{
   const value=button.dataset.ad974TrophyFilter;for(const b of dlg.querySelectorAll('[data-ad974-trophy-filter]'))b.classList.toggle('is-active',b===button);
   for(const row of dlg.querySelectorAll('[data-ad974-state]'))row.hidden=value!=='all'&&row.dataset.ad974State!==value;
@@ -40001,7 +40113,7 @@ if(D.readyState==='loading'){D.addEventListener('DOMContentLoaded',init,{once:tr
 #ad976-palmares .ad976-tabs{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin-bottom:12px}
 #ad976-palmares button{font:inherit;cursor:pointer;border:1px solid #557991;background:#1a3b51;color:#f5fbff;border-radius:9px;padding:8px 11px;font-size:.79rem;min-height:37px}
 #ad976-palmares .ad976-tabs button[aria-pressed=true]{background:#9e541c;border-color:#ffc27e;color:#fff;box-shadow:0 0 0 1px #ffc27e44}
-#ad976-palmares .ad976-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+#ad976-palmares .ad976-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 #ad976-palmares .ad976-card{background:#122c42;border:1px solid #47667b;border-radius:12px;padding:12px;min-width:0;display:grid;gap:6px;align-content:start}
 #ad976-palmares .ad976-card-top{display:flex;align-items:center;gap:9px}
 #ad976-palmares .ad976-card-icon{height:60px;width:60px;flex-shrink:0;object-fit:cover;border-radius:50%;border:1px solid #7e8e91}
@@ -40094,15 +40206,20 @@ function crownSVG(tier,color){const t=Math.max(1,Math.min(11,int(tier)||1));cons
 function showMessage(host,text){host.replaceChildren(make('p','ad976-loading',text));}
 function mountPalmares(){const root=$('view-trophies');if(!root)return null;let panel=$('ad976-palmares');if(panel)return panel;const parent=root.querySelector('.main-dashboard-box');if(!parent)return null;
  panel=make('section');panel.id='ad976-palmares';panel.setAttribute('aria-label','Palmarès des titres sur les segments');
- const head=make('header','ad976-heading');const left=make('div');left.append(make('h3',null,'⚡ Légendes des segments Dopamine'),make('p',null,'RAD · RDM · RDF · ADL — titres actuels, conquêtes conservées et reconquêtes.'));head.append(left);const refresh=make('button',null,'Actualiser');refresh.type='button';refresh.onclick=renderPalmares;head.append(refresh);panel.append(head);
+ const head=make('header','ad976-heading');const left=make('div');left.append(make('h3',null,'⚡ Légendes des segments Dopamine'),make('p',null,'titres actuels, conquêtes conservées et reconquêtes.'));head.append(left);const refresh=make('button',null,'Actualiser');refresh.type='button';refresh.onclick=renderPalmares;head.append(refresh);panel.append(head);
  const tabs=make('div','ad976-tabs');tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Filtrer les conquêtes par discipline');for(const [v,label]of [['tous','⚡ CAP + Vélo'],['course','👟 Course à pied'],['velo','⚙️ Vélo']]){const btn=make('button',null,label);btn.type='button';btn.dataset.sport=v;btn.setAttribute('aria-pressed',String(sport===v));btn.onclick=()=>{sport=v;tabs.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.sport===v)));renderPalmares();};tabs.append(btn);}panel.append(tabs);
  const display=make('div');display.id='ad976-palmares-body';display.setAttribute('aria-live','polite');panel.append(display);
  const spot=parent.querySelector('.trophies-section');if(spot)spot.before(panel);else parent.append(panel);return panel;
 }
 async function renderPalmares(){const panel=mountPalmares(),host=$('ad976-palmares-body'),c=client(),uid=owner(),seq=++palSeq;if(!panel||!host)return;if(!uid||!c){showMessage(host,'Connecte-toi pour consulter ton palmarès de titres.');return;}showMessage(host,'Chargement des titres vérifiés…');
  try{const response=await c.rpc('dcs_v976_my_palmares',{p_sport:sport});if(seq!==palSeq||uid!==owner())return;if(response.error)throw response.error;const obj=response.data||{},ranks=Array.isArray(obj.ranks)&&obj.ranks.length===11?obj.ranks:BASE_RANKS,stats=Array.isArray(obj.collections)?obj.collections:[];host.replaceChildren();const cards=make('div','ad976-cards');
- for(const [kind,name] of KINDS){const row=stats.find(x=>x.kind===kind)||{},acquired=int(row.conquests),active=int(row.current_titles),recaptured=int(row.reconquests),level=tierOf(acquired,ranks);
-  const card=make('article','ad976-card');const top=make('div','ad976-card-top');const shell=make('div','ad976-icon-shell');const img=make('img','ad976-card-icon');img.src=assets[sport];img.alt=sport==='tous'?'Éclair Dopamine':sport==='course'?'Chaussure de running':'Plateau de pédalier';img.loading='lazy';shell.append(img);
+
+ const sex=String(appData.user?.sex||'').toLowerCase(),gender=sex==='homme'?'RDM':sex==='femme'?'RDF':'';
+ for(const [kind,name] of KINDS){
+ if(kind==='RDM'&&!gender)cards.append(make('article','ad976-card',sex==='autre'?'RDM / RDF • Catégorie non applicable au profil sélectionné.':'RDM / RDF • Pas de classement car le sexe n’est pas renseigné. Complète Mon compte pour accéder à cette catégorie. Le record absolu reste accessible.'));
+ if(['RDM','RDF'].includes(kind)&&kind!==gender)continue;
+ const row=stats.find(x=>x.kind===kind)||{},acquired=int(row.conquests),active=int(row.current_titles),recaptured=int(row.reconquests),level=tierOf(acquired,ranks);
+  const card=make('article','ad976-card');card.dataset.kind=kind;const top=make('div','ad976-card-top');const shell=make('div','ad976-icon-shell');const img=make('img','ad976-card-icon');img.src=assets[sport];img.style.filter=kind==='RDM'?'hue-rotate(190deg)':kind==='RDF'?'hue-rotate(250deg)':kind==='RAD'?'saturate(1.7)':'none';img.alt=sport==='tous'?'Éclair Dopamine':sport==='course'?'Chaussure de running':'Plateau de pédalier';img.loading='lazy';shell.append(img);
   if(kind==='ADL'){const badge=make('span','ad976-crown-mini');badge.innerHTML=crownSVG(level?.tier||1,level?.accent||'#c6b59e');shell.append(badge);}
   top.append(shell);const lbl=make('div','ad976-kind',kind);lbl.append(make('small',null,name));top.append(lbl);card.append(top);
   card.append(make('div','ad976-tier',level?`Rang ${level.label}`:'Première conquête à réaliser'));
@@ -40112,14 +40229,14 @@ async function renderPalmares(){const panel=mountPalmares(),host=$('ad976-palmar
   card.append(make('div','ad976-next',next?`${fmt(next.min_conquests-acquired)} conquête(s) avant ${next.label}`:'Rang Mythique atteint'));
   cards.append(card);
  }
- host.append(cards,make('p','ad976-hint','Une conquête de carrière = un segment et un sens distincts. Un titre perdu reste acquis au palmarès. RAD/RDM/RDF acceptent les ex æquo ; ADL ne change de détenteur qu’avec une avance stricte. Aucun XP n’est ajouté ici.'));
- const guide=make('details','ad976-crowns');const summary=make('summary',null,'👑 Voir les 11 couronnes ADL et leurs lauriers');guide.append(summary);const gallery=make('div','ad976-crown-grid');for(const rank of ranks){const tile=make('div','ad976-crown-rank');tile.innerHTML=crownSVG(rank.tier,rank.accent);tile.append(make('span',null,rank.label));tile.title=rank.label+' · dès '+fmt(rank.min_conquests)+' conquêtes distinctes';gallery.append(tile);}guide.append(gallery);host.append(guide);
+ host.append(cards,make('p','ad976-hint','Une conquête de carrière = un segment et un sens distincts. Un titre perdu reste acquis au palmarès. Les records acceptent les ex æquo ; ADL ne change de détenteur qu’avec une avance stricte. Aucun XP n’est ajouté ici.'));
+ const guide=make('details','ad976-crowns');const summary=make('summary',null,'👑 Voir les 11 couronnes ADL et leurs lauriers');guide.append(summary);const gallery=make('div','ad976-crown-grid');for(const rank of ranks){const tile=make('div','ad976-crown-rank');tile.innerHTML=crownSVG(rank.tier,rank.accent);tile.append(make('span',null,rank.label));tile.title=rank.label+' · dès '+fmt(rank.min_conquests)+' conquêtes distinctes';gallery.append(tile);}guide.append(gallery);const galleryHost=$('ad32-rank-info');if(galleryHost){$('crowns977')?.remove();guide.id='crowns977';galleryHost.after(guide)}
  const history=make('details','ad976-history'),hsummary=make('summary',null,'Historique de mes titres et reconquêtes');history.append(hsummary);const historyContent=make('div','ad976-history-entries');history.append(historyContent);history.addEventListener('toggle',()=>{if(history.open)renderHistory(historyContent,uid);});host.append(history);
  }catch(err){if(seq===palSeq)showMessage(host,'Palmarès non disponible : installe puis initialise les SQL V9.76. '+String(err?.message||'').slice(0,150));}}
 async function renderHistory(host,uid){const c=client();if(!c||!uid)return;showMessage(host,'Lecture de l’historique…');const res=await c.from('dcs_v976_title_history').select('id,segment_id,segment_title,kind,event_kind,title_value,reign_seconds,occurred_at,reason').eq('athlete_id',uid).order('occurred_at',{ascending:false}).limit(18);if(uid!==owner())return;
  if(res.error){showMessage(host,'Historique indisponible.');return;}const items=res.data||[];if(!items.length){showMessage(host,'Aucun changement de titre depuis l’activation du suivi.');return;}
  const ids=[...new Set(items.map(x=>x.segment_id))];const names=new Map();if(ids.length){const rr=await c.from('dcs_public_segments_v8').select('id,title').in('id',ids).limit(30);if(!rr.error)for(const r of rr.data||[])names.set(r.id,r.title);}
- if(uid!==owner())return;host.replaceChildren();const titles={won:'Conquête',lost:'Titre perdu',reconquered:'Reconquête'};for(const it of items){const duration=it.event_kind==='lost'&&Number(it.reign_seconds)>0?' · règne de '+(Number(it.reign_seconds)/86400).toLocaleString('fr-FR',{maximumFractionDigits:1})+' j':'';const item=make('div','ad976-history-entry',`${titles[it.event_kind]||'Titre'} ${it.kind} · ${it.segment_title||names.get(it.segment_id)||'Segment'} · ${formatDate(it.occurred_at)}${duration}`);host.append(item);}}
+ if(uid!==owner())return;host.replaceChildren();const titles={won:'Conquête',lost:'Titre perdu',reconquered:'Reconquête'};for(const it of items){if(it.kind==='RDM'&&appData.user?.sex!=='homme'||it.kind==='RDF'&&appData.user?.sex!=='femme')continue;const duration=it.event_kind==='lost'&&Number(it.reign_seconds)>0?' · règne de '+(Number(it.reign_seconds)/86400).toLocaleString('fr-FR',{maximumFractionDigits:1})+' j':'';const item=make('div','ad976-history-entry',`${titles[it.event_kind]||'Titre'} ${it.kind} · ${it.segment_title||names.get(it.segment_id)||'Segment'} · ${formatDate(it.occurred_at)}${duration}`);if(uuid(it.segment_id)){const link=make('button','star977','Voir le segment');link.type='button';link.onclick=()=>goSegment(it.segment_id);item.append(' ',link)}host.append(item);}}
 function goSegment(id){if(!uuid(id))return;const modal=D.querySelector('dialog.dn-inbox[open]');if(modal)modal.close();if(typeof W.DopamineSegmentExtras?.goSegment==='function')W.DopamineSegmentExtras.goSegment(id);else if(typeof W.DopamineCommunitySegments?.openSpecific==='function')W.DopamineCommunitySegments.openSpecific(id);}
 function profile(id){if(!uuid(id))return;const modal=D.querySelector('dialog.dn-inbox[open]');if(modal)modal.close();if(typeof W.openDopamineAthleteProfile==='function')W.openDopamineAthleteProfile(id);else W.showPage?.('profiles');}
 function groupedAlerts(rows){const grouped=new Map();for(const r of rows){const stamp=Math.floor(new Date(r.created_at).getTime()/120000),key=[r.segment_id,r.event_kind,r.kind==='ADL'?'passages':'chrono',r.competitor_id||'',stamp].join('|');let g=grouped.get(key);if(!g){g={...r,kinds:new Set()};grouped.set(key,g);}g.kinds.add(r.kind);g.read_at=g.read_at&&r.read_at?g.read_at:null;}return [...grouped.values()];}
