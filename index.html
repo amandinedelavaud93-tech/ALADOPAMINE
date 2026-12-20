@@ -3000,7 +3000,13 @@ dialog.dn-inbox[open]{border-color:#506985!important;box-shadow:0 30px 100px #00
 #dsv9-profile-records .pr989>div>:nth-child(2)::before,#dsv9-profile-records .pr989>div>:nth-child(3)::before{display:block;font:11px system-ui;color:#b1cadb;content:'Chrono PR'}
 #dsv9-profile-records .pr989>div>:nth-child(3)::before{content:'Date'}
 @media(max-width:750px){#dsv9-profile-records .pr989>div{grid-template-columns:1fr 1fr}#dsv9-profile-records .pr989 button{grid-column:1/-1}.session4>button{flex-basis:65%}}
-#p50-panel-friends .p50-connection[hidden]{display:none!important}</style></head>
+#p50-panel-friends .p50-connection[hidden]{display:none!important}</style><style>
+#p50-efforts .session4>button,#p50-efforts .p72-record-table button[data-profile-activity]{overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;min-width:0!important;display:block;max-width:100%}
+#p50-efforts .p72-record-table button[data-profile-activity]{max-width:min(25vw,320px)}
+#p50-efforts .session4>span{white-space:nowrap}
+@media(min-width:751px){#p50-efforts .session4{flex-wrap:nowrap}}
+@media(min-width:800px){#view-feed #dopamine-feed-content .df-post:not(:has(.pair988)) .v931-hero:is([data-kind=route],[data-kind=shared-route]){width:calc(56.52% - 8px)!important;max-width:none!important;margin-inline:0 auto!important}}
+</style></head>
 <body>
 
   <!-- POPUP ACHIEVEMENT -->
@@ -4921,7 +4927,7 @@ addEventListener('pageshow',()=>{if($('nav977'))refresh977()});
       <li><a href="#" onclick="document.getElementById('legal-terms-modal').style.display='flex'">Mentions légales &amp; Confidentialité</a></li>
       <li><a href="#" onclick="alert('Contact')">Contact</a></li>
     </ul>
-    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Version V10.17 · 20/12/2026 · Bilan et efforts</span></div>
+    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Version V10.18 · 20/12/2026 · Efforts synchronisés</span></div>
   </div>
 
   <!-- MODALE MENTIONS LÉGALES & POLITIQUE DE CONFIDENTIALITÉ -->
@@ -9414,7 +9420,7 @@ if (reminderEl) {
   }
 }
       window.showDopamineInlineActivityPanel(document.getElementById('edit-session-modal')); updateEditSessionFields(); refreshEditSessionFriendSuggestions();
-const resolvedStravaId = session.stravaActivityId || session.strava_id || session.externalId || (String(session.source || '').toLowerCase() === 'strava' && session.stravaDetails?.raw?.id ? session.stravaDetails.raw.id : null);
+const resolvedStravaId = session.source==='direct_import'?null:session.stravaActivityId || session.strava_id || session.externalId || (String(session.source || '').toLowerCase() === 'strava' && session.stravaDetails?.raw?.id ? session.stravaDetails.raw.id : null);
       // Do not alter source IDs while reading a session.
       const detailBox=document.getElementById('edit-session-strava-details');
       if(detailBox){detailBox.style.display=(resolvedStravaId?'block':'none');}
@@ -10195,6 +10201,7 @@ if (adSaveBtn) {
     window.openEditSession = openEditSession;
 
 async function loadStravaActivityDetails(session) {
+      if(session?.source==='direct_import')return;
       const S=window.DopamineSourceIsolation,ctx=S.capture(),targetSession=session;
       if(!ctx.data.sessionsHistory?.includes(session)||session.user_id&&String(session.user_id)!==ctx.owner)throw S.failure('account_changed','La séance ne correspond plus au compte ouvert.');
       await S.verify(ctx);
@@ -10300,13 +10307,15 @@ function populateDopamineSheetDetails(session) {
       window.DopamineActivitySegments?.mountSheet?.(session);
       window.DopaminePrivateGpx?.mountSheet?.(session);
       window.DopamineActivityStreams?.mountSheet?.(session);
+      const native18=session?.source==='direct_import'&&session.provenance?.originalDeviceFile===true;
+      if(native18)window.DopamineFitDetailsV946?.mount?.(session);
       const d = session?.stravaDetails || {};
 
       const adTime = document.getElementById('ad-session-time');
       if(adTime)adTime.textContent=dopamineActivityClock(session).slice(0,5)||'--:--';
 
       const splitsBody = document.getElementById('ad-splits-body');
-      if (splitsBody) {
+      if (!native18&&splitsBody) {
         const isBike = String(session.sport || '').toLowerCase() === 'velo';
         let splits = Array.isArray(d.splitsMetric) && d.splitsMetric.length ? d.splitsMetric : [];
         if (isBike && !splits.length) splits = getBikeKilometerSplits(d);
@@ -10492,7 +10501,7 @@ const mapBox = document.getElementById('ad-map-box');
       }
 
       const zonesList = document.getElementById('ad-zones-list');
-      if (zonesList) {
+      if (!native18&&zonesList) {
         const zoneBlocks = Array.isArray(d.zones) ? d.zones : [];
         const zoneLabels = { heartrate: 'Fréquence cardiaque', power: 'Puissance', pace: 'Allure' };
         const zoneColors = { heartrate:'#ef4444', power:'#a855f7', pace:'#f97316' };
@@ -10574,7 +10583,7 @@ const mapBox = document.getElementById('ad-map-box');
       }
 
       const effortsBody = document.getElementById('ad-efforts-body');
-      if (effortsBody) {
+      if (!native18&&effortsBody) {
         try {
           const isBikeEffort = String(session.sport || '').toLowerCase() === 'velo';
           const effortsTable = effortsBody.closest('table');
@@ -10636,7 +10645,7 @@ const mapBox = document.getElementById('ad-map-box');
         if(!linked.length){const btn=document.createElement('button');btn.type='button';btn.className='p50-button';btn.textContent=service?.overview?.()?.loaded?'Voir / créer des segments Dopamine':'Charger mes segments Dopamine';btn.onclick=async()=>{if(service?.overview?.()?.loaded){if(typeof showPage==='function')showPage('gps');service.open?.();}else{await service?.load?.();if(document.getElementById('ad-segments-body')?.isConnected)populateDopamineSheetDetails(session);}};row(service?.overview?.()?.loaded?'Aucun segment Dopamine créé depuis cette séance':'Segments personnels à charger','—',btn);}
       }
       window.DopamineCoachTabs?.render?.(session);
-      window.DopamineFitDetailsV946?.mount?.(session);
+      if(!native18)window.DopamineFitDetailsV946?.mount?.(session);
     }function decodeStravaPolyline(encoded) {
       if (!encoded || typeof encoded !== 'string') return [];
       const points = [];
@@ -17231,16 +17240,20 @@ const kind=s=>{if(training(s))return '';const t=text(s);if(/corde a saut(?:er|e)
  if(/\baquathlon\b/.test(t))return 'Aquathlon';if(/\baquabike\b/.test(t))return 'Aquabike';if(/\bswim ?run\b/.test(t))return 'Swimrun';if(/\bduathlon\b/.test(t))return 'Duathlon';if(/\btriathlon\b/.test(t))return 'Triathlon';
  if(sport(s)!=='course')return /\bcompetition\b/.test(t)&&evidence?'Compétition à vérifier':'';
  if(/\b10\s*(?:km|kilometres?)\b/.test(t)&&(evidence||/\bcompetition\b/.test(t)))return '10 km';if(/\bsemi(?:[- ]marathon| de | du | d')/.test(t))return (km>=20&&km<=23||evidence)?'Semi-marathon':'';if(/\bmarathon\b/.test(t))return (km>=40&&km<=45||evidence)?'Marathon':'';if(/\btrail (?:de |du |des |d')|\btrail\b.*\b(classement|competition|dossard)\b/.test(t))return 'Trail';if(/\b(classement|dossard|competition)\b/.test(t)||evidence||Number(s.stravaSummary?.workoutType)===1)return 'Course';return '';};
-window.race812Suggestions=function(){const linked=new Set((appData.dopamineCalendar?.races990||[]).flatMap(g=>g.ids));const list=[...new Map((appData.sessionsHistory||[]).map(s=>[String(s.id),s])).values()].filter(s => s.id!=null&&!linked.has(String(s.id))&&!dopamineIsOfficialCompetition(s));const days=new Map(), result=[],used=new Set();const add=(k,ss)=>{const key=k+':'+ss.map(s=>String(s.id)).join(':');if(!(appData.raceDismissed815||[]).includes(key))result.push({kind:k,sessions:ss,date:ss[0].date,key});};for(const s of list){const d=String(s.date||"").slice(0,10);if(!d)continue;if(!days.has(d))days.set(d,[]);days.get(d).push(s);}for(const day of days.values()){
+window.race812Suggestions=function(){const linked=new Set((appData.dopamineCalendar?.races990||[]).flatMap(g=>g.ids));const list=[...new Map((appData.sessionsHistory||[]).map(s=>[String(s.id),s])).values()].filter(s => s.id!=null&&!linked.has(String(s.id))&&!dopamineIsOfficialCompetition(s));const candidates18=[...new Map((appData.sessionsHistory||[]).filter(s=>s.id!=null&&!linked.has(String(s.id))&&!s.deleted&&!s.isDeleted&&!s._deleted).map(s=>[String(s.id),s])).values()];
+const days=new Map(), result=[],used=new Set();const add=(k,ss)=>{const key=k+':'+ss.map(s=>String(s.id)).join(':');if(!(appData.raceDismissed815||[]).includes(key))result.push({kind:k,sessions:ss,date:ss[0].date,key});};for(const s of candidates18){const d=String(s.date||"").slice(0,10);if(!d)continue;if(!days.has(d))days.set(d,[]);days.get(d).push(s);}for(const day of days.values()){
  const parts17=[1,2,3].map(n=>day.filter(s=>new RegExp('^\\s*p\\s*'+n+'\\b','i').test(s.title||'')));
  if(parts17.every(p=>p.length===1)){
-  const ss=parts17.flat(),seq=ss.map(sport).join('/');
-  const k=seq==='natation/velo/course'?'Triathlon':seq==='course/velo/course'?'Triathlon ou duathlon':'';
+  const ss=parts17.flat(),seq=ss.map(s=>{
+   const name=norm([s.discipline,s.sport,s.stravaSummary?.sport_type,s.stravaDetails?.sport_type].join(' '));
+   return /velo|ride|cyclisme/.test(name)?'velo':/course|run/.test(name)?'course':/swim|natation/.test(name)?'natation':sport(s)
+  }).join('/');
+  const k=seq==='natation/velo/course'?'Triathlon':seq==='course/velo/course'?'Duathlon ou triathlon':'';
   if(k&&!ss.some(training)&&ss.some(s=>/\b(transition|finisher|triathlon|duathlon|dossard|competition)\b/.test(text(s)))){
    add(k,ss);ss.forEach(s=>used.add(s.id))
   }
  }
- const a=day.filter(s=>!used.has(s.id)&&dopamineActivityClock(s)).sort((a,b)=>dopamineActivityClock(a).localeCompare(dopamineActivityClock(b)));
+ const a=day.filter(s=>!dopamineIsOfficialCompetition(s)&&!used.has(s.id)&&dopamineActivityClock(s)).sort((a,b)=>dopamineActivityClock(a).localeCompare(dopamineActivityClock(b)));
 for(let i=0;i<a.length;i++){
  if(used.has(a[i].id))continue;
  const codes={course:'C',velo:'V',natation:'N'};
@@ -17374,8 +17387,8 @@ const user990=String(activeUserId||'');
 const format17=add('select','');
  format17.setAttribute('aria-label','Format de la compétition');
  format17.style.cssText='padding:9px;background:#11263b;color:white;border:1px solid #527695;border-radius:8px';
- if(c.kind==='Triathlon ou duathlon'){
-  format17.add(new Option('Choisir le format',''));format17.add(new Option('Triathlon · format adapté','Triathlon'));format17.add(new Option('Duathlon','Duathlon'));
+ if(c.kind==='Duathlon ou triathlon'){
+  format17.add(new Option('Duathlon','Duathlon'));format17.add(new Option('Triathlon · format adapté','Triathlon'));
   add('p','Course, vélo, course selon les fichiers. Le choix du format conserve les disciplines enregistrées.');
  }else{format17.add(new Option(c.kind,c.kind));format17.hidden=true}
  const choices=window.multi991(d,c.sessions,null);
@@ -18559,14 +18572,19 @@ function raceGroups4(rows){
  }
  return [...rows.filter(r=>displayFamily(r)==='competition'&&!used.has(r.id)),...out]
 }
+function order18(k){const i=['natation','velo','course','marche','autres','competition'].indexOf(k);return i<0?6:i}
+function comp18(a,b){
+ const pos=k=>({'Natation':0,'Cyclisme':1,'Course à pied':2,'Trail':3,'Marche':4}[k]??5);
+ return pos(a)-pos(b)||a.localeCompare(b,'fr')
+}
 function sports4(rows,types){
  if(!rows.length)return '<p class="p72-empty">Un jour viendra ✨ Aucune séance pour cette période.</p>';
  const raw=new Map(sessions().map(s=>[String(sessionInfo(s).id),s]));
  const values=(a,k)=>a.map(r=>Number(r[k])).filter(x=>Number.isFinite(x)&&x>0);
  const total=(a,k)=>values(a,k).reduce((s,v)=>s+v,0);
  const metric=(label,v)=>'<span><small>'+escape(label)+'</small><b>'+escape(v)+'</b></span>';
- const open=r=>'<button type="button" data-p74-activity="'+escape(r.id)+'">'+escape(r.title)+'</button>';
- return [...new Set(rows.map(r=>types.get(r)))].sort((a,b)=>a.localeCompare(b,'fr')).map(label=>{
+ const open=r=>'<button type="button" title="'+escape(r.title)+'" data-p74-activity="'+escape(r.id)+'">'+escape(r.title)+'</button>';
+ return [...new Set(rows.map(r=>types.get(r)))].sort((a,b)=>effortsState.sport==='competition'?comp18(a,b):a.localeCompare(b,'fr')).map(label=>{
   const list=rows.filter(r=>types.get(r)===label).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
   const vertical=/ski|escalade|équitation|trail|cyclisme|course|triathlon|duathlon|marche|randonnée|bike|swimrun/i.test(label);
   const fields=[['durationSeconds','Temps cumulé',duration],['distanceKm','Distance',n=>number(n,2)+' km'],...(vertical?[['elevationM','D+',n=>number(n,0)+' m']]:[]),['calories','Énergie',n=>number(n,0)+' kcal']];
@@ -18584,10 +18602,8 @@ function milestones4(rows,records,sport){
  const targets=window.DopamineNativePerformanceCore?.DISTANCES[sport];
  if(!targets||!rows.length)return '';
  const best=Math.max(0,...rows.map(r=>(r.distanceKm||0)*1000),...records.map(r=>r.distanceMeters||0));
- const missing=targets.filter(m=>m<=best&&!records.some(r=>Math.abs((r.distanceMeters||0)-m)<=2.5));
  const future=targets.filter(m=>m>best&&!records.some(r=>Math.abs((r.distanceMeters||0)-m)<=2.5)).slice(0,2);
- return (missing.length?'<div class="missing4"><b>Distances atteintes sans chrono intermédiaire</b><div class="goals993">'+missing.map(m=>'<span>'+window.unit993(m)+'</span>').join('')+'</div><small>Les relevés personnels sont analysés automatiquement. Un résumé seul ne permet pas de retrouver un temps intermédiaire.</small></div>':'')+
- (future.length?'<div class="next4">'+future.map(m=>'<div><b>'+window.unit993(m)+'</b> Un jour viendra ✨</div>').join('')+'</div>':'')
+ return  (future.length?'<div class="next4">'+future.map(m=>'<div><b>'+window.unit993(m)+'</b> Un jour viendra ✨</div>').join('')+'</div>':'')
 }
 function merge4(imported,selected,sport){
  if(!['all','course','marche','natation','velo'].includes(sport))return imported;
@@ -18595,11 +18611,11 @@ function merge4(imported,selected,sport){
  for(const x of window.DopamineNativePerformance?.grouped({ids989:[...rows.keys()]})||[]){
   if(x.kind!=='distance'||(sport!=='all'&&x.activity.sport!==sport)||!(x.seconds>0)||!rows.has(x.activity.id))continue;
   const i=out.findIndex(r=>r.sport===x.activity.sport&&Math.abs(r.distanceMeters-x.distanceMeters)<=2.5);
-  if(i>=0&&out[i].seconds<=x.seconds)continue;
+  if(i>=0&&out[i].seconds<x.seconds)continue;
   const item={activity:rows.get(x.activity.id),name:window.unit993(x.distanceMeters),date:x.activity.date,source:'Estimation · '+x.activity.source,sport:x.activity.sport,seconds:x.seconds,distanceMeters:x.distanceMeters};
   if(i<0)out.push(item);else out[i]=item
  }
- return out.sort((a,b)=>String(a.sport).localeCompare(String(b.sport))||a.distanceMeters-b.distanceMeters)
+ return out.sort((a,b)=>order18(a.sport)-order18(b.sport)||a.distanceMeters-b.distanceMeters)
 }
 function type989(s,r){if(r.kind4)return r.kind4;
  const v=[s.competitionDetails?.kind,s.competitionDetails?.type,s.eventKind,s.competitionKind,s.compKind,s.competitionType,s.subSport,s.activityType,s.originalSportType,s.stravaSportType,s.sportType,s.stravaDetails?.sport_type,s.stravaSummary?.sport_type,s.sport,s.discipline,r.sport];
@@ -18617,7 +18633,7 @@ function subset989(rows){
  const base=(f.sport==='competition'?raceGroups4(rows):rows).filter(r=>(f.year==='all'||r.year===f.year)&&(f.sport==='all'||displayFamily(r)===f.sport)&&(!env||p72Environment(raw.get(String(r.id)))===env));
  const times=new Map();if(split)for(const r of base){const k=type989(raw.get(String(r.id))||{},r);times.set(k,(times.get(k)||0)+(Number(r.durationSeconds)||0));types.set(r,k);counts.set(k,(counts.get(k)||0)+1)}
  if(!counts.has(f.sub989))f.sub989='';
- const html=counts.size?'<div class="filter989"><button type="button" id="sort991">Tri · '+(f.byTime?'Temps cumulé':'Séances')+'</button>'+[['',base.length],...Array.from(counts).sort(([a,x],[b,y])=>f.byTime?times.get(b)-times.get(a):y-x||times.get(b)-times.get(a))].map(([k,n])=>'<button type="button" aria-pressed="'+(k===f.sub989)+'" data-sub989="'+escape(k)+'">'+escape(k||'Tous')+' · '+n+(times.get(k)?' · '+escape(duration(times.get(k))):'')+'</button>').join('')+'</div>':'';
+ const html=counts.size?'<div class="filter989">'+(f.sport==='competition'?'':'<button type="button" id="sort991">Tri · '+(f.byTime?'Temps cumulé':'Séances')+'</button>')+[['',base.length],...Array.from(counts).sort(([a,x],[b,y])=>f.sport==='competition'?comp18(a,b):f.byTime?times.get(b)-times.get(a):y-x||times.get(b)-times.get(a))].map(([k,n])=>'<button type="button" aria-pressed="'+(k===f.sub989)+'" data-sub989="'+escape(k)+'">'+escape(k||'Tous')+' · '+n+(times.get(k)?' · '+escape(duration(times.get(k))):'')+'</button>').join('')+'</div>':'';
  return {html,types,selected:base.filter(r=>!f.sub989||types.get(r)===f.sub989),split}
 }
   function efforts(filters = {}, ids989) {
@@ -18706,9 +18722,19 @@ if(window.hist989?.outside(session))return 'outdoor';    return 'unknown';
       'marche':'Les meilleures séances de marche sont affichées plus bas. Les chronos fixes demandent des données détaillées et autorisées.',
       'natation':'Les chronos de natation nécessitent des longueurs ou relevés adaptés. Une durée globale ne permet pas de déduire un record.',
       'course':'Si un chrono manque, il faut une mesure détaillée : il ne sera pas fabriqué à partir de la vitesse moyenne.'};
-if(!rows.length)return '<p class="p72-empty">'+(allActivityRows.length?'Un jour viendra ✨ Aucun temps intermédiaire mesuré. Voici tes séances par durée.':'Un jour viendra ✨')+'</p>';
-    return '<div class="p72-table-wrap"><table class="p72-record-table"><caption>Temps importés et estimés · distances fixes</caption><thead><tr><th scope="col">Distance</th><th scope="col">Meilleur temps</th><th scope="col">Allure / vitesse</th><th scope="col">Date</th><th scope="col">Séance</th><th scope="col">Source</th></tr></thead><tbody>'+rows.map(({r,i})=>{
+const scope=effortsState.sport,defs=window.DopamineNativePerformanceCore.DISTANCES;
+    for(const k of (scope==='all'?['natation','velo','course','marche']:[scope])){
+      const candidates=allActivityRows.filter(a=>a.sport===k);
+      const maximum=Math.max(0,...candidates.map(a=>1000*(a.distanceKm||0)),...rows.filter(x=>x.r.sport===k).map(x=>x.r.distanceMeters||0));
+      const ids=new Set(candidates.map(a=>String(a.id)));
+      const pending=(window.DopamineActivityStreams?.listActivities?.()||[]).some(a=>ids.has(String(a.id))&&window.DopamineNativePerformance?.state18(a.id)==='pending');
+      for(const m of defs[k]||[])if(m<=maximum&&!rows.some(x=>x.r.sport===k&&Math.abs(x.r.distanceMeters-m)<=2.5))rows.push({r:{sport:k,distanceMeters:m},placeholder:pending?'Calcul en attente':'Relevés insuffisants'});
+    }
+    rows.sort((a,b)=>order18(a.r.sport)-order18(b.r.sport)||a.r.distanceMeters-b.r.distanceMeters);
+    if(!rows.length)return '<p class="p72-empty">'+(allActivityRows.length?'Un jour viendra ✨ Aucun temps intermédiaire mesuré. Voici tes séances par durée.':'Un jour viendra ✨')+'</p>';
+    return '<div class="p72-table-wrap"><table class="p72-record-table"><caption>Temps importés et estimés · distances fixes</caption><thead><tr><th scope="col">Distance</th><th scope="col">Meilleur temps</th><th scope="col">Allure / vitesse</th><th scope="col">Date</th><th scope="col">Séance</th><th scope="col">Source</th></tr></thead><tbody>'+rows.map(({r,i,placeholder})=>{
       const meters=r.distanceMeters;
+      if(placeholder)return '<tr><th scope="row">'+escape((scope==='all'?sportMeta(r.sport).label+' · ':'')+window.unit993(meters))+'</th><td colspan="5" style="color:#aec6da">'+placeholder+'</td></tr>';
       const mileLabels=[[4828.032,'3 miles'],[8046.72,'5 miles'],[16093.44,'10 miles'],[80467.2,'50 miles'],[160934.4,'100 miles'],[804.672,'½ mile (805 m)'],[1609.344,'1 mile (1,61 km)'],[3218.688,'2 miles (3,22 km)'],[4828.032,'3 miles (4,83 km)']];
       // A 800 m race is not a half-mile: only match within 2.5 m of the mile standard.
       const matchMile=meters>0?mileLabels.find(([target])=>Math.abs(meters-target)<=2.5):null;
@@ -18844,8 +18870,8 @@ environments+html+(split?sports4(selected,types):window.summary993(selected,effo
       [['chronos','Chronos par distance'],['distanceKm','Distance'],['durationSeconds','Durée'],['elevationM','D+']].map(([key,label])=>
         '<button type="button" data-dv97-view="'+key+'" aria-pressed="'+(effortsState.view===key)+'">'+label+'</button>').join('')+'</nav>'+
       (effortsState.view==='chronos' ?
-        '<section class="p72-main-records"><div class="p72-section-head"><h4>Meilleurs chronos par distance</h4><small>Meilleur temps disponible · source indiquée par ligne</small></div>'+(records.length||!selected.length?p72RecordsTable(records,selected):'<p class="p72-empty">Aucun temps intermédiaire disponible pour cette sélection. Consulte les fichiers personnels ci-dessous.</p>')+'</section>'+
-        (!selected.length?'':'<details open class="dv97-original-files"><summary>Chronos automatiques · FIT / GPX / TCX</summary><p>Calculs depuis les relevés horodatés déjà importés, lorsqu’ils sont disponibles. Ce n’est ni un nouvel import ni une homologation de record.</p><div id="dnp-efforts"></div></details>') :
+        '<section class="p72-main-records"><div class="p72-section-head"><h4>Meilleurs chronos par distance</h4><small>Meilleur temps disponible · source indiquée par ligne</small></div>'+p72RecordsTable(records,selected)+milestones4(selected,records,effortsState.sport)+'</section>'+
+        (!selected.length?'':'<details class="dv97-original-files"><summary>Synchronisation et détails des calculs</summary><p>Calculs depuis les relevés horodatés déjà importés, lorsqu’ils sont disponibles. Ce n’est ni un nouvel import ni une homologation de record.</p><div id="dnp-efforts"></div></details>') :
         (effortsState.topMetric=effortsState.view, p74TopSessionsMarkup(selected)))+
  (!selected.length?'':'<p class="p72-privacy">🔒 Les chronos Strava restent privés. Les estimations issues des fichiers personnels sont identifiées dans la colonne Source.</p>')+
       (!selected.length?'':'<details class="p51-effort-explanation"><summary>Pourquoi certaines distances manquent-elles ?</summary><p>Strava : '+number(coverage.loaded,0)+' activité(s) avec des détails disponibles sur '+number(coverage.imported,0)+' importée(s). Toutes ne contiennent pas de meilleurs efforts.</p><p>Les fichiers originaux FIT/GPX/TCX peuvent servir à calculer des performances personnelles estimées à partir des relevés horodatés. Les séances complètes affichent séparément les records de volume, de durée et de D+. Aucun chrono homologué n’est créé sans vérification indépendante.</p></details>') )+'</section>';
@@ -20495,7 +20521,7 @@ dialog.dn89-panel.dn-center.dn-inbox{
  <fieldset class="dgq-batch-choices"><legend>Avant de confirmer un lot</legend>
   <label><input id="dgq-batch-original" type="checkbox"> Je confirme que les fichiers sélectionnés viennent de mon appareil ou du service Garmin et ne sont pas des exports Strava.</label>
   <label><input id="dgq-batch-gps" type="checkbox"> Conserver le GPS privé des sorties qui possèdent une trace exploitable (recommandé ; tu peux décocher).</label>
-  <label><input id="dgq-batch-details" type="checkbox"> Enregistrer automatiquement les relevés FIT, les tours, les zones et les mesures de performance (recommandé ; tu peux décocher).</label>
+  <label><input id="dgq-batch-details" type="checkbox" checked> Enregistrer automatiquement les relevés FIT, les tours, les zones et les mesures de performance (recommandé ; tu peux décocher).</label>
  </fieldset>
  <div class="dgq-actions"><button id="dgq-batch-import" type="button" disabled>Importer les nouvelles sélectionnées</button><button id="dgq-batch-complete" type="button" disabled>Compléter les séances existantes sélectionnées</button><button id="dgq-batch-retry" type="button" disabled>Vérifier les compléments en attente</button></div>
   <p class="dgq-help">Une seule confirmation du lot : l'application enregistre ensuite le résumé et, dès que Supabase confirme la séance, ses relevés FIT privés, tours et GPS autorisés. Elle vérifie la sauvegarde, sans doublon ni XP supplémentaire. En cas d'échec cloud, les FIT d'origine restent nécessaires pour reprendre le complément.</p>
@@ -22400,18 +22426,94 @@ if(window.hist989?.outside(s))return 'outdoor';    return 'unknown';
   const capture=()=>({owner:account(),data:data(),client:client(),revision:revision()});
   let context=null,sequence=0,busy=false,target=null,filters={sport:'all',year:'all',environment:'all'},message='',completed=0;
   const computed=new Map(),failed=new Map(),checked=new Set();
-  let paused17=false,timer17,observer17;
-  function auto17(){
-   clearTimeout(timer17);
-   const panel=document.getElementById('p50-panel-efforts');
-   if(!observer17&&panel){
-    observer17=new MutationObserver(auto17);
-    for(let n=panel;n;n=n.parentElement)observer17.observe(n,{attributes:true,attributeFilter:['hidden','class','style']})
-   }
-   if(!target?.isConnected||!panel?.contains(target)||!panel.getClientRects().length||panel.hidden||paused17||busy)return;
-   timer17=setTimeout(()=>{if(!paused17&&target?.isConnected&&panel.getClientRects().length&&!panel.hidden&&!busy)runBatch()},150)
+  // Private per-session results. Supabase owns the source revision.
+  let timer18,again18=false,last18='',next18=0;
+  function schedule18(ms=400){
+    clearTimeout(timer18);timer18=setTimeout(sync18,ms)
   }
-  function reset(){sequence++;busy=false;paused17=false;computed.clear();failed.clear();checked.clear();completed=0;message='';context=capture();}
+  function paint18(){
+    if(target?.isConnected&&document.getElementById('p50-panel-efforts')?.getClientRects().length)refreshOuter()
+  }
+  async function sync18(){
+    if(busy){again18=true;return}
+    if(!client()?.rpc||!service()?.load||!ensure())return;
+    const ctx=context,token=++sequence,valid=()=>token===sequence&&current(ctx);
+    const list=allActivities().filter(a=>Core.DISTANCES[a.sport]);
+    if(!list.length)return;
+    const hash=new Map(list.map(a=>[a.id,a]));
+    const work=[];let errors=0,changed=false;
+    busy=true;message='Vérification des chronos enregistrés…';
+    try{
+      const auth=await ctx.client.auth.getUser();
+      if(!valid()||auth.error||String(auth.data?.user?.id)!==ctx.owner)return;
+      for(let i=0;i<list.length;i+=50){
+        const part=list.slice(i,i+50);
+        const r=await ctx.client.rpc('ad1018_list',{p_ids:part.map(a=>a.id)});
+        if(!valid())return;
+        if(r.error||!Array.isArray(r.data))throw Error('lecture');
+        const page=new Map(r.data.map(v=>[String(v.id),v]));
+        for(const a of part){
+          const x=page.get(a.id);
+          if(!x||x.hash!==a.fingerprint){
+            if(computed.delete(a.id)||!checked.has(a.id))changed=true;
+            checked.add(a.id);failed.set(a.id,{code:'stream_missing'});continue
+          }
+          if(x.sport===a.sport&&Array.isArray(x.records)){
+            if(!computed.has(a.id)||computed.get(a.id).rev!==x.rev)changed=true;
+            computed.set(a.id,{activity:a,records:x.records,rev:x.rev});
+            checked.add(a.id);failed.delete(a.id)
+          }else{
+            checked.delete(a.id);computed.delete(a.id);failed.delete(a.id);work.push([a,x])
+          }
+        }
+      }
+      for(const id of computed.keys())if(!hash.has(id)){computed.delete(id);checked.delete(id);changed=true}
+      if(changed||work.length){message=work.length?'Calcul en cours · '+work.length+' séances':'Chronos synchronisés';paint18()}
+      for(let i=0;i<work.length&&valid();i+=BATCH){
+        const batch=work.slice(i,i+BATCH);
+        async function worker(){
+          while(batch.length&&valid()){
+            const [a,x]=batch.shift();
+            try{
+              const value=await service().load(a.id,{cancelled:()=>!valid()});
+              if(!valid())return;
+              const live=metadata(value.session);
+              if(!live||live.id!==a.id||live.sport!==a.sport||live.fingerprint!==a.fingerprint||value.stream.fileSha256!==a.fingerprint)throw Error('source');
+              const analysis=Core.analyze(value.stream,a.sport);
+              const records=analysis.records.map(r=>({...r,distanceMethod:analysis.distanceMethod}));
+              const saved=await ctx.client.rpc('ad1018_save',{p_sid:a.id,p_hash:a.fingerprint,p_rev:x.rev,p_sport:a.sport,p_records:records});
+              if(!valid())return;
+              if(saved.error||saved.data!==true)throw Error('écriture');
+              computed.set(a.id,{activity:live,records,rev:x.rev});
+              checked.add(a.id);failed.delete(a.id)
+            }catch(e){if(!valid())return;errors++;failed.set(a.id,{code:'pending',message:'Nouvelle tentative automatique'})}
+            await new Promise(resolve=>setTimeout(resolve,35))
+          }
+        }
+        await Promise.all([worker(),worker()]);
+        if(!valid())return;
+        message='Calcul automatique · '+Math.min(work.length,i+BATCH)+' / '+work.length;paint18()
+      }
+      message=errors?errors+' séance(s) en attente de synchronisation. Nouvelle tentative automatique.':'Chronos synchronisés avec ton compte.';
+    }catch{message='Synchronisation des chronos indisponible. Vérifie la connexion et le SQL V10.18.';errors++}
+    finally{
+      if(token===sequence){
+        busy=false;next18=Date.now()+(errors?60000:300000);
+        if(current(ctx)&&(changed||work.length||errors))paint18();
+        if(again18){again18=false;schedule18()}
+      }
+    }
+  }
+  function watch18(){
+    if(!account()||loading()||!data()||!service())return;
+    const rows=data().sessionsHistory||[];
+    const key=[account(),revision(),...rows.filter(s=>s.source==='direct_import').map(s=>[s.id,s.importFingerprint,s.sport,s.discipline].join('/'))].join('|');
+    if(key!==last18||Date.now()>next18){last18=key;next18=Date.now()+300000;schedule18()}
+  }
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule18()});
+  window.addEventListener('online',()=>schedule18());
+  setInterval(watch18,5500);setTimeout(watch18,1400);
+  function reset(){sequence++;busy=false;computed.clear();failed.clear();checked.clear();completed=0;message='';context=capture();}
   function ensure(){if(!current(context))reset();return current(context);}
   function dateText(value){const s=String(value||'').slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(s)?s.split('-').reverse().join('/'):'Date non renseignée';}
   function secondsText(value){const whole=Math.round(value*100)/100,h=Math.floor(whole/3600),m=Math.floor(whole%3600/60),s=Number((whole%60).toFixed(2));return (h?h+' h ':'')+(m?m+' min ':'')+(s||!h&&!m?s.toLocaleString('fr-FR',{maximumFractionDigits:2})+' s':'').trim();}
@@ -22457,54 +22559,18 @@ function distanceText(value){return window.unit993(value)}
   function render(el,options={}){
     if(!el)return;const next={ids989:options.ids989,sport:options.sport||'all',year:options.year||'all',environment:options.environment||'all'};
     const filterChanged=JSON.stringify(next.ids989)!==JSON.stringify(filters.ids989)||next.sport!==filters.sport||next.year!==filters.year||next.environment!==filters.environment;
-    if(filterChanged)paused17=false;
-    if(busy&&(el!==target||filterChanged)){sequence++;busy=false;message='';}
-    else if(filterChanged)message='';
     target=el;filters=next;ensure();const uid=account(),activities=filtered(),records=grouped(),todo=activities.filter(a=>!checked.has(a.id)),done=activities.filter(a=>computed.has(a.id)),errors=activities.filter(a=>failed.has(a.id));
     const missing=errors.filter(a=>failed.get(a.id).code==='stream_missing'),otherErrors=errors.filter(a=>failed.get(a.id).code!=='stream_missing');
     const ready=!!service()?.load&&!!uid;
-    if(ready&&todo.length&&!busy)auto17();
-    const hint17=el.closest('#p50-efforts')?.querySelector('.missing4 b');
-    if(hint17)hint17.textContent=todo.length?(paused17?'Calcul en pause':'Calcul automatique · '+(activities.length-todo.length)+' / '+activities.length+' séances'):'Distances atteintes sans chrono exploitable';
-    const timed=records.filter(r=>r.kind==='distance');
-    const quickTable=timed.length&&filters.sport!=='all'?'<div class="dco-table-wrap"><table class="dco-performance-table"><caption>Mes meilleurs chronos personnels · relevés indépendants</caption><thead><tr><th>Distance</th><th>Meilleur temps</th><th>Allure / vitesse</th><th>Date</th><th>Séance</th><th>Source</th></tr></thead><tbody>'+timed.map(r=>'<tr><td>'+esc(distanceText(r.distanceMeters))+'</td><td><strong>'+esc(secondsText(r.seconds))+'</strong></td><td>'+esc(window.speed993(r.distanceMeters,r.seconds,r.activity.sport))+'</td><td>'+esc(dateText(r.activity.date))+'</td><td><button type="button" data-dnp-activity="'+esc(r.activity.id)+'">'+esc(r.activity.title)+'</button></td><td>'+esc(r.activity.source)+'</td></tr>').join('')+'</tbody></table></div>':'';
-    const showStatus=busy?'Lecture et calcul : '+completed+' / '+Math.min(BATCH,completed+todo.length)+' activités de ce lot.':message||(done.length?'Les résultats disponibles pour ce filtre sont affichés ci-dessous.':'Analyse automatique des relevés personnels disponibles.');
-    el.innerHTML='<section class="dnp-section" aria-labelledby="dnp-title"><div class="dnp-heading"><div><h4 id="dnp-title">Mes performances calculées</h4><p>Meilleurs temps et puissance vélo, à partir de tes fichiers personnels détaillés.</p></div><span class="p50-chip">À LA DOPAMINE · Privé</span></div>'+
-      '<div class="dnp-toolbar"><button type="button" class="p50-button dnp-primary" id="dnp-calculate"'+(!ready||busy||!todo.length||!paused17?' disabled':'')+'>'+(activities.length&&!todo.length?'Calcul terminé':paused17?'Reprendre':'Calcul automatique')+(todo.length?' · '+Math.min(BATCH,todo.length)+' activité(s)':'')+'</button>'+(busy?'<button type="button" class="p50-button" id="dnp-cancel">Arrêter</button>':'<button type="button" class="p50-button" id="dnp-reset"'+(!ready?' disabled':'')+'>Actualiser les relevés</button>')+'</div>'+
-      '<p class="dnp-progress" role="status" aria-live="polite">'+esc(!uid?'Connecte-toi pour calculer tes performances.':!ready?'Le service des relevés personnels se charge.':showStatus)+'</p>'+
-      '<p class="dnp-coverage">'+done.length+' activité(s) analysée(s) sur '+activities.length+' sélectionnée(s) · '+todo.length+' restant à vérifier'+(missing.length?' · '+missing.length+' sans relevés conservés':'')+'.</p>'+
-      quickTable+
-      (records.length?'<details class="dco-effort-details"><summary>Voir les fiches détaillées et la méthode de calcul</summary><div class="dnp-record-grid">'+records.map(recordCard).join('')+'</div></details>':'<div class="dnp-empty"><strong>'+(done.length?'Aucun effort complet calculable pour ce filtre.':'Tes premiers efforts commencent avec des relevés détaillés.')+'</strong><p>'+(done.length?'La durée, les distances disponibles et la continuité des mesures doivent couvrir toute la performance. Une moyenne de sortie ne suffit pas.':'Importe ton fichier original, puis conserve ses relevés depuis la fiche de l’activité. Les résumés seuls ne permettent pas de calculer ces performances.')+'</p></div>')+
-      (otherErrors.length?'<details class="dnp-errors"><summary>'+otherErrors.length+' activité(s) à vérifier</summary>'+otherErrors.slice(0,5).map(a=>'<p><strong>'+esc(a.title)+'</strong> — '+esc(failed.get(a.id).message)+'</p>').join('')+'</details>':'')+
-      '<div class="dnp-complete"><label for="dnp-complete-select">Ajouter les relevés à une activité personnelle</label><div><select id="dnp-complete-select"'+(!activities.length||busy?' disabled':'')+'><option value="">Choisir une activité…</option>'+activities.slice(0,200).map(a=>'<option value="'+esc(a.id)+'">'+esc(dateText(a.date)+' · '+a.title.slice(0,85))+'</option>').join('')+'</select><button type="button" id="dnp-complete" class="p50-button" disabled>Choisir le fichier original</button></div>'+(activities.length>200?'<p>Les 200 activités les plus récentes de ce filtre sont proposées ici. Le même bouton reste disponible dans chaque fiche d’activité.</p>':'')+'</div>'+
-      '<p class="dnp-note">Résultats personnels estimés sur les activités analysées, sans classement public. Les filtres de discipline et d’année s’appliquent à ce bloc. Aucune donnée API Strava n’est utilisée. Les valeurs sont calculées automatiquement et ne sont pas un chronométrage officiel.</p></section>';
-    el.querySelector('#dnp-calculate')?.addEventListener('click',()=>{paused17=false;runBatch()});
-    el.querySelector('#dnp-cancel')?.addEventListener('click',()=>{sequence++;busy=false;paused17=true;message='Calcul arrêté. Les résultats déjà obtenus sont conservés.';render(el,filters);});
-    el.querySelector('#dnp-reset')?.addEventListener('click',()=>{paused17=false;reset();message='Relevés actualisés.';refreshOuter();});
+    if(ready&&todo.length&&!busy&&Date.now()>next18)schedule18();
+    const status=!activities.length?'Aucune séance personnelle compatible dans cette sélection':message||'Lecture des chronos personnels…';
+    el.innerHTML='<p class="dnp-progress" role="status">'+esc(status)+' · '+done.length+' séance(s) analysée(s) sur '+activities.length+(missing.length?' · '+missing.length+' sans relevés disponibles':'')+'</p>'+
+      (records.length?'<details><summary>Détail des mesures et puissances</summary><div class="dnp-record-grid">'+records.map(recordCard).join('')+'</div></details>':'')+
+      (missing.length?'<div class="dnp-complete"><label for="dnp-complete-select">Relevés absents · fichier original facultatif</label><select id="dnp-complete-select"><option value="">Choisir une séance…</option>'+missing.map(a=>'<option value="'+esc(a.id)+'">'+esc(dateText(a.date)+' · '+a.title)+'</option>').join('')+'</select><button id="dnp-complete" type="button" class="p50-button" disabled>Compléter</button></div>':'');
     const select=el.querySelector('#dnp-complete-select'),complete=el.querySelector('#dnp-complete');
     select?.addEventListener('change',()=>complete.disabled=!select.value||busy);
     complete?.addEventListener('click',()=>{if(uid===account()&&current(context)&&activities.some(a=>a.id===select.value))service()?.openForActivity?.(select.value);});
     el.querySelectorAll('[data-dnp-activity]').forEach(button=>button.addEventListener('click',()=>{if(uid===account()&&current(context)&&activities.some(a=>a.id===button.dataset.dnpActivity))window.p50OpenActivity?.(button.dataset.dnpActivity);}));
-  }
-  async function runBatch(){
-    if(busy||!ensure()||!service()?.load)return;
-    const ctx=context,token=++sequence,batchTarget=target,list=filtered().filter(a=>!checked.has(a.id)).slice(0,BATCH);if(!list.length)return;
-    const expectedFilters={...filters};busy=true;completed=0;message='';let index=0;
-    const valid=()=>token===sequence&&current(ctx)&&target===batchTarget&&target?.isConnected&&filters.sport===expectedFilters.sport&&filters.year===expectedFilters.year;
-    const repaint=()=>{if(valid())render(target,filters);};repaint();
-    async function worker(){
-      while(valid()&&index<list.length){const activity=list[index++];
-        try{
-          const value=await service().load(activity.id);if(!valid())return;
-          const live=metadata(value?.session);if(!live||live.id!==activity.id||live.sport!==activity.sport||live.fingerprint!==value.stream?.fileSha256)throw new Error('L’origine ou la discipline de ces relevés ne correspond plus à la séance. Actualise les données.');
-          const analysis=Core.analyze(value.stream,live.sport);if(!valid())return;
-          computed.set(activity.id,{activity:live,records:analysis.records.map(r=>({...r,distanceMethod:analysis.distanceMethod}))});failed.delete(activity.id);
-        }catch(error){if(!valid())return;failed.set(activity.id,{code:String(error.code||'read_error'),message:String(error.message||'La lecture des relevés n’a pas abouti.').slice(0,500)});}
-        if(!valid())return;checked.add(activity.id);completed++;repaint();await new Promise(resolve=>setTimeout(resolve,0));
-      }
-    }
-    await Promise.all([worker(),worker()]);if(!valid()){if(token===sequence){busy=false;if(target?.isConnected)auto17()}return;}
-    busy=false;message=completed+' activité(s) vérifiée(s). '+(filtered().some(a=>!checked.has(a.id))?'Suite du calcul automatique…':'Les résultats disponibles sont affichés ci-dessous.');refreshOuter();
   }
   function node(tag,text,cls){const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;}
   function mountSegment(dialog,initial,guards={}){
@@ -22554,9 +22620,12 @@ function distanceText(value){return window.unit993(value)}
       finally{if(check()){active=false;run.disabled=!select.value;select.disabled=false;}}
     });
   }
-  document.addEventListener('dopamine:personal-streams-changed',()=>{reset();if(target?.isConnected)refreshOuter();});
-  setInterval(()=>{if(context&&!current(context)&&(computed.size||busy||failed.size)){reset();if(target?.isConnected)render(target,filters);}else if(busy&&!target?.isConnected){sequence++;busy=false;}},1000);
-  window.DopamineNativePerformance=Object.freeze({render,grouped,countRows,mountSegment,refresh:()=>{reset();if(target?.isConnected)refreshOuter();}});
+  document.addEventListener('dopamine:personal-streams-changed',ev=>{
+    const id=String(ev.detail?.sessionId);computed.delete(id);checked.delete(id);failed.delete(id);
+    schedule18(600);if(target?.isConnected)paint18()
+  });
+  setInterval(()=>{if(context&&!current(context)){reset();last18='';schedule18()}},1800);
+  window.DopamineNativePerformance=Object.freeze({render,grouped,countRows,mountSegment,refresh:()=>{reset();schedule18();if(target?.isConnected)refreshOuter();},state18:id=>checked.has(String(id))?'done':'pending'});
 })(window,document);
 
 </script>
@@ -24492,7 +24561,7 @@ if(field==='rate991')return window.rate991(row,key);      const value=metric(row
        // The same confirmed batch request also schedules the private FIT stream.
      }
    }catch(e){if(token===epoch)status(`Import interrompu : ${e.message}`,true);}
-   finally{if(token===epoch){busy=false;render();scheduleAutoEnrich();}}
+   finally{if(token===epoch){busy=false;render();await autoEnrich();}}
  }
  async function completeExisting(){
    if(busy||!ready()||!el.original.checked)return;
@@ -27044,13 +27113,20 @@ dialog.dn89-panel.dn-center.dn-session-preview[open]{width:min(700px,calc(100vw 
     const weather=String(get('ad-extra-weather')?.selectedOptions?.[0]?.textContent||session.weather||'').trim();
     const sport=global.getDopamineDisciplineMeta?.(session.sport||session.discipline)||{key:'autres',label:'Autres sports'};
     const overview=[];
-    overview.push(km!=null&&km>0&&sec>0?'Activit\u00e9 de '+km.toLocaleString('fr-FR',{maximumFractionDigits:2})+' km et '+duration(sec)+' renseign\u00e9e.':'La distance ou la dur\u00e9e manque : pas de conclusion chiffr\u00e9e.');
-    overview.push(kind?'Objectif d\u00e9clar\u00e9 : '+kind+'. Il ne remplace pas l\u2019intensit\u00e9 r\u00e9ellement mesur\u00e9e.':'Choisis le type de sortie dans Infos annexes pour personnaliser le bilan.');
-    if(weather&&!/non renseign/i.test(weather))overview.push('Conditions renseign\u00e9es : '+weather+'. Compare ton ressenti, sans attribuer automatiquement un effet \u00e0 la m\u00e9t\u00e9o.');
+    const stats18=global.DopamineFitDetailsV946?.insights?.(session)||[];
+    const recent=(global.appData?.sessionsHistory||[]).filter(x=>x!==session&&x.sport===session.sport&&x.date<session.date&&Date.parse(session.date)-Date.parse(x.date)<=28*86400000&&global.dcpCoachAllowed?.(x)).map(x=>global.DopamineStats28Core.normalized(x).durationSeconds).filter(x=>x>0).sort((a,b)=>a-b);
+    if(sec>0&&recent.length>=3){
+      const med=(recent[Math.floor((recent.length-1)/2)]+recent[Math.floor(recent.length/2)])/2,diff=Math.round(100*(sec/med-1));
+      stats18.push('Sur tes '+recent.length+' séances du même sport des 28 jours précédents, la durée médiane est de '+duration(med)+'. Cette séance est '+(Math.abs(diff)<3?'proche de cette durée.':Math.abs(diff)+' % plus '+(diff>0?'longue.':'courte.')));
+    }
+    if(stats18.length)overview.push(...stats18);
+    else overview.push(km!=null&&km>0&&sec>0?'Activit\u00e9 de '+km.toLocaleString('fr-FR',{maximumFractionDigits:2})+' km et '+duration(sec)+' renseign\u00e9e.':'La distance ou la dur\u00e9e manque : pas de conclusion chiffr\u00e9e.');
+    if(!stats18.length)overview.push(kind?'Objectif d\u00e9clar\u00e9 : '+kind+'. Il ne remplace pas l\u2019intensit\u00e9 r\u00e9ellement mesur\u00e9e.':'Choisis le type de sortie dans Infos annexes pour personnaliser le bilan.');
+    if(!stats18.length&&weather&&!/non renseign/i.test(weather))overview.push('Conditions renseign\u00e9es : '+weather+'. Compare ton ressenti, sans attribuer automatiquement un effet \u00e0 la m\u00e9t\u00e9o.');
     const context=global.DopamineCoachType?.sameDayContext?.(session);
     if(context?.note)overview.push(context.note);
     overview.push(rpe!=null&&rpe>=1&&rpe<=10?'Effort ressenti : '+rpe+'/10. Cette valeur vient de ton ressenti.':'Le RPE manque : renseigne-le si tu veux suivre la charge per\u00e7ue.');
-    renderList(IDS.overview,'Lecture de la s\u00e9ance',overview);
+    renderList(IDS.overview,stats18.length?'Analyse de ta séance':'Lecture de la séance',overview);
     const analysis=[];
     if(km!=null&&km>0&&sec>0){analysis.push('Bilan global : '+km.toLocaleString('fr-FR',{maximumFractionDigits:2})+' km en '+duration(sec)+'.');if(['course','marche'].includes(sport.key))analysis.push('Une moyenne globale ne prouve pas une allure r\u00e9guli\u00e8re : v\u00e9rifie les laps d\u00e9taill\u00e9s.');else if(sport.key==='velo')analysis.push('Les laps et les puissances n\u00e9cessitent des relev\u00e9s temporels complets pour comparer l\u2019effort.');else analysis.push('Pour analyser les variations, il faut des relev\u00e9s ou des laps horodat\u00e9s.');}
     else analysis.push('Dur\u00e9e ou distance absente. Importe les relev\u00e9s originaux pour analyser les variations, sans estimation fictive.');
@@ -27440,6 +27516,8 @@ dialog.dn89-panel.dn-center.dn-session-preview[open]{width:min(700px,calc(100vw 
     pending={id:String(current.id),owner:currentUser(),decision:'accepted',proposedLabel:label,method:proposal.method,confidence:proposal.confidence,reason:''};
     applying=true;try{sel.value=label;sel.dispatchEvent(new Event('change',{bubbles:true}));}finally{applying=false;}
     render(current);
+    const toggle=document.querySelector('#dopamine-session-sheet .v941-coach-toggle');
+    if(toggle&&toggle.getAttribute('aria-expanded')!=='true')toggle.click();
   }
   function ignore(proposal,session) {
     const current=currentSession();
@@ -29423,9 +29501,11 @@ if(!exact992&&hrOk&&list)list.lastElementChild.append(n('small','Temps Garmin ab
       if(!records.length){addRow(body,['Aucun effort calculable','Relevés de distance insuffisants ou interrompus','—']);}
       for(const r of records){const v=r.distanceMeters,mi=v/1609.344;
         const primary=v<1000?fmt(v,0)+' m':fmt(v/1000,3)+' km';
-        const imperial=Math.abs(mi-.5)<.004?'½ mile':Math.abs(mi-1)<.004?'1 mile':Math.abs(mi-2)<.004?'2 miles':[3,5,10,100].includes(Math.round(mi))&&Math.abs(mi-Math.round(mi))<.004?Math.round(mi)+' miles':null;
+        const imperial=Math.abs(mi-.5)<.001?'½ mile':Math.abs(mi-1)<.004?'1 mile':Math.abs(mi-2)<.004?'2 miles':[3,5,10,100].includes(Math.round(mi))&&Math.abs(mi-Math.round(mi))<.004?Math.round(mi)+' miles':null;
         const label=imperial?primary+' ('+imperial+')':primary;const km=v/1000;
-        addRow(body,[label,time(r.seconds),km>0?pace(r.seconds/km):'—']);}
+        addRow(body,[label,time(r.seconds),km>0?(sport==='velo'?fmt(km*3600/r.seconds,1)+' km/h':sport==='natation'?time(r.seconds/km/10)+'/100 m':pace(r.seconds/km)):'—']);}
+      if(!records.length)addRow(body,['Aucune distance complète avec des relevés continus.']);
+      const h=body.closest('table')?.querySelectorAll('thead th')[2];if(h)h.textContent=sport==='velo'?'Vitesse':'Allure';
       const powers=a.records.filter(r=>r.kind==='power');if(powers.length){const table=n('table',null,'ad-table'),head=n('thead'),tr=n('tr');for(const text of ['Puissance vélo','Fenêtre','Moyenne mesurée'])tr.append(n('th',text));head.append(tr);table.append(head);const tbody=n('tbody');for(const r of powers)addRow(tbody,['Puissance',time(r.durationSeconds),fmt(r.watts,0)+' W']);table.append(tbody);panel('technique')?.append(table);}
     }catch(error){body.replaceChildren();addRow(body,['Données indisponibles',error.message||'Fenêtres insuffisantes','—']);}
   }
@@ -29469,25 +29549,70 @@ lines.unshift(win.signal991(history),win.advice991(session,(win.appData?.session
   }
   function initCloud(){const b=doc.getElementById('cloud-sync-status');if(!b)return;const d=n('button','Détails synchronisation','dng-cloud-details');d.type='button';d.setAttribute('aria-label','Afficher le dernier message de synchronisation');d.onclick=showStatusDiagnostic;doc.body.append(d);
     const show=()=>{const text=b.textContent||'';d.hidden=!(/attente|impossible|erreur|synchronis|profil/i.test(text));d.textContent=/attente|impossible|erreur/i.test(text)?'Voir erreur Supabase':'État de la sauvegarde';};new MutationObserver(show).observe(b,{childList:true});show();}
+  let report18=null;
+  function insights(session){
+    if(report18?.owner!==owner()||report18.id!==String(session.id)||report18.hash!==session.importFingerprint||!win.dcpCoachAllowed?.(session))return [];
+    return report18.lines.slice()
+  }
+  function evaluate18(session,km){
+    const lines=[],valid=km.filter(x=>!x.gap&&x.seconds>0),half=Math.floor(valid.length/2);
+    if(half>=2){
+      const left=valid.slice(0,half),right=valid.slice(-half);
+      const avg=(a,k)=>a.reduce((t,p)=>t+p[k],0)/a.length;
+      const a=avg(left,'seconds'),b=avg(right,'seconds'),delta=Math.round(b-a),steady=Math.abs(b/a-1)<.03;
+      lines.push('Sur les '+half+' premiers et '+half+' derniers kilomètres complets exploitables, '+(steady?'tu gardes un rythme régulier':delta>0?'tu ralentis de '+delta+' s/km':'tu accélères de '+(-delta)+' s/km')+' ('+time(a)+'/km puis '+time(b)+'/km).');
+      if([...left,...right].every(p=>p.hr>0)){
+        const d=Math.round(avg(right,'hr')-avg(left,'hr'));
+        lines.push('Sur ces portions, ta fréquence moyenne '+(Math.abs(d)<2?'reste stable':d>0?'augmente de '+d+' bpm':'baisse de '+(-d)+' bpm')+'. '+(steady&&d>=5?'À allure comparable, la fin demande davantage d’effort cardiaque. Vérifie le relief avant de conclure.':!steady?'Le changement de rythme limite la comparaison du cardio.':'Le cardio et le rythme évoluent peu ensemble.'));
+      }
+      lines.push(delta>0&&!steady?'Si tu visais une sortie régulière, essaie un départ plus progressif et compare les deux moitiés sur un terrain similaire.':!steady?'Si cette accélération était prévue, compare le dernier bloc à ton objectif. Sinon, vise un rythme plus constant sur la prochaine sortie.':'Pour suivre tes progrès, compare ce rythme sur le même parcours avec une fréquence cardiaque similaire.');
+    }
+    report18={owner:owner(),id:String(session.id),hash:session.importFingerprint,lines};
+  }
   function mount(session){
-    restore();if(!source(session))return;
+    report18=null;restore();
+    for(const key of ['split981','v9274-elevation-note','v926-vap-analysis','d920-device-laps'])doc.getElementById(key)?.remove();
+    sheet()?.querySelectorAll('.v927-zone-bottom-card').forEach(x=>x.remove());
+    if(!source(session))return;
+    const say18=(k,msg)=>{
+      const host=doc.getElementById({allure:'ad-splits-body',zones:'ad-zones-list',efforts:'ad-efforts-body'}[k]);
+      if(!host)return;host.replaceChildren();
+      if(k==='zones')host.append(n('p',msg));else{addRow(host,[msg]);host.firstChild.firstChild.colSpan=10}
+    };
+    const tabs18=['allure','zones','efforts'];
+    tabs18.forEach(k=>say18(k,'Lecture des relevés personnels…'));
     if(!S?.load||!Core?.analyze)return;
     const id=String(session.id||''),uid=owner(),token=epoch,currentData=app();currentSessionId=id;
-    if(!uid||String(session.user_id)!==uid)return;
+    if(!uid||String(session.user_id)!==uid){tabs18.forEach(k=>say18(k,'Compte de la séance à vérifier.'));return}
     placeholder();const valid=()=>token===epoch&&currentData===app()&&live(id,uid);
-    S.load(id,{cancelled:()=>!valid()}).then(value=>{
+    const read18=async()=>{
+      for(let i=0;i<3;i++){
+       try{return await S.load(id,{cancelled:()=>!valid()})}
+       catch(e){if(!valid()||i===2||!['stream_missing','activity_missing','server_error'].includes(e.code))throw e;await new Promise(r=>setTimeout(r,900*(i+1)))}
+      }
+    };
+    read18().then(value=>{
       if(!valid())return;const stream=value.stream;
       if(stream.fileSha256!==session.importFingerprint){throw new Error('L’empreinte du complément diffère de cette séance.');}
       const sport=['velo','course','natation','marche'].includes(String(session.sport))?String(session.sport):'autres';
-      const km=splits(stream,sport,session);drawChart(stream,sport);zones(stream,sport,session);efforts(stream,sport);technical(stream,session);summary(stream,session);coach(stream,session,km.filter(r=>!r.gap));
+      const run18=(k,fn)=>{try{return fn()}catch(e){if(tabs18.includes(k))say18(k,'Relevés disponibles, analyse incomplète pour cette rubrique.');console.warn('[FIT]',k,e.name)}};
+      const km=run18('allure',()=>splits(stream,sport,session))||[];
+      run18('zones',()=>zones(stream,sport,session));run18('efforts',()=>efforts(stream,sport));
+      run18('graphique',()=>drawChart(stream,sport));run18('technique',()=>technical(stream,session));run18('résumé',()=>summary(stream,session));
+      run18('coach',()=>{
+        if(win.dcpCoachAllowed?.(session)){
+          evaluate18(session,km);win.DopamineCoachTabs?.render?.(session);
+          coach(stream,session,km.filter(r=>!r.gap))
+        }
+      });
       // No redundant native FIT banner in Analyse Allure.
       doc.dispatchEvent(new CustomEvent('dopamine:garmin-detail-read',{detail:{sessionId:id,records:stream.samples.length}}));
-    }).catch(err=>{if(!valid())return;const msg=String(err?.message||'Lecture non confirmée.');for(const k of ['apercu','allure','zones','efforts','technique'])notice(k,'Complément conservé ou attendu, mais sa lecture n’a pas été confirmée : '+msg,true);console.warn('[Garmin FIT] Lecture privée :',err?.code||'error',msg);});
+    }).catch(err=>{if(!valid())return;const msg=String(err?.message||'Lecture non confirmée.');tabs18.forEach(k=>say18(k,msg));for(const k of ['apercu','allure','zones','efforts','technique'])notice(k,'Complément conservé ou attendu, mais sa lecture n’a pas été confirmée : '+msg,true);console.warn('[Garmin FIT] Lecture privée :',err?.code||'error',msg);});
   }
   // Single click retry of cloud status does not block the private FIT stream reader.
   if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',initCloud,{once:true});else initCloud();
   doc.addEventListener('dopamine:personal-streams-changed',ev=>{if(String(ev.detail?.sessionId||'')===currentSessionId){const id=currentSessionId;const row=app()?.sessionsHistory?.find(s=>String(s.id)===id);if(row&&live(id,owner()))mount(row);}});
-  win.DopamineFitDetailsV946=Object.freeze({mount,version:'9.4.6',stravaIsolation:true});
+  win.DopamineFitDetailsV946=Object.freeze({mount,insights,version:'9.4.6',stravaIsolation:true});
 })(window,document);
 </script>
 
@@ -43366,7 +43491,7 @@ return '<div><small>'+['Plus longue distance','Plus longue durée','Plus grand D
 
 
 
-return '<div class="sum993">'+stats.join('')+'</div>'+(v==='chronos'?w.milestones4(rows,records,k):'')
+return '<div class="sum993">'+stats.join('')+'</div>'
 };
 const select=d.getElementById('plan-sport'),panel=d.getElementById('sport993');
 if(select&&panel){
