@@ -117,6 +117,12 @@ export default async function handler(req,res){
      await rpc(cfg,'ad980_finish',{p_ticket:j.ticket,p_status:output.status,p_data:output.data||{}});
     }}catch{console.warn('[980] maintenance indisponible')}
   }
+  if(Date.now()-start<8500){
+    try{
+      const {warm14}=await import('../segment1000.mjs');
+      result.surface14=await warm14(cfg)
+    }catch{result.surface14='unavailable'}
+  }
   return res.status(200).json(result);
  }catch(e){console.error('[gps-auto] worker_failed',String(e?.code||'error'));return res.status(e?.status||503).json({ok:false,error:e?.code||'worker_unavailable'});}
 }
