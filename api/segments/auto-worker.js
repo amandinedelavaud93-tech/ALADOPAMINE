@@ -41,7 +41,7 @@ const original=(session,stream)=>{
  if(!/^[a-f0-9]{64}$/.test(meta.importFingerprint||'')||meta.importFingerprint!==stream?.file_sha256||stream?.stream?.fileSha256!==stream.file_sha256||stream.import_format!=='fit'||stream.stream?.format!=='fit')return false;
  if(stream.stream?.gpsKept!==true||stream.stream?.timeMethod!=='elapsed'||!stream.route_polyline||stream.route_point_count<2)return false;
  if(!['course','velo'].includes(meta.discipline||meta.sport))return false;
- if(meta.indoor===true||/zwift|rouvy|virtual/i.test([meta.importPlatform,meta.deviceAttribution?.manufacturer].join(' '))||meta.trainer===true||meta.isIndoor===true||/virtual|indoor|zwift|rouvy|tapis|home.?trainer/i.test(String(meta.sport_type||'')+' '+String(meta.terrain||'')))return false;
+ if(indoor23(meta)||meta.indoor===true||/zwift|rouvy|virtual/i.test([meta.importPlatform,meta.deviceAttribution?.manufacturer].join(' '))||meta.trainer===true||meta.isIndoor===true||/virtual|indoor|zwift|rouvy|tapis|home.?trainer/i.test(String(meta.sport_type||'')+' '+String(meta.terrain||'')))return false;
  return true;
 };
 
@@ -420,6 +420,13 @@ function points22(j){
  }
  return a
 }
+function indoor23(s={},k=s.discipline||s.sport){
+ const fields=[s.sport_type,s.sportType,s.stravaSportType,s.stravaSummary?.sport_type,s.stravaSummary?.sportType,s.stravaDetails?.sport_type,s.stravaSummary?.type,s.stravaDetails?.type,s.type,s.subSport,s.importPlatform,s.deviceAttribution?.manufacturer,s.provenance?.deviceAttribution?.manufacturer,s.terrain].join(' ');
+ if(s.virtual===true||/virtual|virtuel|zwift|rouvy|onelap|mywhoosh/i.test(fields))return 'Virtuel';
+ if(s.indoor===true||s.isIndoor===true||s.trainer===true||s.stravaSummary?.trainer===true||s.stravaDetails?.trainer===true||/home.?trainer|tapis|indoor|treadmill|int[eé]rieur|spinning|stationary/i.test(fields)||k==='velo'&&+s.fitSubSportCode===6||['course','marche'].includes(k)&&+s.fitSubSportCode===1)
+ return k==='velo'?'Home-trainer':k==='course'||k==='marche'?'Tapis':'Intérieur';
+ return ''
+}
 export async function surface22(j,getTile=tile22){
    const SOURCE_FIELDS=/^(source|provider|origin|importedfrom|sourcetype|originalsource|sourcesystem|sourceprovenance|dataprovider|platform|importplatform|method)$/;
   const STRAVA_FIELDS=/^(source|provider|origin|importedfrom|sourcetype|originalsource|sourcesystem|sourceprovenance|dataprovider|platform|importplatform|method|creator|author|manufacturer)$/;
@@ -466,7 +473,7 @@ export async function surface22(j,getTile=tile22){
  const m=j.meta,st=j.stream,k=m.sport||m.discipline;
  const skip=code=>({code,stamp:null,m:null});
  if(!['course','velo','marche'].includes(k)||origin(m)!=='personal'||m.source!=='direct_import'||m.provenance?.originalDeviceFile!==true||m.provenance.kind!=='original_device_file'||!(/^[a-f0-9]{64}$/.test(j.hash))||j.hash!==m.importFingerprint||j.hash!==m.provenance.fileSha256||m.importFormat!==j.fmt||m.provenance.format!==j.fmt||st&&(st.fileSha256!==j.hash||st.format!==j.fmt))return skip('origine');
- if(m.indoor||m.trainer||m.isIndoor||k==='velo'&&+m.fitSubSportCode===6||k==='course'&&+m.fitSubSportCode===1||/zwift|rouvy|virtual|tapis|home.?trainer|indoor|treadmill/i.test([m.terrain,m.sport_type,m.importPlatform,m.deviceAttribution?.manufacturer,m.provenance?.deviceAttribution?.manufacturer].join(' ')))return skip('interieur');
+ if(indoor23(m,k)||m.indoor||m.trainer||m.isIndoor||k==='velo'&&+m.fitSubSportCode===6||k==='course'&&+m.fitSubSportCode===1||/zwift|rouvy|virtual|tapis|home.?trainer|indoor|treadmill/i.test([m.terrain,m.sport_type,m.importPlatform,m.deviceAttribution?.manufacturer,m.provenance?.deviceAttribution?.manufacturer].join(' ')))return skip('interieur');
  const stamp=[m.date,k,j.hash,m.distanceKm??m.distance].join('|');
  if(j.saved===stamp&&j.unknown===0)return skip('complet');
  let pts;try{pts=points22(j)}catch{return skip('gps')}
