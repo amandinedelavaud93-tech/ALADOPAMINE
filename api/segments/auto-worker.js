@@ -128,7 +128,8 @@ export default async function handler(req,res){
       }
     }catch{result.efforts19='unavailable'}
   }
-  if(Date.now()-start<8500){
+  if(Date.now()-start<11500){try{result.surface22=[];for(let i=0;i<5&&Date.now()-start<11500;i++){const code=await run22(cfg);result.surface22.push(code);if(!['complet','origine','interieur','gps','etendue'].includes(code))break}}catch{result.surface22='unavailable'}}
+  if(Date.now()-start<16000){
     try{
       const {warm14}=await import('../segment1000.mjs');
       result.surface14=await warm14(cfg)
@@ -388,4 +389,181 @@ export function compute19(job){
   const result=analyze(st,sport);
   return {p_reason:null,p_sport:sport,p_records:result.records.map(r=>({...r,distanceMethod:result.distanceMethod}))}
  }catch{return reject('releves')}
+}
+
+// V10.22. Une zone par passage. Le tracé privé ne quitte pas le traitement.
+const cache22=new Map();
+async function tile22(cell){
+ const cached=cache22.get(cell);
+ if(cached?.until>Date.now())return cached.ways;
+ const {default:terrain}=await import('../terrain998.mjs');
+ let status=200;
+ const data=await terrain({method:'GET',headers:{},query:{cell,layers:'fr'}},{setHeader(){},status(s){status=s;return this},json(x){return x}});
+ if(!data||data.cell!==cell||!Array.isArray(data.ways))throw Error('map');
+ if(cache22.size>=6)cache22.delete(cache22.keys().next().value);
+ cache22.set(cell,{until:Date.now()+900000,ways:data.ways});
+ return data.ways
+}
+function points22(j){
+ const st=j.stream;
+ if(st?.gpsKept===false)return [];
+ const a=[];
+ if(typeof j.poly==='string'&&j.poly.length>0){
+   let i=0,x=0,y=0;
+   function delta(){
+     let v=0,b=0,k=0;do{if(i>=j.poly.length||k>30)throw Error('gps');b=j.poly.charCodeAt(i++)-63;if(b<0||b>63)throw Error('gps');v|=(b&31)<<k;k+=5}while(b>=32);
+     return v&1?~(v>>1):v>>1
+   }
+   while(i<j.poly.length){x+=delta();y+=delta();a.push([x/1e5,y/1e5]);if(a.length>150000)throw Error('gps')}
+ }else if(st?.gpsKept===true&&Array.isArray(st.samples)){
+   for(const p of st.samples)if(Number.isFinite(p?.[2])&&Number.isFinite(p?.[3]))a.push([p[2],p[3]])
+ }
+ return a
+}
+export async function surface22(j,getTile=tile22){
+   const SOURCE_FIELDS=/^(source|provider|origin|importedfrom|sourcetype|originalsource|sourcesystem|sourceprovenance|dataprovider|platform|importplatform|method)$/;
+  const STRAVA_FIELDS=/^(source|provider|origin|importedfrom|sourcetype|originalsource|sourcesystem|sourceprovenance|dataprovider|platform|importplatform|method|creator|author|manufacturer)$/;
+  const MANUAL=new Set(['manual','manuelle','manually','manual_entry']);
+  const IMPORTED=new Set(['native','gpx','fit','tcx','direct_import','device_import','native_import']);
+  const brands19=['Garmin','COROS','Polar','Suunto','Wahoo','Zwift','Apple Watch'];
+  const brand19=x=>brands19.find(b=>b.toLowerCase()===String(x||'').trim().toLowerCase())||'';
+  const SAFE_ORIGINS=new Set([...MANUAL,...IMPORTED,'personal','personnel','original_device_file','device_file','file_upload','direct_device','local_file']);
+  const present=v=>v!==null&&v!==undefined&&v!==''&&v!==false&&(typeof v!=='object'||Object.keys(v).length>0);
+  const value=s=>String(s??'').trim().toLowerCase();
+  function origin(row) {
+    if(!row||typeof row!=='object'||Array.isArray(row))return 'unknown';
+    const seen=new WeakSet();let nodes=0,keys=0,bad=false,strava=false;
+    function scan(item,depth=0,weather14=false){
+      if(!item||typeof item!=='object')return;
+      if(depth>12||seen.has(item)||++nodes>100000){bad=true;return;}seen.add(item);
+      for(const name of Object.keys(item)){
+        if(++keys>500000){bad=true;return;}
+        const descriptor=Object.getOwnPropertyDescriptor(item,name);
+        if(!descriptor||!Object.prototype.hasOwnProperty.call(descriptor,'value')){bad=true;continue;}
+        const v=descriptor.value,k=name.toLowerCase().replace(/[^a-z]/g,'');
+        // Donnees de feedback du Coach (pas une source d'import). Ne pas classer leur ancien champ method comme provenance.
+        if(k==='coachtypevalidation') continue;
+        if(k.includes('strava')&&present(v))strava=true;
+        if(typeof v==='string'){
+          if(STRAVA_FIELDS.test(k)&&/strava/i.test(v)||k==='id'&&/^strava[_:-]/i.test(v)||/url|uri|link/.test(k)&&/(?:^|[\s\/:.])strava\.com(?:[\/:?#\s]|$)/i.test(v))strava=true;
+          // Le fournisseur météo ne désigne jamais la provenance du fichier sportif.
+          if(SOURCE_FIELDS.test(k)&&v.trim()&&!SAFE_ORIGINS.has(value(v))&&!(k==='importplatform'&&brand19(v)&&item.source==='direct_import'&&item.provenance?.originalDeviceFile===true)&&!(weather14&&name==='source'&&['recent','archive'].includes(v)))bad=true;
+          if(/^(kind|type)$/.test(k)&&/^(?:api(?:[_ -].*)?|.*[_ -]api|(?:.*[_ -])?export(?:[_ -].*)?|unknown|inconnue?)$/i.test(v.trim()))bad=true;
+        }else if(SOURCE_FIELDS.test(k)&&present(v)&&typeof v!=='object')bad=true;
+        if(v&&typeof v==='object')scan(v,depth+1,name==='wx997'&&(item===row||item===row.session_payload));
+      }
+    }
+    scan(row);if(strava)return 'strava';if(bad)return 'unknown';
+    const sources=[row.source,row.session_payload?.source].filter(present).map(value);
+    if(!sources.length||sources.some(s=>!MANUAL.has(s)&&!IMPORTED.has(s)))return 'unknown';
+    if(sources.every(s=>MANUAL.has(s)))return 'personal';
+    if(sources.some(s=>MANUAL.has(s)))return 'unknown';
+    const p=row.provenance||row.session_payload?.provenance||{};
+    const format=value(p.format||row.importFormat||row.session_payload?.importFormat);
+    return (p.originalDeviceFile===true||p.directDevice===true)&&['gpx','fit','tcx'].includes(format)?'personal':'unknown';
+  }
+
+ const m=j.meta,st=j.stream,k=m.sport||m.discipline;
+ const skip=code=>({code,stamp:null,m:null});
+ if(!['course','velo','marche'].includes(k)||origin(m)!=='personal'||m.source!=='direct_import'||m.provenance?.originalDeviceFile!==true||m.provenance.kind!=='original_device_file'||!(/^[a-f0-9]{64}$/.test(j.hash))||j.hash!==m.importFingerprint||j.hash!==m.provenance.fileSha256||m.importFormat!==j.fmt||m.provenance.format!==j.fmt||st&&(st.fileSha256!==j.hash||st.format!==j.fmt))return skip('origine');
+ if(m.indoor||m.trainer||m.isIndoor||k==='velo'&&+m.fitSubSportCode===6||k==='course'&&+m.fitSubSportCode===1||/zwift|rouvy|virtual|tapis|home.?trainer|indoor|treadmill/i.test([m.terrain,m.sport_type,m.importPlatform,m.deviceAttribution?.manufacturer,m.provenance?.deviceAttribution?.manufacturer].join(' ')))return skip('interieur');
+ const stamp=[m.date,k,j.hash,m.distanceKm??m.distance].join('|');
+ if(j.saved===stamp&&j.unknown===0)return skip('complet');
+ let pts;try{pts=points22(j)}catch{return skip('gps')}
+ if(pts.length<2||pts.some(p=>Math.abs(p[0])>=90||Math.abs(p[1])>=180||p[0]===0&&p[1]===0))return skip('gps');
+ const cellOf=p=>Math.floor(p[0]*20)+'_'+Math.floor(p[1]*20);
+ const cells=[...new Set(pts.slice(0,-1).filter((p,i)=>p[0]!==pts[i+1][0]||p[1]!==pts[i+1][1]).map(cellOf))];
+ if(!cells.length||!cells[j.idx])return skip('gps');
+ if(cells.length>128)return skip('etendue');
+ const tileKey=cells[j.idx],rows=await getTile(tileKey);
+ const ways=rows.map(([surface,coords,provider])=>({ign:provider==='ign',tags:{surface},geometry:coords.map(([lat,lon])=>({lat,lon}))}));
+ const palette=[
+ ['Bitume','#54baff'],['Gravier / pierres','#e8b060'],['Terre','#eb8358'],['Pavés','#bc97ff'],['Sable','#ffe29b'],['Route revêtue','#57dfc2'],['Chemin / non revêtu','#82dc6b'],['Autre','#eb99c6'],['Inconnu','#8394a7']
+];
+const classify=v=>{
+ if(!v||/^(unknown|yes|no|undefined)$/.test(v)||v.includes(';'))return 8;
+ const i=[/^asphalt$/, /^(fine_gravel|gravel|pebblestone|rock|rocks|stone|stones)$/, /^(ground|earth|dirt|mud|clay)$/, /^(paving_stones|sett|unhewn_cobblestone|cobblestone)(:.*)?$/, /^sand$/, /^(paved|concrete|chipseal)(:.*)?$/, /^(unpaved|compacted|grass|woodchips|grass_paver)$/].findIndex(x=>x.test(v));return i<0?7:i
+};
+function totals(m){
+ const total=m.reduce((s,n)=>s+n,0),paved=(m[0]+m[3]+m[5])/total,loose=(m[1]+m[2]+m[4]+m[6])/total;
+ const kind=paved>=.7?'route':loose>=.7?'chemin':paved>=.25&&loose>=.25&&paved+loose>=.7?'mixte':'';
+ return {total,paved,loose,kind}
+}
+function frame(points){
+ const [lat,lon]=points[0],scale=111320*Math.cos(lat*Math.PI/180);
+ return (a,b)=>[(b-lon)*scale,(a-lat)*111320]
+}
+function match(points,ways,drawn=false){
+ const project=frame(points),path=points.map(p=>project(...p)),grid=new Map(),lengths=palette.map(()=>0),runs=[];
+ const cell=n=>Math.floor(n/40),key=(x,y)=>x+','+y;
+ let edges=0;
+ for(const way of ways){
+ const type=way.trusted?way.kind:classify(way.tags?.surface);
+ let last=null;
+ for(const p of way.geometry||[]){
+ if(!p||!Number.isFinite(p.lat)||!Number.isFinite(p.lon)){last=null;continue}
+ const curr=project(p.lat,p.lon);
+ if(last){
+ const [a,b]=last,[c,h]=curr,dx=c-a,dy=h-b,len=Math.hypot(dx,dy);
+ if(len>0&&len<2000){
+ const edge={a,b,dx,dy,len,type,trusted:way.trusted,ign:way.ign};
+ for(let i=cell(Math.min(a,c)-18);i<=cell(Math.max(a,c)+18);i++)for(let j=cell(Math.min(b,h)-18);j<=cell(Math.max(b,h)+18);j++){
+ if(++edges>900000)throw Error('Zone trop dense pour une estimation locale.');
+ const k=key(i,j);if(!grid.has(k))grid.set(k,[]);grid.get(k).push(edge)
+ }
+ }
+ }
+ last=curr
+ }
+ }
+const sources5={osm:0,ign:0,trusted:0};let source; function nearest(x,y,dx,dy,len){
+ let best=18,second=Infinity,kind=8;let verified=-1;source='osm';let backup=Infinity,other=Infinity,fallback=8;
+ for(const e of grid.get(key(cell(x),cell(y)))||[]){
+ const u=Math.min(1,Math.max(0,((x-e.a)*e.dx+(y-e.b)*e.dy)/(e.len*e.len)));
+ const angle=Math.min(1,Math.abs(dx*e.dx+dy*e.dy)/(len*e.len));
+ const score=Math.hypot(x-e.a-u*e.dx,y-e.b-u*e.dy)+6*(1-angle);if(e.trusted){
+ if(angle>.94&&u>0&&u<1&&score<=9)verified=verified===-1||verified===e.type?e.type:8;
+ continue
+ }if(e.ign){
+ if(angle<.90||score>12)continue;
+ if(score<backup){if(e.type!==fallback)other=backup;backup=score;fallback=e.type}
+ else if(e.type!==fallback)other=Math.min(other,score);
+ continue
+ }
+ if(angle<.75)continue;
+ if(score<best){if(best<18&&e.type!==kind)second=best;best=score;kind=e.type}
+ else if(kind!==e.type)second=Math.min(second,score)
+ }
+if(verified>=0){source='trusted';return verified}
+ if(best<18&&second-best<2)return 8;
+ if(kind!==8&&best<=backup+4)return kind;
+ if(other-backup>=2&&backup<=best+4){source='ign';return fallback}
+ return 8
+ }
+ let sum=0;
+ for(let i=1;i<path.length;i++){
+ const [x,y]=path[i-1],[a,b]=path[i],dx=a-x,dy=b-y,len=Math.hypot(dx,dy);
+ if(!len||cellOf(points[i-1])!==tileKey)continue;
+ sum+=len;if(sum>350000)throw Error('Tracé trop long ou interrompu.');
+ const count=Math.ceil(len/15);
+ for(let j=0;j<count;j++){
+ const mid=(j+.5)/count,k=len>(drawn?505:250)?8:nearest(x+dx*mid,y+dy*mid,dx,dy,len);
+ lengths[k]+=len/count;if(k!==8)sources5[source]+=len/count;
+ const end=i-1+(j+1)/count;if(runs.at(-1)?.[0]===k)runs.at(-1)[1]=end;else runs.push([k,end])
+ }
+ }
+ if(!sum)throw Error('Tracé incomplet.');
+ return {m:lengths,runs,sources5}
+}
+ let part;
+ try{part=match(pts,ways).m.map((v,i)=>v+(j.acc?.[i]||0))}catch{return skip('etendue')}
+ const sum=part.reduce((a,b)=>a+b,0);
+ if(sum>350000)return skip('etendue');
+ if(j.idx===cells.length-1&&+m.distanceKm>0&&Math.abs(sum-1000*m.distanceKm)>Math.max(100,250*m.distanceKm))return skip('gps');
+ return {code:j.idx+1<cells.length?'suite':'fin',stamp,m:part}
+}
+async function run22(cfg){
+ const j=await rpc(cfg,'ad22_take',{});if(!j)return 'idle';
+ let out;try{out=await surface22(j)}catch{out={code:'erreur',stamp:null,m:null}}
+ return await rpc(cfg,'ad22_finish',{u:j.uid,s:j.sid,l:j.token,...out})?out.code:'expired'
 }
