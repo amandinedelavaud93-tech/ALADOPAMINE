@@ -6,13 +6,13 @@
 <!-- V9.69 / 15-12-2026 : lot Garmin, sauvegarde automatique des relevés après synchronisation ; compatibilité FC max. -->
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>À LA DOPAMINE — V10.26 | Import Zwift</title>
+  <title>À LA DOPAMINE — V10.27 | Import Zwift</title>
 <meta name="dopamine-v973-patch" content="fil-publications-dopamiens-calendar" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22%3E%3Crect width=%22128%22 height=%22128%22 rx=%2224%22 fill=%22%230b1422%22/%3E%3Cpath d=%22M68 13 29 70h27l-5 45 48-65H70z%22 fill=%22%23f97316%22 stroke=%22%23ffd08a%22 stroke-width=%223%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
   <script>
 
-window.linked24=s=>!!(s&&(s.stravaActivityId||s.strava_id||s.stravaId||s.strava_activity_id||/^strava_/i.test(s.id)||/strava/i.test([s.source,s.importPlatform].join(' '))||[s.stravaSummary,s.stravaDetails].some(x=>x&&Object.keys(x).length)));
+window.linked24=s=>!!(s&&(s.stravaActivityId||s.strava_id||s.stravaId||s.strava_activity_id||s.sourceLinks?.strava?.id||s.provenance?.stravaActivityId||/^strava_/i.test(s.id)||/strava/i.test([s.source,s.importPlatform].join(' '))||[s.stravaSummary,s.stravaDetails].some(x=>x&&Object.keys(x).length)));
 window.personalRows25=rows=>Array.isArray(rows)?rows.filter(row=>row&&!linked24(row)&&window.DopamineSourceIsolation.origin(row)!=='strava'):[];
 </script>
 <script id="dopamine-source-isolation">
@@ -4944,7 +4944,7 @@ addEventListener('pageshow',()=>{if($('nav977'))refresh977()});
       <li><a href="#" onclick="document.getElementById('legal-terms-modal').style.display='flex'">Mentions légales &amp; Confidentialité</a></li>
       <li><a href="#" onclick="alert('Contact')">Contact</a></li>
     </ul>
-    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Version V10.26 · 21/12/2026 · Import Zwift</span></div>
+    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Version V10.27 · 21/12/2026 · Import Zwift</span></div>
   </div>
 
   <!-- MODALE MENTIONS LÉGALES & POLITIQUE DE CONFIDENTIALITÉ -->
@@ -20415,8 +20415,14 @@ dialog.dn89-panel.dn-center.dn-inbox{
 <p role="status" id="zwInfo26"></p><progress id="zwMeter26" hidden aria-label="Progression du lot"></progress>
 <div id="zwReview26" hidden>
 <p id="zwCounts26"></p>
+<div id="zwAudit27" aria-live="polite" style="border-left:3px solid #55dcb0;padding-left:12px"></div>
+<p>Totaux Zwift personnels, hors trophées et Strava. Les anciennes copies liées restent séparées. Ouvre le détail pour retirer une séance ou saisir tes propres notes.</p>
+<details><summary>Repérer les originaux manquants</summary>
+<p>Facultatif · Colle tes départs Zwift, un par ligne, à l’heure de cet appareil. Comparaison à la minute avec le compte et la sélection. Sans cette liste, le nombre de sorties manquantes reste inconnu.</p>
+<textarea id="zwDates27" rows="3" maxlength="120000" placeholder="2026-05-11 19:20" aria-label="Départs Zwift attendus" style="width:100%"></textarea></details>
+<button type="button" id="zwExport27">Télécharger le bilan JSON</button>
 <details><summary>Détail par fichier et motifs d’exclusion</summary><ol id="zwList26"></ol></details>
-<p>Les séances proches sont ignorées. Les séances identiques gardent leurs XP et leurs données.</p>
+<p>Les doublons et les séances proches sont écartés. Aucune note existante n’est remplacée.</p>
 <label><input type="checkbox" id="zwOrig26">Je confirme que ces originaux proviennent de Zwift ou ZwiftPower, hors export Strava.</label>
 <label><input type="checkbox" id="zwDetail26">Vérifier et enregistrer aussi les relevés privés disponibles (cardio, cadence, puissance), y compris pour les FIT identiques déjà importés.</label>
 <button type="button" disabled id="zwApply26">Importer</button>
@@ -21213,9 +21219,16 @@ if(sportCode===5){
     })
   }
   function sameStart26(s,v){
+    if(s.planned||s.isPlanned||s.status==='planned'||s.deleted||s._deleted||s.isDeleted)return false;
     if((s.discipline||s.sport)!==v.sport)return false;
     const when=Date.parse(s.startDate||s.startDateLocal||(s.date+'T'+s.startTime));
-    return Number.isFinite(when)&&Math.abs(when-v.startMs)<=90000;
+    if(!Number.isFinite(when))return false;
+    const dt=Math.abs(when-v.startMs);
+    if(dt<=90000)return true;
+    const seconds=Number(s.durationSeconds)||Number(s.durationMinutes)*60;
+    if(!(seconds>0))return false;
+    const overlap=Math.min(when+seconds*1000,v.startMs+v.durationSeconds*1000)-Math.max(when,v.startMs);
+    return overlap>=Math.min(seconds,v.durationSeconds)*800;
   }
   function duplicates(history, fingerprintValue, v) {
     const rows=Array.isArray(history)?history:[],exact=rows.find(s=>s.importFingerprint===fingerprintValue||s.provenance?.fileSha256===fingerprintValue);
@@ -21338,7 +21351,8 @@ if(!request.parsed.zwift26&&['Zwift','Polar','COROS','Suunto','Wahoo','Apple Wat
         guard();
         const auth=await ctx.client.auth.getUser();guard();
         if(auth.error||auth.data?.user?.id!==ctx.owner)throw Error('Reconnecte-toi pour vérifier les doublons.');
-        const added=[],history=[...ctx.data.sessionsHistory],used=new Set(history.map(s=>String(s.id)));
+        const lot=crypto.randomUUID();
+        const added=[],history=personalRows25(ctx.data.sessionsHistory),used=new Set(history.map(s=>String(s.id)));
         for(const row of rows){
           const {hash,parsed,input}=row;
           if(!parsed.zwift26||!input.original||input.keepGps||!(/^[a-f0-9]{64}$/.test(hash)))throw Error('Original Zwift non confirmé.');
@@ -21347,20 +21361,37 @@ if(!request.parsed.zwift26&&['Zwift','Polar','COROS','Suunto','Wahoo','Apple Wat
           if(used.has(String(id))||dup.exact||C.possible26(dup.candidates,v)||history.some(s=>C.sameStart26(s,v)))
             throw Error('Une séance correspondante est apparue. Relance l’analyse.');
           const s=makeSession(parsed,v,hash,id,ctx.owner,driver.calculateXp,driver.derived);
+          s.batch27=lot;
+          if(row.effort27){
+            if(!/^(?:[0-9]|10)$/.test(row.effort27))throw Error('Ressenti invalide pour '+row.name+' (entier de 0 à 10).');
+            s.rpe=Number(row.effort27);s.rpeConfirmed=true;
+          }
+          if(row.comment27)s.comment=row.comment27.slice(0,1500);
+          if(row.comment27||row.effort27)s.noteSaisie27=true;
           used.add(String(id));history.push(s);added.push(s);
         }
-        for(let i=0;i<added.length;i+=40){
-          const result=await ctx.client.from('sessions').select('id').eq('user_id',ctx.owner).in('id',added.slice(i,i+40).map(s=>s.id));guard();
-          if(result.error||!Array.isArray(result.data))throw Error('Contrôle Supabase impossible. Aucun ajout.');
-          if(result.data.length)throw Error('Fichier déjà présent en ligne. Actualise ton compte et relance l’analyse.');
-        }
+        const files=added.map(s=>({id:s.id,sha:s.importFingerprint,sport:s.sport,utc:s.startDate}));
+        const pre=await ctx.client.rpc('ad27_check',{p_files:files});guard();
+        if(pre.error||!Number.isInteger(pre.data)||pre.data<0)throw Error('Protection indisponible. Vérifie la connexion et le SQL 02 avant de poursuivre.');
+        if(pre.data>0)throw Error('Fichier déjà présent en ligne ou départ identique. Recharge le compte et vérifie le lot.');
         const candidate=driver.stage(ctx.data,added);guard();
-        try{driver.writeLocal(ctx.owner,candidate)}catch{throw Error('Cache local plein. Réduis le lot avant de réessayer.')}
+        if(added.some(s=>s.xpRecalcExcludedReason||!Number.isFinite(s.xp)||!personalRows25([s]).length))throw Error('Conflit lors du recalcul. Aucun enregistrement demandé.');
+        // One INSERT under the account RLS policies. No upsert on existing workouts.
+        const payload=added.map(s=>sessionToSupabaseRow(s,ctx.owner));
+        if(payload.some((s,i)=>s.id!==added[i].id||s.source!=='direct_import'||s.strava_activity_id!=null||s.route_polyline))throw Error('Origine ou identifiant inattendu. Aucun ajout.');
+        let reply;
+        try{reply=await ctx.client.from('sessions').insert(payload).select('id')}
+        catch{throw Error('Confirmation réseau perdue. Recharge le compte avant toute nouvelle tentative.')}
+        if(reply.error)throw Error(reply.error.code==='23505'?'Conflit de doublon. Recharge le compte avant de réessayer.':'Lot non confirmé par Supabase. Vérifie la connexion et recharge le compte.');
+        const ids=new Set((reply.data||[]).map(x=>String(x.id)));
+        if(ids.size!==added.length||added.some(s=>!ids.has(String(s.id))))throw Error('Réponse incomplète. Recharge le compte pour contrôler les séances déjà écrites.');
+        try{guard()}catch{throw Error('Lot enregistré en ligne. Recharge le compte pour retrouver les séances.')}
+        for(const s of added)rowCache815.set(String(s.id),JSON.stringify(s));
         driver.replace(candidate);
         let queued=false;
         try{driver.enqueue();queued=driver.queued()}catch{}
         try{driver.refresh()}catch{}
-        return {added,queued};
+        return {added,queued,lot};
       }finally{saving=false}
     }
     return Object.freeze({capture,commit,commitZwift,isSaving:()=>saving});
@@ -21375,7 +21406,7 @@ if(!request.parsed.zwift26&&['Zwift','Polar','COROS','Suunto','Wahoo','Apple Wat
       revision:()=>typeof cloudRevision814!=='undefined'?cloudRevision814:0,
       calculateXp:options=>calculateSessionXp(options), derived:s=>updateSessionDerivedMetrics(s),
       stage:(previous,session)=>{
-        const staged={...previous,sessionsHistory:[...(previous.sessionsHistory||[])],stats:{...(previous.stats||{})}};
+        const staged={...previous,sessionsHistory:Array.isArray(session)?structuredClone(personalRows25(previous.sessionsHistory)):[...(previous.sessionsHistory||[])],stats:{...(previous.stats||{})}};
         const incoming=Array.isArray(session)?session:[session];
         if(Array.isArray(previous.deletedSessionIds))staged.deletedSessionIds=previous.deletedSessionIds.filter(id=>!incoming.some(s=>String(id)===String(s.id)));
         try {
@@ -21484,23 +21515,89 @@ if(!request.parsed.zwift26&&['Zwift','Polar','COROS','Suunto','Wahoo','Apple Wat
     reset26()
   }
   function reset26(){
+    baseline27=receipt27=null;$('zwDates27').value='';$('zwAudit27').replaceChildren();
+    $('zwCounts26').textContent='';
     rows26=[];running26=false;info.textContent='';meter.hidden=true;
     $('zwFiles26').value='';origin.checked=false;detail.checked=false;
     $('zwList26').replaceChildren();$('zwReview26').hidden=true;apply.disabled=true;
     $('zwFiles26').disabled=folder.disabled=brand.disabled=false;
   }
+  // Only personal FITs and private notes. Never match against an API activity.
+  let baseline27=null,receipt27=null;
+  function zwift27(){
+    return personalRows25(context?.data?.sessionsHistory).filter(s=>s.source==='direct_import'&&s.importPlatform==='Zwift'&&!s.deleted&&!s._deleted&&!s.isDeleted);
+  }
+  function totals27(){
+    const a=zwift27();
+    return {seances:a.length,km:Math.round(1000*a.reduce((n,s)=>n+(Number(s.distanceKm)||0),0))/1000,xp:a.reduce((n,s)=>n+(Number(s.xp)||0),0)}
+  }
+  function display27(x){return x.seances+' séance(s) · '+x.km.toLocaleString('fr-FR')+' km · '+x.xp.toLocaleString('fr-FR')+' XP'}
+  function review27(){
+    const box=$('zwAudit27');box.replaceChildren();
+    function line(t){const p=document.createElement('p');p.textContent=t;box.append(p)}
+    if(!baseline27)return;
+    const pending=rows26.filter(r=>r.state==='Nouvelle'&&!r.skip27);
+    line('Avant · '+display27(baseline27));
+    if(pending.length){
+      const xp=pending.reduce((n,r)=>n+calculateSessionXp({sport:r.input.sport,durationMinutes:r.parsed.durationSeconds/60,distanceKm:+r.input.distance,elevationM:r.input.elevation||0,averageBpm:r.parsed.metrics.averageBpm}),0);
+      line('Sélection · '+pending.length+' séance(s) · environ '+xp+' XP de séance')
+    }
+    const now=totals27();
+    if(receipt27){
+      line('Après · '+display27(now));
+      line('Lot '+receipt27.lot+' · '+receipt27.count+' FIT confirmés en base · '+receipt27.xp+' XP');
+      if(now.seances-baseline27.seances!==receipt27.count||now.xp-baseline27.xp!==receipt27.xp||Math.abs(now.km-baseline27.km-receipt27.km)>.001)
+        line('Écart avec les ajouts. Vérifie le recalcul des anciennes séances avec le SQL 03.');
+    }
+    const dates=$('zwDates27').value.trim().split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+    const available=new Map(),planned=new Map(),missing=[],invalid=[];
+    const key=s=>String(s.date||'').slice(0,10)+' '+String(s.startTime||s.clock||'').slice(0,5);
+    for(const s of zwift27())available.set(key(s),(available.get(key(s))||0)+1);
+    for(const r of pending)planned.set(key(r.input),(planned.get(key(r.input))||0)+1);
+    for(const d of new Set(dates)){
+      if(!/^\d{4}-\d{2}-\d{2} ([01]\d|2[0-3]):[0-5]\d$/.test(d)||!Number.isFinite(Date.parse(d.replace(' ','T')))){invalid.push(d);continue}
+      const count=(available.get(d)||0)+(planned.get(d)||0);
+      if(count!==1)missing.push(d+(count?' (plusieurs correspondances)':''))
+    }
+    if(dates.length)line('Départs absents ou ambigus après sélection · '+missing.length+(missing.length?' — '+missing.join(', '):'')+(invalid.length?' · '+invalid.length+' ligne(s) illisible(s)':''));
+    return {avant:baseline27,lot:receipt27,actuel:now,absentsOuAmbigus:missing,lignesInvalides:invalid}
+  }
+  $('zwDates27').oninput=review27;
+  $('zwExport27').onclick=()=>{
+    if(!stillCurrent()||running26||!baseline27)return;
+    const report={...review27(),fichiers:rows26.map(r=>({nom:r.name,etat:r.skip27?'Non sélectionnée':r.state,jour:r.input?.date,heure:r.input?.clock,detail:r.note}))};
+    const a=document.createElement('a');a.download='bilan-zwift-1027.json';
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+  };
+  function edit27(li,r){
+    if(r.state!=='Nouvelle'||running26)return;
+    const toggle=document.createElement('input');toggle.type='checkbox';toggle.checked=!r.skip27;
+    toggle.setAttribute('aria-label','Importer '+r.name);
+    toggle.onchange=()=>{r.skip27=!toggle.checked;const y=$('zwList26').scrollTop;render26();$('zwList26').scrollTop=y};
+    li.prepend(toggle);
+    const d=document.createElement('details'),label=document.createElement('summary');label.textContent='Mes notes personnelles';d.append(label);
+    for(const [field,name,max] of [['effort27','Ressenti de 0 à 10',2],['comment27','Commentaire personnel',1500]]){
+      const el=document.createElement('input');el.placeholder=name;el.setAttribute('aria-label',name);el.maxLength=max;el.value=r[field]||'';
+      if(max===2)el.inputMode='numeric';
+      el.oninput=()=>{r[field]=el.value.trim()};
+      d.append(el);
+    }
+    li.append(d)
+  }
   function render26(){
+    review27();$('zwExport27').disabled=running26;
     const counts=new Map(),list=document.createDocumentFragment();
     for(const r of rows26){
-      counts.set(r.state,(counts.get(r.state)||0)+1);
+      const state=r.skip27?'Non sélectionnée':r.state;
+      counts.set(state,(counts.get(state)||0)+1);
       const li=document.createElement('li');
       li.textContent=[r.state,r.input?.date,r.input?.clock,r.name,r.note].filter(Boolean).join(' · ');
-      list.append(li)
+      edit27(li,r);list.append(li)
     }
     $('zwList26').replaceChildren(list);
     $('zwCounts26').textContent=[...counts].map(([k,n])=>n+' × '+k).join('   •   ');
     $('zwReview26').hidden=!rows26.length;
-    const newRows=rows26.filter(r=>r.state==='Nouvelle');
+    const newRows=rows26.filter(r=>r.state==='Nouvelle'&&!r.skip27);
     if(newRows.length)$('zwCounts26').textContent+=' · '+newRows.reduce((n,r)=>n+Number(r.input.distance),0).toLocaleString('fr-FR',{maximumFractionDigits:2})+' km à ajouter';
     const fresh=counts.get('Nouvelle')||0,extra=rows26.filter(r=>r.id&&r.samples&&r.state!=='Relevés confirmés').length;
     apply.disabled=running26||!origin.checked||!(fresh||detail.checked&&extra);
@@ -21518,7 +21615,7 @@ if(!request.parsed.zwift26&&['Zwift','Polar','COROS','Suunto','Wahoo','Apple Wat
   async function scan26(files){
     if(running26||busy)return;
     if(!stillCurrent())return invalidate();
-    reset26();running26=true;render26();
+    reset26();baseline27=totals27();running26=true;render26();
     const ticket=++seq,live=()=>ticket===seq&&modal.open&&stillCurrent();
     const history=window.personalRows25(context.data.sessionsHistory),seen=new Set(),pending=[];
     let expanded=0,nestedBytes=0;
@@ -21580,7 +21677,7 @@ if(!request.parsed.zwift26&&['Zwift','Polar','COROS','Suunto','Wahoo','Apple Wat
     if(!stillCurrent())return invalidate();
     if(apply.disabled||running26||!origin.checked)return;
     const ticket=++seq,uid=context.owner,live=()=>ticket===seq&&modal.open&&stillCurrent()&&context.owner===uid;
-    const fresh=rows26.filter(r=>r.state==='Nouvelle'),details=detail.checked;
+    const fresh=rows26.filter(r=>r.state==='Nouvelle'&&!r.skip27),details=detail.checked;
     running26=true;render26();
     try{
       if(fresh.length){
@@ -21588,23 +21685,10 @@ if(!request.parsed.zwift26&&['Zwift','Polar','COROS','Suunto','Wahoo','Apple Wat
         const result=await store.commitZwift(context,fresh,()=>!live());
         if(ticket!==seq||!modal.open)return;
         context=store.capture();if(!live())return invalidate();
-        fresh.forEach((r,i)=>{r.id=result.added[i].id;r.state='Locale · à synchroniser'});
-        if(!result.queued)throw Error('Ajout local uniquement. Relance la synchronisation du compte.');
-      }
-      const waiting=rows26.filter(r=>r.state==='Locale · à synchroniser');
-      if(waiting.length){
-        const previousError=cloudSyncLastError,deadline=Date.now()+180000;
-        for(;;){
-          if(!live())return;
-          const saved=waiting.filter(r=>rowCache815.has(String(r.id)));
-          progress26(saved.length,waiting.length,'Enregistrement des séances sur le compte');
-          if(saved.length===waiting.length||Date.now()>deadline||cloudSyncLastError&&previousError!==cloudSyncLastError){
-            for(const r of saved)r.state='Enregistrée';
-            if(saved.length<waiting.length)throw Error('Sauvegarde partielle. Vérifie la synchronisation avant de relancer les relevés.');
-            break
-          }
-          await new Promise(resolve=>setTimeout(resolve,450))
-        }
+        receipt27={lot:result.lot,count:fresh.length,km:result.added.reduce((n,s)=>n+(s.distanceKm||0),0),xp:result.added.reduce((n,s)=>n+s.xp,0)};
+        fresh.forEach((r,i)=>{r.id=result.added[i].id;r.state='Enregistrée'});
+        if(!result.queued)throw Error('FIT enregistrés sur le compte. Relance la synchronisation du bilan et des trophées.');
+        document.dispatchEvent(new CustomEvent('dopamine:cloud-sessions-saved',{detail:{userId:uid,count:fresh.length}}));
       }
       if(details){
         const jobs=rows26.filter(r=>r.id&&r.samples&&r.state!=='Relevés confirmés');
