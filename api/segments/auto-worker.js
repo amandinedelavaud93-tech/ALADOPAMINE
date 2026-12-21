@@ -41,7 +41,7 @@ const original=(session,stream)=>{
  if(!/^[a-f0-9]{64}$/.test(meta.importFingerprint||'')||meta.importFingerprint!==stream?.file_sha256||stream?.stream?.fileSha256!==stream.file_sha256||stream.import_format!=='fit'||stream.stream?.format!=='fit')return false;
  if(stream.stream?.gpsKept!==true||stream.stream?.timeMethod!=='elapsed'||!stream.route_polyline||stream.route_point_count<2)return false;
  if(!['course','velo'].includes(meta.discipline||meta.sport))return false;
- if(meta.trainer===true||meta.isIndoor===true||/virtual|indoor|zwift|rouvy|tapis|home.?trainer/i.test(String(meta.sport_type||'')+' '+String(meta.terrain||'')))return false;
+ if(meta.indoor===true||/zwift|rouvy|virtual/i.test([meta.importPlatform,meta.deviceAttribution?.manufacturer].join(' '))||meta.trainer===true||meta.isIndoor===true||/virtual|indoor|zwift|rouvy|tapis|home.?trainer/i.test(String(meta.sport_type||'')+' '+String(meta.terrain||'')))return false;
  return true;
 };
 
@@ -117,6 +117,17 @@ export default async function handler(req,res){
      await rpc(cfg,'ad980_finish',{p_ticket:j.ticket,p_status:output.status,p_data:output.data||{}});
     }}catch{console.warn('[980] maintenance indisponible')}
   }
+  if(Date.now()-start<9000){
+    result.efforts19=0;
+    try{
+      for(let i=0;i<4&&Date.now()-start<9000;i++){
+        const j=await rpc(cfg,'ad1019_take',{});
+        if(!j)break;
+        const outcome=compute19(j);
+        if(await rpc(cfg,'ad1019_finish',{p_uid:j.uid,p_sid:j.sid,p_hash:j.hash,p_rev:j.rev,...outcome}))result.efforts19++;
+      }
+    }catch{result.efforts19='unavailable'}
+  }
   if(Date.now()-start<8500){
     try{
       const {warm14}=await import('../segment1000.mjs');
@@ -173,4 +184,208 @@ export async function enrich980(cfg,j){
  const metrics=stats980(stream.stream.samples,a,b);
  if(Object.values(metrics).every(v=>v==null))return {status:'mesures_absentes'};
  return {status:'ok',data:{metrics,sha:stream.file_sha256,stamp:stream.updated_at,geometry}};
+}
+
+// V10.19. Same file provenance policy, sport mapping and performance algorithm as index.html.
+export function compute19(job){
+  const SOURCE_FIELDS=/^(source|provider|origin|importedfrom|sourcetype|originalsource|sourcesystem|sourceprovenance|dataprovider|platform|importplatform|method)$/;
+  const STRAVA_FIELDS=/^(source|provider|origin|importedfrom|sourcetype|originalsource|sourcesystem|sourceprovenance|dataprovider|platform|importplatform|method|creator|author|manufacturer)$/;
+  const MANUAL=new Set(['manual','manuelle','manually','manual_entry']);
+  const IMPORTED=new Set(['native','gpx','fit','tcx','direct_import','device_import','native_import']);
+  const brands19=['Garmin','COROS','Polar','Suunto','Wahoo','Zwift','Apple Watch'];
+  const brand19=x=>brands19.find(b=>b.toLowerCase()===String(x||'').trim().toLowerCase())||'';
+  const SAFE_ORIGINS=new Set([...MANUAL,...IMPORTED,'personal','personnel','original_device_file','device_file','file_upload','direct_device','local_file']);
+  const present=v=>v!==null&&v!==undefined&&v!==''&&v!==false&&(typeof v!=='object'||Object.keys(v).length>0);
+  const value=s=>String(s??'').trim().toLowerCase();
+  function origin(row) {
+    if(!row||typeof row!=='object'||Array.isArray(row))return 'unknown';
+    const seen=new WeakSet();let nodes=0,keys=0,bad=false,strava=false;
+    function scan(item,depth=0,weather14=false){
+      if(!item||typeof item!=='object')return;
+      if(depth>12||seen.has(item)||++nodes>100000){bad=true;return;}seen.add(item);
+      for(const name of Object.keys(item)){
+        if(++keys>500000){bad=true;return;}
+        const descriptor=Object.getOwnPropertyDescriptor(item,name);
+        if(!descriptor||!Object.prototype.hasOwnProperty.call(descriptor,'value')){bad=true;continue;}
+        const v=descriptor.value,k=name.toLowerCase().replace(/[^a-z]/g,'');
+        // Donnees de feedback du Coach (pas une source d'import). Ne pas classer leur ancien champ method comme provenance.
+        if(k==='coachtypevalidation') continue;
+        if(k.includes('strava')&&present(v))strava=true;
+        if(typeof v==='string'){
+          if(STRAVA_FIELDS.test(k)&&/strava/i.test(v)||k==='id'&&/^strava[_:-]/i.test(v)||/url|uri|link/.test(k)&&/(?:^|[\s\/:.])strava\.com(?:[\/:?#\s]|$)/i.test(v))strava=true;
+          // Le fournisseur météo ne désigne jamais la provenance du fichier sportif.
+          if(SOURCE_FIELDS.test(k)&&v.trim()&&!SAFE_ORIGINS.has(value(v))&&!(k==='importplatform'&&brand19(v)&&item.source==='direct_import'&&item.provenance?.originalDeviceFile===true)&&!(weather14&&name==='source'&&['recent','archive'].includes(v)))bad=true;
+          if(/^(kind|type)$/.test(k)&&/^(?:api(?:[_ -].*)?|.*[_ -]api|(?:.*[_ -])?export(?:[_ -].*)?|unknown|inconnue?)$/i.test(v.trim()))bad=true;
+        }else if(SOURCE_FIELDS.test(k)&&present(v)&&typeof v!=='object')bad=true;
+        if(v&&typeof v==='object')scan(v,depth+1,name==='wx997'&&(item===row||item===row.session_payload));
+      }
+    }
+    scan(row);if(strava)return 'strava';if(bad)return 'unknown';
+    const sources=[row.source,row.session_payload?.source].filter(present).map(value);
+    if(!sources.length||sources.some(s=>!MANUAL.has(s)&&!IMPORTED.has(s)))return 'unknown';
+    if(sources.every(s=>MANUAL.has(s)))return 'personal';
+    if(sources.some(s=>MANUAL.has(s)))return 'unknown';
+    const p=row.provenance||row.session_payload?.provenance||{};
+    const format=value(p.format||row.importFormat||row.session_payload?.importFormat);
+    return (p.originalDeviceFile===true||p.directDevice===true)&&['gpx','fit','tcx'].includes(format)?'personal':'unknown';
+  }
+  const normalize = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/[\s_&/-]+/g,'');
+  function group(value) {
+    const v=normalize(value);
+    if(['natation','nat','swim','swimming','openwaterswim'].includes(v))return 'natation';
+    if(['velo','veloderoute','cyclisme','cycling','bike','biking','ride','virtualride','mountainbikeride','gravelride','ebikeride','emountainbikeride','vtt','gravel','handcycle','velomobile','hometrainer','ht','zwift','rouvy'].includes(v))return 'velo';
+    if(['course','courseapied','cap','run','running','trail','trailrun','virtualrun','trailrunning','marathon','semimarathon'].includes(v))return 'course';
+    if(['marche','marcherandonnee','marcherando','rando','randonnee','walk','walking','hike','hiking','snowshoe'].includes(v))return 'marche';
+    return 'autres';
+  }
+  const COLUMNS=Object.freeze(['t','d','lat','lon','alt','hr','cad','watts','break']);
+  const DISTANCES=Object.freeze({
+    natation:Object.freeze([25,50,100,200,400,500,750,800,1000,1500,1900,2000,3000,3800,5000,10000]),
+    velo:Object.freeze([100,200,400,500,1000,1500,1609.344,2000,3000,3218.688,4828.032,5000,8046.72,10000,16093.44,20000,25000,30000,35000,40000,42000,42195,50000,75000,100000,150000,160934.4]),
+    course:Object.freeze([100,200,400,500,800,804.672,1000,1500,1609.344,2000,3000,3218.688,4828.032,5000,8046.72,10000,15000,16093.44,20000,21097.5,25000,30000,35000,40000,42000,42195,50000,100000]),
+    marche:Object.freeze([100,200,400,500,800,804.672,1000,1500,1609.344,2000,3000,3218.688,4828.032,5000,8046.72,10000,15000,16093.44,20000,21097.5,25000,30000,35000,40000,42000,42195]),
+    autres:Object.freeze([1000,5000,10000])
+  });
+  // These are rejection limits for this estimator, not physiological zones.
+  const MAX_SPEED=Object.freeze({natation:5,velo:50,course:15,marche:10,autres:40});
+  const MAX_ROWS=50000,MAX_GAP=15,POWER_GAP=5,EARTH=6371000,DEG=Math.PI/180;
+  function fail(message){const e=new Error(message);e.code='invalid_performance_data';return e;}
+  function finite(value,min,max){return typeof value==='number'&&Number.isFinite(value)&&value>=min&&value<=max;}
+  function optional(value,min,max){return value===null||finite(value,min,max);}
+  function validIso(value){
+    if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(value))return false;
+    const n=Date.parse(value);if(!Number.isFinite(n))return false;
+    const expected=value.replace(/(?:\.(\d{1,3}))?Z$/,(_,s)=>'.'+String(s||'').padEnd(3,'0')+'Z');
+    return new Date(n).toISOString()===expected;
+  }
+  function validate(stream){
+    if(!stream||typeof stream!=='object'||Array.isArray(stream)||stream.schemaVersion!==1||
+       !['fit','gpx','tcx'].includes(stream.format)||!/^[a-f0-9]{64}$/.test(stream.fileSha256||'')||
+       !validIso(stream.startTime)||stream.timeMethod!=='elapsed'||!['device','gps','unavailable'].includes(stream.distanceMethod)||
+       typeof stream.gpsKept!=='boolean'||!Array.isArray(stream.columns)||stream.columns.length!==COLUMNS.length||stream.columns.some((v,i)=>v!==COLUMNS[i]))
+      throw fail('Les relevés détaillés ont un format non reconnu. Reprends le fichier personnel d’origine.');
+    const samples=stream.samples;
+    if(!Array.isArray(samples)||samples.length<2||samples.length>MAX_ROWS)throw fail('Il faut entre 2 et 50 000 relevés horodatés.');
+    let previous=-Infinity;
+    for(let i=0;i<samples.length;i++){
+      const p=samples[i];
+      if(!Array.isArray(p)||p.length!==9||!finite(p[0],0,86400)||(i===0&&p[0]!==0)||p[0]<=previous||
+         !optional(p[1],0,1000000)||!optional(p[2],-90,90)||!optional(p[3],-180,180)||
+         !optional(p[4],-500,12000)||!optional(p[5],25,250)||!optional(p[6],0,300)||!optional(p[7],0,3000)||
+         ![0,1].includes(p[8])||(i===0&&p[8]!==1)||(p[2]===null)!==(p[3]===null)||
+         (!stream.gpsKept&&(p[2]!==null||p[3]!==null)))throw fail('Un relevé contient une heure, une mesure ou une position incohérente. Aucun résultat n’est calculé.');
+      previous=p[0];
+    }
+    if(stream.deviceAttribution!=null){
+      const a=stream.deviceAttribution;
+      if(!a||typeof a!=='object'||Array.isArray(a)||typeof a.manufacturer!=='string'||!['garmin','coros','polar','suunto','wahoo','apple watch','zwift'].includes(String(a.manufacturer).toLowerCase())||!(a.deviceModel===null||typeof a.deviceModel==='string'&&a.deviceModel.length<=100))throw fail('L’attribution des relevés est incohérente.');
+    }
+    return stream;
+  }
+  function lowerBound(rows,value,key){let lo=0,hi=rows.length;while(lo<hi){const mid=(lo+hi)>>1;if(rows[mid][key]<value)lo=mid+1;else hi=mid;}return lo;}
+  function distanceRuns(samples,sport){
+    const runs=[];let run=[];const limit=MAX_SPEED[sport]||MAX_SPEED.autres;
+    for(let i=0;i<samples.length;i++){
+      const p=samples[i],prev=run.at(-1),d=p[1];
+      if(d===null){if(run.length>1)runs.push(run);run=[];continue;}
+      if(prev&&(p[8]||p[0]-prev.t>MAX_GAP||d<prev.d||(d-prev.d)/(p[0]-prev.t)>limit)){
+        if(run.length>1)runs.push(run);run=[];
+      }
+      run.push({t:p[0],d,i});
+    }
+    if(run.length>1)runs.push(run);return runs;
+  }
+  function distinctDistances(run){
+    const out=[];for(const p of run){const last=out.at(-1);if(last&&last.d===p.d){last.last=p.t;last.lastIndex=p.i;}else out.push({d:p.d,first:p.t,last:p.t,firstIndex:p.i,lastIndex:p.i});}return out;
+  }
+  function atDistance(nodes,d,end){
+    const j=lowerBound(nodes,d,'d');if(j>=nodes.length)return null;
+    const n=nodes[j];
+    if(Math.abs(n.d-d)<1e-8)return {t:end?n.first:n.last,index:end?n.firstIndex:n.lastIndex,interpolated:false};
+    if(!j)return null;const p=nodes[j-1],ratio=(d-p.d)/(n.d-p.d);
+    return {t:p.last+ratio*(n.first-p.last),index:end?n.firstIndex:p.lastIndex,interpolated:true};
+  }
+  function bestDistance(runs,target){
+    let best=null;
+    for(const run of runs){
+      if(run.at(-1).d-run[0].d+1e-8<target)continue;
+      const nodes=distinctDistances(run),first=nodes[0].d,last=nodes.at(-1).d;
+      function candidate(startD){
+        if(startD<first-1e-8||startD+target>last+1e-8)return;
+        const a=atDistance(nodes,startD,false),b=atDistance(nodes,startD+target,true);
+        if(!a||!b||b.index-a.index<2)return;
+        const seconds=b.t-a.t;if(!(seconds>0))return;
+        if(!best||seconds<best.seconds-1e-8||(Math.abs(seconds-best.seconds)<1e-8&&a.t<best.startSeconds))
+          best={kind:'distance',distanceMeters:target,seconds,startSeconds:a.t,endSeconds:b.t,sampleCount:b.index-a.index+1,interpolated:a.interpolated||b.interpolated};
+      }
+      // The inverse distance curve is piecewise linear. Its minimum for a
+      // fixed distance lies at a start or end distance vertex. Both sets are
+      // examined. Flat sections use the last start / first end timestamp;
+      // a pause strictly inside a window remains in its elapsed duration.
+      for(const node of nodes){candidate(node.d);candidate(node.d-target);}
+    }
+    return best;
+  }
+  function powerRuns(samples){
+    const runs=[];let run=[];
+    for(let i=0;i<samples.length;i++){
+      const p=samples[i],prev=run.at(-1);
+      if(p[7]===null){if(run.length>1)runs.push(run);run=[];continue;}
+      if(prev&&(p[8]||p[0]-prev.t>POWER_GAP)){if(run.length>1)runs.push(run);run=[];}
+      run.push({t:p[0],p:p[7],i});
+    }
+    if(run.length>1)runs.push(run);return runs;
+  }
+  function integralModel(run){
+    const energy=[0];for(let i=1;i<run.length;i++)energy.push(energy[i-1]+(run[i-1].p+run[i].p)/2*(run[i].t-run[i-1].t));
+    function at(t){
+      let j=lowerBound(run,t,'t');if(j>=run.length)j=run.length-1;
+      if(Math.abs(run[j].t-t)<1e-8)return {energy:energy[j],power:run[j].p,index:j};
+      const i=Math.max(0,j-1),dt=t-run[i].t,slope=(run[j].p-run[i].p)/(run[j].t-run[i].t);
+      return {energy:energy[i]+run[i].p*dt+slope*dt*dt/2,power:run[i].p+slope*dt,index:i};
+    }
+    return at;
+  }
+  function bestPower(runs,seconds){
+    let best=null;
+    for(const run of runs){
+      const from=run[0].t,to=run.at(-1).t-seconds;if(to<from)continue;
+      const at=integralModel(run),values=[from,to];
+      for(const p of run){if(p.t>from&&p.t<to)values.push(p.t);const s=p.t-seconds;if(s>from&&s<to)values.push(s);}
+      values.sort((a,b)=>a-b);const vertices=values.filter((n,i)=>i===0||Math.abs(n-values[i-1])>1e-8);
+      function check(t){const a=at(t),b=at(t+seconds);if(b.index-a.index<2)return;const watts=(b.energy-a.energy)/seconds;
+        if(!best||watts>best.watts+1e-8||(Math.abs(watts-best.watts)<1e-8&&t<best.startSeconds))best={kind:'power',durationSeconds:seconds,watts,startSeconds:t,endSeconds:t+seconds,sampleCount:b.index-a.index+1,interpolated:true};
+      }
+      for(let i=0;i<vertices.length;i++){
+        const t=vertices[i];check(t);if(!i)continue;const prev=vertices[i-1];
+        const da=at(prev+seconds).power-at(prev).power,db=at(t+seconds).power-at(t).power;
+        // Extrema inside a piece are where end power equals start power.
+        if(da>0&&db<0){const root=prev+(t-prev)*da/(da-db);if(root>prev&&root<t)check(root);}
+      }
+    }
+    return best;
+  }
+  function analyze(stream,sport){
+    validate(stream);const family=Object.prototype.hasOwnProperty.call(DISTANCES,sport)?sport:'autres';
+    const runs=stream.distanceMethod==='unavailable'?[]:distanceRuns(stream.samples,family),powers=family==='velo'?powerRuns(stream.samples):[];
+    const distanceRecords=DISTANCES[family].map(d=>bestDistance(runs,d)).filter(Boolean);
+    const powerRecords=family==='velo'?[300,1200,3600].map(t=>bestPower(powers,t)).filter(Boolean):[];
+    return {version:1,sport:family,records:[...distanceRecords,...powerRecords],samples:stream.samples.length,
+      distanceMethod:stream.distanceMethod,timeMethod:'elapsed',usableDistanceRuns:runs.length,usablePowerRuns:powers.length,
+      note:'Estimation sur les relevés conservés. Le temps écoulé inclut les pauses. Les coupures, distances incohérentes et fenêtres sans mesures suffisantes sont exclues.'};
+  }
+
+ const {meta:m,stream:st,fmt,hash}=job;
+ const reject=p_reason=>({p_reason,p_records:null,p_sport:null});
+ if(!m||m.source!=='direct_import'||origin(m)!=='personal'||m.provenance?.format!==fmt||
+    m.provenance.kind!=='original_device_file'||m.provenance.originalDeviceFile!==true||
+    m.importFingerprint!==hash||m.provenance.fileSha256!==hash||m.importFormat!==fmt)return reject('origine');
+ if(!st||st.fileSha256!==hash||st.format!==fmt)return reject('format');
+ const raw=[m.discipline,m.sport].find(v=>v&&!['competition','activite','activity'].includes(normalize(v)));
+ if(!raw)return reject('sport');
+ const sport=group(raw);
+ try{
+  const result=analyze(st,sport);
+  return {p_reason:null,p_sport:sport,p_records:result.records.map(r=>({...r,distanceMethod:result.distanceMethod}))}
+ }catch{return reject('releves')}
 }
