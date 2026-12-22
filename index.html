@@ -6,7 +6,7 @@
 <!-- V9.69 / 15-12-2026 : lot Garmin, sauvegarde automatique des relevés après synchronisation ; compatibilité FC max. -->
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>À LA DOPAMINE — V10.27 | Import Zwift</title>
+  <title>À LA DOPAMINE — V10.28 | Capteurs</title>
 <meta name="dopamine-v973-patch" content="fil-publications-dopamiens-calendar" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22%3E%3Crect width=%22128%22 height=%22128%22 rx=%2224%22 fill=%22%230b1422%22/%3E%3Cpath d=%22M68 13 29 70h27l-5 45 48-65H70z%22 fill=%22%23f97316%22 stroke=%22%23ffd08a%22 stroke-width=%223%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
@@ -26,7 +26,12 @@ window.personalRows25=rows=>Array.isArray(rows)?rows.filter(row=>row&&!linked24(
   const STRAVA_FIELDS=/^(source|provider|origin|importedfrom|sourcetype|originalsource|sourcesystem|sourceprovenance|dataprovider|platform|importplatform|method|creator|author|manufacturer)$/;
   const MANUAL=new Set(['manual','manuelle','manually','manual_entry']);
   const IMPORTED=new Set(['native','gpx','fit','tcx','direct_import','device_import','native_import']);
-  const brands19=['Garmin','COROS','Polar','Suunto','Wahoo','Zwift','Apple Watch'];
+  window.cap28={
+ counts(rows){return ['hr','cad','watts'].map((k,i)=>rows.reduce((n,r)=>{const v=Array.isArray(r)?r[i+5]:r[k];return n+Number(Number.isFinite(v)&&v>0&&v<=[250,300,3000][i]&&(!i?v>=25:true))},0))},
+ label(a){return ['FC','cadence','puissance'].map((k,i)=>k+' '+a[i]).join(' · ')},
+ virtual:p=>['Zwift','ROUVY','Groovist'].includes(p)
+};
+  const brands19=['Garmin','COROS','Polar','Suunto','Wahoo','Zwift','ROUVY','Groovist','Apple Watch'];
   const brand19=x=>brands19.find(b=>b.toLowerCase()===String(x||'').trim().toLowerCase())||'';
   const SAFE_ORIGINS=new Set([...MANUAL,...IMPORTED,'personal','personnel','original_device_file','device_file','file_upload','direct_device','local_file']);
   const present=v=>v!==null&&v!==undefined&&v!==''&&v!==false&&(typeof v!=='object'||Object.keys(v).length>0);
@@ -4944,7 +4949,7 @@ addEventListener('pageshow',()=>{if($('nav977'))refresh977()});
       <li><a href="#" onclick="document.getElementById('legal-terms-modal').style.display='flex'">Mentions légales &amp; Confidentialité</a></li>
       <li><a href="#" onclick="alert('Contact')">Contact</a></li>
     </ul>
-    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Version V10.27 · 21/12/2026 · Import Zwift</span></div>
+    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Version V10.28 · 22/12/2026 · Capteurs</span></div>
   </div>
 
   <!-- MODALE MENTIONS LÉGALES & POLITIQUE DE CONFIDENTIALITÉ -->
@@ -20397,7 +20402,7 @@ dialog.dn89-panel.dn-center.dn-inbox{
 <div id="queue1001" hidden style="padding:10px;border:1px solid #407580;border-radius:10px;margin-bottom:10px;overflow-wrap:anywhere"><span role="status" id="position1001"></span> <button type="button" id="next1001" class="dai-secondary"></button></div>
 <div id="dai-pick">
 <label style="display:grid;gap:6px;margin-bottom:12px">Origine des fichiers
-<select id="brand1001" style="padding:10px;color:inherit;background:var(--bg-card,#102436);border:1px solid #507487;border-radius:8px"><option value="">Détection automatique ou fichier personnel</option><option>Garmin</option><option>Zwift</option><option>Polar</option><option>COROS</option><option>Suunto</option><option>Wahoo</option><option>Apple Watch</option></select></label>
+<select id="brand1001" style="padding:10px;color:inherit;background:var(--bg-card,#102436);border:1px solid #507487;border-radius:8px"><option value="">Détection automatique ou fichier personnel</option><option>Garmin</option><option>Zwift</option><option>ROUVY</option><option>Groovist</option><option>Polar</option><option>COROS</option><option>Suunto</option><option>Wahoo</option><option>Apple Watch</option></select></label>
 <p class="dai-small" id="hint1001"></p>
 <style>
 #zw26{background:#102638;color:#ecf6ff;padding:16px;border:1px solid #406078;border-radius:14px;overflow-wrap:anywhere}
@@ -20425,6 +20430,9 @@ dialog.dn89-panel.dn-center.dn-inbox{
 <p>Les doublons et les séances proches sont écartés. Aucune note existante n’est remplacée.</p>
 <label><input type="checkbox" id="zwOrig26">Je confirme que ces originaux proviennent de Zwift ou ZwiftPower, hors export Strava.</label>
 <label><input type="checkbox" id="zwDetail26">Vérifier et enregistrer aussi les relevés privés disponibles (cardio, cadence, puissance), y compris pour les FIT identiques déjà importés.</label>
+<div id="zwSensors28" role="status"></div>
+<p>Cadence du FIT en tr/min. Le home-trainer peut l’estimer. Aucun coefficient appliqué. Les zéros sont conservés sans être comptés comme signaux positifs.</p>
+<button type="button" id="zwRepair28" hidden disabled>Compléter uniquement les capteurs</button>
 <button type="button" disabled id="zwApply26">Importer</button>
 </div>
 <button hidden type="button" id="zwStop26">Fermer · les ajouts déjà validés restent enregistrés</button>
@@ -20460,7 +20468,7 @@ dialog.dn89-panel.dn-center.dn-inbox{
       <div id="dai-status" role="status" aria-live="polite" tabindex="-1" hidden></div><button type="button" class="dai-secondary" id="dai-enrich-existing" hidden>Compléter l’activité existante</button>
       <form id="dai-form" hidden novalidate>
         <div class="dai-preview-title"><div><span class="dai-badge" id="dai-format">GPX</span><strong id="dai-file-name"></strong></div><button type="button" class="dai-link" id="dai-change">Changer de fichier</button></div>
-        <label>Plateforme du fichier personnel<select id="platform10"><option value="">Détection ou fichier personnel</option><option>Zwift</option><option>Polar</option><option>COROS</option><option>Suunto</option><option>Wahoo</option><option>Apple Watch</option></select></label><small>La déclaration ne certifie pas l’origine. Pour Zwift, les coordonnées virtuelles sont exclues.</small><p id="dai-device-attribution" class="dai-small" hidden></p><div id="dai-warnings" class="dai-note" hidden></div>
+        <label>Plateforme du fichier personnel<select id="platform10"><option value="">Détection ou fichier personnel</option><option>Zwift</option><option>ROUVY</option><option>Groovist</option><option>Polar</option><option>COROS</option><option>Suunto</option><option>Wahoo</option><option>Apple Watch</option></select></label><small>La déclaration ne certifie pas l’origine. Pour Zwift, les coordonnées virtuelles sont exclues.</small><p id="dai-device-attribution" class="dai-small" hidden></p><div id="dai-warnings" class="dai-note" hidden></div>
         <div class="dai-fields">
           <label class="dai-full">Titre de l’activité<input id="dai-activity-title" name="title" type="text" maxlength="200" required></label>
           <label>Discipline<select id="dai-sport" name="sport" required><option value="">Choisir une discipline</option><option value="course">Course à pied</option><option value="velo">Vélo</option><option value="natation">Natation</option><option value="marche">Marche</option><option value="autres">Autres sports · HIIT, musculation…</option></select></label>
@@ -21320,9 +21328,9 @@ if(sportCode===5){
         if(!Array.isArray(existing.data))throw new Error('La vérification des doublons n’a pas abouti. Aucun ajout effectué.');
         if(existing.data.length)throw new Error('Ce fichier est déjà enregistré sur ton compte. Actualise tes données pour retrouver l’activité.');
         const session=makeSession(request.parsed,v,request.fingerprint,id,ctx.owner,driver.calculateXp,driver.derived);
-if(!request.parsed.zwift26&&['Zwift','Polar','COROS','Suunto','Wahoo','Apple Watch'].includes(request.platform10)&&!session.deviceAttribution){
+if(!request.parsed.zwift26&&['Zwift','ROUVY','Groovist','Polar','COROS','Suunto','Wahoo','Apple Watch'].includes(request.platform10)&&!session.deviceAttribution){
  session.importPlatform=request.platform10;session.platformDeclared10=true;
- if(request.platform10==='Zwift'){session.indoor=session.isIndoor=true;session.terrain='Tapis / Home-trainer';session.routePolyline=null;session.routePointCount=0;session.privacy.routeKept=false}
+ if(window.cap28.virtual(request.platform10)){session.virtual=session.indoor=session.isIndoor=true;session.terrain='Tapis / Home-trainer';session.routePolyline=null;session.routePointCount=0;session.privacy.routeKept=false}
  }
         // The entire candidate is prepared synchronously. Existing history is not modified.
         const candidate=driver.stage(ctx.data,session);check();
@@ -21565,8 +21573,8 @@ if(!request.parsed.zwift26&&['Zwift','Polar','COROS','Suunto','Wahoo','Apple Wat
   $('zwDates27').oninput=review27;
   $('zwExport27').onclick=()=>{
     if(!stillCurrent()||running26||!baseline27)return;
-    const report={...review27(),fichiers:rows26.map(r=>({nom:r.name,etat:r.skip27?'Non sélectionnée':r.state,jour:r.input?.date,heure:r.input?.clock,detail:r.note}))};
-    const a=document.createElement('a');a.download='bilan-zwift-1027.json';
+    const report={...review27(),fichiers:rows26.map(r=>({nom:r.name,etat:r.skip27?'Non sélectionnée':r.state,jour:r.input?.date,heure:r.input?.clock,detail:r.note,positifsFIT:r.local28,positifsCompte:r.saved28}))};
+    const a=document.createElement('a');a.download='bilan-zwift-1028.json';
     a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
   };
   function edit27(li,r){
@@ -21584,14 +21592,19 @@ if(!request.parsed.zwift26&&['Zwift','Polar','COROS','Suunto','Wahoo','Apple Wat
     }
     li.append(d)
   }
-  function render26(){
+  function report28(){
+ const count=k=>window.cap28.label([0,1,2].map(i=>rows26.filter(r=>r[k]?.[i]>0).length));
+ $('zwSensors28').textContent='Fichiers avec signal · '+count('local28')+' | Séries relues sur le compte pendant cette opération · '+rows26.filter(r=>r.saved28).length+' · '+count('saved28');
+}
+function render26(){
+    report28();
     review27();$('zwExport27').disabled=running26;
     const counts=new Map(),list=document.createDocumentFragment();
     for(const r of rows26){
       const state=r.skip27?'Non sélectionnée':r.state;
       counts.set(state,(counts.get(state)||0)+1);
       const li=document.createElement('li');
-      li.textContent=[r.state,r.input?.date,r.input?.clock,r.name,r.note].filter(Boolean).join(' · ');
+      li.textContent=[r.state,r.input?.date,r.input?.clock,r.name,r.note,r.local28&&('FIT · '+window.cap28.label(r.local28)),r.saved28&&('Compte · '+window.cap28.label(r.saved28))].filter(Boolean).join(' · ');
       edit27(li,r);list.append(li)
     }
     $('zwList26').replaceChildren(list);
@@ -21600,7 +21613,11 @@ if(!request.parsed.zwift26&&['Zwift','Polar','COROS','Suunto','Wahoo','Apple Wat
     const newRows=rows26.filter(r=>r.state==='Nouvelle'&&!r.skip27);
     if(newRows.length)$('zwCounts26').textContent+=' · '+newRows.reduce((n,r)=>n+Number(r.input.distance),0).toLocaleString('fr-FR',{maximumFractionDigits:2})+' km à ajouter';
     const fresh=counts.get('Nouvelle')||0,extra=rows26.filter(r=>r.id&&r.samples&&r.state!=='Relevés confirmés').length;
-    apply.disabled=running26||!origin.checked||!(fresh||detail.checked&&extra);
+    const repair=$('zwRepair28');
+    repair.hidden=!extra;repair.disabled=running26||!origin.checked||!detail.checked||!extra;
+    repair.textContent='Compléter uniquement les capteurs ('+extra+') · 0 km et 0 XP ajoutés';
+    apply.hidden=!fresh;
+    apply.disabled=running26||!origin.checked||!fresh;
     apply.textContent=fresh?'Importer les '+fresh+' nouvelles séances':extra?'Vérifier et compléter les relevés':'Aucune séance à ajouter';
     origin.disabled=detail.disabled=brand.disabled=folder.disabled=$('zwFiles26').disabled=running26;
     $('zwStop26').hidden=!running26
@@ -21649,7 +21666,7 @@ if(!request.parsed.zwift26&&['Zwift','Polar','COROS','Suunto','Wahoo','Apple Wat
           const input={title:p.name||'Zwift',sport:p.sport,date:p.local.date,clock:p.local.clock,duration:C.durationText(p.durationSeconds),
             distance:p.distanceMeters==null?'':String(+(p.distanceMeters/1000).toFixed(3)),elevation:p.elevationM??'',rpe:'',original:true,keepGps:false};
           const v=C.values(p,input),found=C.duplicates(history,hash,v);
-          row.input=input;row.hash=hash;row.samples=p.points.length>1;
+          row.input=input;row.hash=hash;row.samples=p.points.length>1;row.local28=window.cap28.counts(p.points);
           row.note=[p.sport,input.duration,input.distance&&input.distance+' km',p.metrics.averageWatts!=null?p.metrics.averageWatts+' W':'',p.metrics.averageBpm!=null?p.metrics.averageBpm+' bpm':'',p.metrics.averageCadence!=null?p.metrics.averageCadence+' tr/min':''].filter(Boolean).join(' · ');
           if(seen.has(hash))row.state='Doublon du lot';
           else if(found.exact){
@@ -21673,11 +21690,13 @@ if(!request.parsed.zwift26&&['Zwift','Polar','COROS','Suunto','Wahoo','Apple Wat
     finally{if(live()){running26=false;render26()}}
   }
   $('zwFiles26').onchange=e=>scan26(Array.from(e.target.files));
-  apply.onclick=async()=>{
+  $('zwRepair28').onclick=()=>run28(true);
+  apply.onclick=()=>run28(false);
+  async function run28(repairOnly){
     if(!stillCurrent())return invalidate();
-    if(apply.disabled||running26||!origin.checked)return;
+    if((repairOnly?$('zwRepair28').disabled||!detail.checked:apply.disabled)||running26||!origin.checked)return;
     const ticket=++seq,uid=context.owner,live=()=>ticket===seq&&modal.open&&stillCurrent()&&context.owner===uid;
-    const fresh=rows26.filter(r=>r.state==='Nouvelle'&&!r.skip27),details=detail.checked;
+    const fresh=repairOnly?[]:rows26.filter(r=>r.state==='Nouvelle'&&!r.skip27),details=detail.checked;
     running26=true;render26();
     try{
       if(fresh.length){
@@ -21698,15 +21717,17 @@ if(!request.parsed.zwift26&&['Zwift','Polar','COROS','Suunto','Wahoo','Apple Wat
           try{
             const {parsed,hash}=await read26(r.entry);if(!live())return;
             if(hash!==r.hash)throw Error('Le fichier a changé.');
-            await window.DopamineActivityStreams.save(String(r.id),parsed,hash,{original:true,details:true,gps:false},{cancelled:()=>!live()});
-            r.state='Relevés confirmés';
-          }catch(e){r.state='Relevés à reprendre';r.note=e.message;if(!navigator.onLine){for(const rest of jobs.slice(i+1))rest.state='Relevés à reprendre';break}}
+            const proof28=await window.DopamineActivityStreams.save(String(r.id),parsed,hash,{original:true,details:true,gps:false},{cancelled:()=>!live()});
+            if(!live())return;
+            r.saved28=proof28.sensors28;r.note=proof28.report20;
+            r.state='Relevés confirmés';report28();
+          }catch(e){r.state='Relevés à reprendre';r.note=e.message;if(!navigator.onLine||(['migration_missing','refused28'].includes(e.code)&&i>=2&&jobs.slice(i-2,i).every(x=>x.note===e.message))){for(const rest of jobs.slice(i+1)){rest.state='Relevés à reprendre';rest.note='En attente après interruption · '+e.message}break}}
         }
       }
       if(live()){
         meter.value=meter.max;
         info.textContent=fresh.length+' ajout(s) sur le compte · '+rows26.filter(r=>r.state==='Relevés à reprendre').length+' relevé(s) à reprendre. Vérifie le bilan ci-dessous.';
-        if(details)window.dcpRefreshCoach?.()
+        if(details)window.dcpRefreshCoach?.();else info.textContent+=' Relevés privés non sélectionnés. Tu peux encore les compléter ici.'
       }
     }catch(e){if(live())info.textContent=e.message}
     finally{if(live()){running26=false;render26()}}
@@ -21750,8 +21771,8 @@ if(!request.parsed.zwift26&&['Zwift','Polar','COROS','Suunto','Wahoo','Apple Wat
   function status(message,error=false){$('dai-status').textContent=message||'';$('dai-status').classList.toggle('is-error',error);show('dai-status',!!message);if(error)emit('error');}
   function steps(current){modal.querySelectorAll('[data-dai-step]').forEach(li=>{li.classList.toggle('is-current',Number(li.dataset.daiStep)===current);if(Number(li.dataset.daiStep)===current)li.setAttribute('aria-current','step');else li.removeAttribute('aria-current');});}
   function clear(){seq++;parsed=null;hash='';busy=false;$('dai-form').reset();$('dai-file').value='';show('dai-form',false);show('dai-success',false);show('dai-pick',true);show('dai-duplicate',false);$('dai-enrich-existing').hidden=true;$('dai-enrich-saved').hidden=true;status('');steps(1);lock(false);}
-  function lock(value){busy=value;folder.disabled=brand.disabled=value;progress1001();modal.setAttribute('aria-busy',String(value));for(const el of modal.querySelectorAll('#dai-form input,#dai-form select,#dai-form button,#dai-file'))el.disabled=value;if(!value&&parsed)$('dai-keep-gps').disabled=!parsed.tracePoints.length||$('platform10').value==='Zwift';}
-  function input(){return {title:$('dai-activity-title').value,sport:$('dai-sport').value,date:$('dai-date').value,clock:$('dai-clock').value,duration:$('dai-duration').value,distance:$('dai-distance').value,elevation:$('dai-elevation').value,rpe:$('dai-rpe').value,original:$('dai-original').checked,keepGps:$('platform10').value!=='Zwift'&&$('dai-keep-gps').checked};}
+  function lock(value){busy=value;folder.disabled=brand.disabled=value;progress1001();modal.setAttribute('aria-busy',String(value));for(const el of modal.querySelectorAll('#dai-form input,#dai-form select,#dai-form button,#dai-file'))el.disabled=value;if(!value&&parsed)$('dai-keep-gps').disabled=!parsed.tracePoints.length||window.cap28.virtual($('platform10').value);}
+  function input(){return {title:$('dai-activity-title').value,sport:$('dai-sport').value,date:$('dai-date').value,clock:$('dai-clock').value,duration:$('dai-duration').value,distance:$('dai-distance').value,elevation:$('dai-elevation').value,rpe:$('dai-rpe').value,original:$('dai-original').checked,keepGps:!window.cap28.virtual($('platform10').value)&&$('dai-keep-gps').checked};}
   function stillCurrent(){return context&&String(typeof activeUserId!=='undefined'?activeUserId:'')===context.owner&&window.appData===context.data;}
   function invalidate(){if(!modal.open)return;reset1001();context=null;clear();$('dai-file').disabled=true;status('Le compte ou ses données ont changé. Ferme cette fenêtre, puis rouvre l’import pour continuer.',true);}
   function duplicates(){
@@ -21782,10 +21803,10 @@ $('platform10').value=parsed.zwift26?'Zwift':parsed.deviceAttribution?.manufactu
     const keys=[['averageBpm','FC moyenne','bpm'],['maxHr','FC maximale','bpm'],['averageCadence','Cadence moyenne',parsed.sport==='velo'?'tr/min':'unités/min'],['averageWatts','Puissance moyenne','W'],['maxSpeedKmh','Vitesse maximale','km/h'],['calories','Énergie','kcal']];
     const metrics=keys.filter(([key])=>parsed.metrics[key]!==null);
     $('dai-metrics').innerHTML=metrics.length?`<dl class="dai-metrics-grid">${metrics.map(([key,label,unit])=>`<div><dt>${escape(label)}</dt><dd>${escape(parsed.metrics[key])} <span>${escape(unit)}</span></dd></div>`).join('')}</dl>`:'<p class="dai-small">Aucune mesure de capteur disponible. Aucune valeur n’est inventée.</p>';
-    $('dai-metric-method').textContent=metrics.length?parsed.sensorMethod:'';
+    $('dai-metric-method').textContent=[metrics.length?parsed.sensorMethod:'', 'Mesures positives dans le fichier · '+window.cap28.label(window.cap28.counts(parsed.points||[]))].filter(Boolean).join(' · ');
     const attribution=$('dai-device-attribution');attribution.hidden=parsed.deviceAttribution?.manufacturer!=='Garmin';attribution.textContent=attribution.hidden?'':'Données Garmin'+(parsed.deviceAttribution.deviceModel?' · '+parsed.deviceAttribution.deviceModel:'');
     $('dai-gps-hint').textContent=parsed.tracePoints.length?`${parsed.tracePoints.length.toLocaleString('fr-FR')} points disponibles. Option présélectionnée pour un FIT original ; décoche si tu ne veux pas conserver le GPS privé.`:'Aucune trace continue exploitable à conserver dans ce fichier.';
-    $('platform10').disabled=!!parsed.zwift26;if($('platform10').value==='Zwift')$('platform10').onchange();
+    $('platform10').disabled=!!parsed.zwift26;if(window.cap28.virtual($('platform10').value))$('platform10').onchange();
 
     status('');show('dai-pick',false);show('dai-form',true);lock(false);steps(2);duplicates();emit('preview');$('dai-activity-title').focus();
   }
@@ -21817,7 +21838,7 @@ $('platform10').value=parsed.zwift26?'Zwift':parsed.deviceAttribution?.manufactu
   });
   window.openDopamineDirectImport=function(platform){
     if(modal.open){$('dai-title').scrollIntoView?.({block:'nearest'});return;}
-    opener=document.activeElement;reset1001();clear();brand.value=['Garmin','Zwift','Polar','COROS','Suunto','Wahoo','Apple Watch'].includes(platform)?platform:'';choose1001();
+    opener=document.activeElement;reset1001();clear();brand.value=['Garmin','Zwift','ROUVY','Groovist','Polar','COROS','Suunto','Wahoo','Apple Watch'].includes(platform)?platform:'';choose1001();
     try{context=store.capture();}catch(error){context=null;status(error.message,true);$('dai-file').disabled=true;}
     modal.showModal();emit('opened');
     monitor=setInterval(()=>{if((context&&!stillCurrent())||(owner1001&&String(typeof activeUserId!=='undefined'?activeUserId:'')!==owner1001))invalidate();},600);
@@ -21825,12 +21846,12 @@ $('platform10').value=parsed.zwift26?'Zwift':parsed.deviceAttribution?.manufactu
   };
   $('dai-file').addEventListener('change',select1001);folder.onchange=select1001;
 $('platform10').onchange=()=>{
- const virtual=$('platform10').value==='Zwift';
+ const virtual=window.cap28.virtual($('platform10').value);
  $('dai-keep-gps').disabled=virtual||!parsed?.tracePoints?.length;
- if(virtual){$('dai-keep-gps').checked=false;$('dai-gps-hint').textContent='Zwift · parcours virtuel exclu du GPS privé.'}
+ if(virtual){$('dai-keep-gps').checked=false;$('dai-gps-hint').textContent='Parcours virtuel exclu du GPS privé.'}
  else $('dai-gps-hint').textContent=(parsed?.tracePoints?.length||0)+' points disponibles.';
 };
-$('dai-keep-gps').addEventListener('change',()=>{if($('platform10').value==='Zwift')$('dai-keep-gps').checked=false});
+$('dai-keep-gps').addEventListener('change',()=>{if(window.cap28.virtual($('platform10').value))$('dai-keep-gps').checked=false});
   for(const id of ['dai-enrich-existing','dai-enrich-saved'])$(id).addEventListener('click',()=>{
     const activityId=$(id).dataset.sessionId;
     if(!activityId||busy||store.isSaving())return;
@@ -21925,7 +21946,7 @@ request.platform10=$('platform10').value;
       $('dai-success-message').textContent='Attends la synchronisation du compte avant de quitter l’application. ';
       if(!(parsed.points?.length>1))$('dai-success-message').textContent+='Relevés insuffisants pour les analyses. ';
       $('dai-enrich-saved').dataset.sessionId=String(result.id);
-      const wanted={details:$('dai-keep-details').checked,gps:request.platform10!=='Zwift'&&$('dai-keep-gps').checked};
+      const wanted={details:$('dai-keep-details').checked,gps:!window.cap28.virtual(request.platform10)&&$('dai-keep-gps').checked};
       $('dai-enrich-saved').hidden=true;
       $('dai-enrich-saved').textContent='Compléter avec le fichier original';
       if(wanted.details||wanted.gps){
@@ -23770,7 +23791,21 @@ if(field==='rate991')return window.rate991(row,key);      const value=metric(row
   const value=(n,min,max)=>num(n,min,max)?n:null;
   function fromParsed(parsed,hash,{keepGps=false}={}){
     if(!obj(parsed)||!FORMATS.has(parsed.format)||!/^[a-f0-9]{64}$/.test(hash||''))throw fail('stream_invalid','Relis le fichier original avant de conserver ses relevés.');
-    const points=Array.isArray(parsed.points)?parsed.points:[];
+    let points=Array.isArray(parsed.points)?parsed.points:[];
+    if(parsed.zwift26&&parsed.format==='fit'&&!keepGps&&points.some((p,i)=>i&&points[i-1].time===p.time)){
+      // Some Zwift record messages share a timestamp. Last valid signal per field wins.
+      const merged=[];
+      for(const p of points){
+        const prev=merged[merged.length-1];
+        if(!prev||prev.time!==p.time||!Number.isFinite(p.time))merged.push(p);
+        else {
+          const last={...p};
+          for(const k of ['hr','cad','watts','temp','distance','alt'])if(last[k]==null)last[k]=prev[k];
+          merged[merged.length-1]=last;
+        }
+      }
+      points=merged;
+    }
     if(points.length<2||points.length>MAX_SAMPLES)throw fail('stream_missing','Le fichier ne contient pas assez de relevés détaillés. Le résumé peut rester conservé.');
     if(points.some(p=>!Number.isFinite(p.time)))throw fail('stream_time_missing','Les horaires du fichier sont incomplets. Le GPS peut être ajouté, mais aucun meilleur temps ne sera inventé.');
     for(let i=1;i<points.length;i++)if(points[i].time<=points[i-1].time)throw fail('stream_time_invalid','Ce fichier comporte des horaires répétés ou désordonnés. Ses relevés ne peuvent pas servir à des calculs de performance fiables.');
@@ -23823,7 +23858,7 @@ if(field==='rate991')return window.rate991(row,key);      const value=metric(row
     function capture(options={}){const ctx={owner:driver.owner(),data:driver.data(),client:driver.client(),revision:driver.revision(),cancelled:options.cancelled,deadline:driver.now()+20000};if(!ctx.owner||!ctx.client||!ctx.data)throw fail('not_connected','Connecte-toi pour retrouver les données de ton activité.');check(ctx);return ctx;}
     function check(ctx){if(ctx.cancelled?.())throw fail('cancelled','Opération annulée.');if(ctx.owner!==driver.owner()||ctx.client!==driver.client()||ctx.data!==driver.data())throw fail('account_changed','Le compte ou ses données ont changé. Rouvre cette activité avant de continuer.');if(ctx.revision!==driver.revision()||driver.loading()||driver.baselineOwner()!==ctx.owner)throw fail('data_changed','Attends la fin du chargement ou de la synchronisation, puis réessaie.');if(driver.now()>ctx.deadline)throw fail('timeout','Le serveur n’a pas confirmé le résultat à temps. Vérifie les compléments avant de réessayer.');}
     async function wait(promise,ctx){check(ctx);let timer;try{const result=await Promise.race([Promise.resolve(promise),new Promise((_,reject)=>{timer=setTimeout(()=>reject(fail('timeout','Le serveur n’a pas confirmé le résultat à temps. Vérifie les compléments avant de réessayer.')),Math.max(1,ctx.deadline-driver.now()));})]);check(ctx);return result;}finally{clearTimeout(timer);}}
-    function resultError(error){if(!error)return;if(['42P01','42883','PGRST202','PGRST205'].includes(error.code)||/dopamine_activity_streams.*does not exist|could not find.*dopamine_/i.test(error.message||''))throw fail('migration_missing','Les compléments privés ne sont pas encore installés. Exécute supabase-autonomie-20261204.sql dans Supabase, puis réessaie.');throw fail('server_error',String(error.message||'La lecture des compléments privés a échoué.').slice(0,400));}
+    function resultError(error){if(!error)return;if(['42P01','42883','PGRST202','PGRST205'].includes(error.code)||/dopamine_activity_streams.*does not exist|could not find.*dopamine_/i.test(error.message||''))throw fail('migration_missing','Les compléments privés ne sont pas encore installés. Exécute supabase-autonomie-20261204.sql dans Supabase, puis réessaie.');throw fail(error.code==='P0001'?'refused28':'server_error',String(error.message||'La lecture des compléments privés a échoué.').slice(0,400));}
     async function authenticated(ctx){const a=await wait(ctx.client.auth.getUser(),ctx);if(a.error||String(a.data?.user?.id||'')!==ctx.owner)throw fail('auth_required','Ta connexion doit être vérifiée. Reconnecte-toi avant de continuer.');}
     function localActive(ctx,id){if((ctx.data.deletedSessionIds||[]).some(x=>String(x)===id))throw fail('activity_deleted','Cette activité a été retirée de ton historique.');const local=(ctx.data.sessionsHistory||[]).find(s=>String(s.id)===id);if(!local)throw fail('activity_deleted','Cette activité n’est plus disponible dans ton historique.');return C.metadata(local,ctx.owner);}
     async function readSession(id,ctx){localActive(ctx,id);const r=await wait(ctx.client.from('sessions').select('id,user_id,source,strava_activity_id,route_polyline,session_payload').eq('user_id',ctx.owner).eq('id',Number(id)).maybeSingle(),ctx);resultError(r.error);const row=r.data;if(!row||String(row.user_id)!==ctx.owner||String(row.id)!==id||!row.session_payload||(row.session_payload.id!=null&&String(row.session_payload.id)!==id)||(row.session_payload.user_id!=null&&String(row.session_payload.user_id)!==ctx.owner))throw fail('activity_missing','Cette activité n’est pas encore synchronisée, a été supprimée ou n’est plus accessible.');global.DopamineActivityTracks.rejectStrava(row);const meta=C.metadata({...row.session_payload,id:row.id,user_id:row.user_id},ctx.owner);if(row.source!=='direct_import'||meta.importFingerprint!==localActive(ctx,id).importFingerprint)throw fail('activity_origin','Le fichier de cette activité a changé. Recharge tes données avant de continuer.');return {row,meta};}
@@ -23888,6 +23923,7 @@ async function save(value,parsed,hash,choices,options={}){
       if(saving)throw fail('busy','Un complément est déjà en cours d’enregistrement.');saving=true;
       try{if(choices.original!==true)throw fail('origin_required','Confirme que ce fichier original vient directement de ton appareil ou de son fabricant.');if(choices.details!==true&&choices.gps!==true)throw fail('choice_required','Choisis les relevés ou le GPS à conserver.');const r=await inspect(value,options),ctx=r.ctx;check(ctx);// A validated existing sessions row can receive its PRIVATE stream even if an unrelated profile/cloud write is pending. No summary, RPE, XP or Strava state is changed here.
         if(hash!==r.session.importFingerprint||parsed.format!==r.session.importFormat)throw fail('file_mismatch','Ce fichier n’est pas exactement celui de l’import initial. Retrouve le même fichier original ; aucune donnée n’a été remplacée.');
+        if(choices.gps&&(parsed.zwift26||window.cap28.virtual(r.session.importPlatform)))throw fail('no_gps','GPS virtuel exclu.');
         let encoded=null,count=0,stream=null;if(choices.gps){if(!Array.isArray(parsed.tracePoints)||parsed.tracePoints.length<2)throw fail('no_gps','Ce fichier ne contient pas de trace GPS continue exploitable.');encoded=global.DopamineDirectImportCore.encodePolyline(parsed.tracePoints);count=parsed.tracePoints.length;const existing=r.row.route_polyline||r.row.session_payload.routePolyline||r.row.session_payload.route_polyline;if(existing&&existing!==encoded)throw fail('trace_mismatch','Le GPS déjà présent dans l’activité est différent. Aucun remplacement automatique n’est effectué.');}
         if(choices.details)stream=C.fromParsed(parsed,hash,{keepGps:choices.gps===true});
         // Do not wipe a previously saved stream when the athlete only adds a GPS route.
@@ -23902,12 +23938,22 @@ async function save(value,parsed,hash,choices,options={}){
         }
         // An identical verified supplement is a successful idempotent enrichment.
         const old=r.supplement;
+        let limited28=false;
+        if(old?.stream&&!old.stream.fitExtras&&stream?.fitExtras){
+          const {fitExtras,...core}=stream;
+          if(equal20(core,old.stream)){stream=core;limited28=true}
+        }
         const sameStream=!!old?.stream&&!!stream&&equal20(old.stream,stream);
         const sameRoute=choices.gps!==true||!!old?.route_polyline&&old.route_polyline===encoded&&old.route_point_count===count;
         if(!choices.gps&&old?.route_polyline){encoded=old.route_polyline;count=old.route_point_count}
         let result={data:{session_id:Number(r.session.id),file_sha256:hash,alreadyPresent:true}};
         if(!(sameStream&&sameRoute)){
-        result=await wait(ctx.client.rpc('dopamine_store_activity_stream',{p_session_id:Number(r.session.id),p_file_sha256:hash,p_stream:stream,p_route_polyline:encoded,p_route_point_count:count}),ctx);resultError(result.error);if(!result.data||String(result.data.session_id)!==r.session.id||result.data.file_sha256!==hash)throw fail('unconfirmed','Le serveur n’a pas confirmé la sauvegarde. Recharge les compléments avant de réessayer.');invalidateRoutes();}
+        const send28=()=>wait(ctx.client.rpc('dopamine_store_activity_stream',{p_session_id:Number(r.session.id),p_file_sha256:hash,p_stream:stream,p_route_polyline:encoded,p_route_point_count:count}),ctx);
+        result=await send28();
+        if(result.error?.message==='Relevés détaillés ou trace GPS invalides.'&&!old?.stream&&!encoded&&stream?.fitExtras&&choices.details&&!choices.gps){
+          check(ctx);const {fitExtras,...core}=stream;stream=C.validate(core);limited28=true;result=await send28()
+        }
+        resultError(result.error);if(!result.data||String(result.data.session_id)!==r.session.id||result.data.file_sha256!==hash)throw fail('unconfirmed','Le serveur n’a pas confirmé la sauvegarde. Recharge les compléments avant de réessayer.');invalidateRoutes();}
         const back=await inspect(value,options);check(ctx);const x=back.supplement;
         if(!x||x.file_sha256!==hash||(stream&&!equal20(x.stream,stream))||(encoded&&(x.route_polyline!==encoded||x.route_point_count!==count)))throw fail('unconfirmed','Relecture incomplète des relevés ou du GPS.');
         const pool=choices.details&&parsed.pool20?.length?parsed.pool20:null;
@@ -23924,7 +23970,10 @@ async function save(value,parsed,hash,choices,options={}){
         for(const [j,label] of [[1,'distance'],[4,'altitude'],[5,'cardio'],[6,'cadence'],[7,'puissance']])report.push(label+' '+rows.reduce((n,a)=>n+Number(Number.isFinite(a[j])),0));
         if(pool)report.push(pool.length+' longueurs');
         window.scheduleAnalyses15?.(1600);
-        return freeze({...result.data,cloudSaved:true,report20:'Compte vérifié · '+report.join(' · ')})
+        if(parsed.zwift26&&choices.details&&parsed.points.length>rows.length)report.push((parsed.points.length-rows.length)+' horodatages répétés regroupés, dernière mesure valide par capteur');
+        if(limited28)report.push('Format de base sans extensions FIT');
+        if(r.session.indoor)report.push('Cadence brute, estimation possible sur home-trainer');
+        return freeze({...result.data,cloudSaved:true,sensors28:window.cap28.counts(rows),report20:'Compte vérifié · '+report.join(' · ')})
       }finally{saving=false;}
     }
     async function remove(value,options={}){if(saving)throw fail('busy','Une sauvegarde est déjà en cours.');saving=true;try{const id=idOf(value),ctx=capture(options);await authenticated(ctx);localActive(ctx,id);const r=await wait(ctx.client.rpc('dopamine_delete_activity_stream',{p_session_id:Number(id)}),ctx);resultError(r.error);if(typeof r.data!=='boolean')throw fail('unconfirmed','La suppression n’a pas été confirmée par le serveur.');invalidateRoutes();return r.data;}finally{saving=false;}}
@@ -23947,10 +23996,10 @@ async function save(value,parsed,hash,choices,options={}){
   let seq=0,ctx=null,parsed=null,hash='',busy=false,opener=null,monitor=null,detailValid=false,sheetCtx=null,pendingFile=null;
   const current=()=>ctx&&ctx.owner===owner()&&ctx.data===window.appData;
   const status=(text,error=false)=>{$('dps-status').textContent=text;$('dps-status').dataset.error=String(error);};
-  function controls(){const valid=!!parsed&&current()&&!busy;$('dps-file').disabled=busy||!current();for(const id of['dps-close','dps-cancel','dps-export','dps-delete'])$(id).disabled=busy;for(const id of['dps-original','dps-details','dps-gps'])$(id).disabled=!valid||(id==='dps-details'&&!detailValid)||(id==='dps-gps'&&!parsed?.tracePoints?.length);$('dps-save').disabled=!valid||!$('dps-original').checked||!($('dps-gps').checked||$('dps-details').checked);dialog.setAttribute('aria-busy',String(busy));}
+  function controls(){const valid=!!parsed&&current()&&!busy;$('dps-file').disabled=busy||!current();for(const id of['dps-close','dps-cancel','dps-export','dps-delete'])$(id).disabled=busy;for(const id of['dps-original','dps-details','dps-gps'])$(id).disabled=!valid||(id==='dps-details'&&!detailValid)||(id==='dps-gps'&&(parsed?.zwift26||!parsed?.tracePoints?.length));$('dps-save').disabled=!valid||!$('dps-original').checked||!($('dps-gps').checked||$('dps-details').checked);dialog.setAttribute('aria-busy',String(busy));}
   function clear(){parsed=null;hash='';detailValid=false;$('dps-file').value='';$('dps-preview').hidden=true;$('dps-current').hidden=true;for(const id of['dps-original','dps-details','dps-gps'])$(id).checked=false;controls();}
   function invalidate(){seq++;pendingFile=null;ctx=null;busy=false;clear();status('Le compte ou ses données ont changé. Ferme cette fenêtre, puis rouvre l’activité.',true);}
-  function showCurrent(result){const x=result?.supplement;$('dps-current').hidden=!x;if(x)$('dps-current-text').textContent=[x.stream?`${x.stream.samples.length.toLocaleString('fr-FR')} relevés détaillés`:'Pas de relevés détaillés',x.route_polyline?`${x.route_point_count.toLocaleString('fr-FR')} points GPS`:'Pas de GPS ajouté après l’import'].join(' · ');}
+  function showCurrent(result){const x=result?.supplement;$('dps-current').hidden=!x;if(x)$('dps-current-text').textContent=[x.stream?`${x.stream.samples.length.toLocaleString('fr-FR')} relevés détaillés · mesures positives · ${window.cap28.label(window.cap28.counts(x.stream.samples))}`:'Pas de relevés détaillés',x.route_polyline?`${x.route_point_count.toLocaleString('fr-FR')} points GPS`:'Pas de GPS ajouté après l’import'].join(' · ');}
   async function inspect(){const mine=++seq;busy=true;controls();status('Vérification de la séance et de ses compléments privés…');try{const result=await S.inspect(ctx.id,{cancelled:()=>mine!==seq||!dialog.open||!current()});if(mine!==seq||!current())return;showCurrent(result);status('Choisis le même fichier original. Les cases sont désactivées au départ ; aucun ajout automatique.');}catch(e){if(mine===seq&&current())status(e.message,true);}finally{if(mine===seq){busy=false;controls();if(pendingFile&&dialog.open&&current()){const next=pendingFile;pendingFile=null;void loadSelectedFile(next);}}}}
   function close(){if(busy)return false;seq++;pendingFile=null;dialog.close();return true;}
   function allowNavigation(){for(const d of document.querySelectorAll('dialog[open]')){if(d===dialog)continue;if(d.id==='dopamine-direct-import-dialog'&&window.DopamineDirectImport?.closeForNavigation?.({restoreFocus:false})===true)continue;if(d.id==='dopamine-help-dialog'){window.DopamineHelp?.close?.(false);continue;}return false;}return true;}
@@ -23965,7 +24014,7 @@ async function save(value,parsed,hash,choices,options={}){
     const contents=/\.fit$/i.test(file.name)?await file.arrayBuffer():await file.text();if(mine!==seq||!current())return;const p=Import.parse(contents,file.name),fingerprint=await Import.fingerprint(contents);if(mine!==seq||!current())return;const result=await S.inspect(ctx.id,{cancelled:()=>mine!==seq||!dialog.open||!current()});if(mine!==seq||!current())return;if(fingerprint!==result.session.importFingerprint||p.format!==result.session.importFormat)throw new Error('Ce n’est pas le fichier exact du premier import. Retrouve l’original que tu avais choisi ; aucune activité n’a été modifiée.');
     parsed=p;hash=fingerprint;showCurrent(result);let detailed=null,detailError='';try{detailed=C.fromParsed(parsed,hash,{keepGps:false});detailValid=true;}catch(e){detailValid=false;detailError=e.message;}
     $('dps-measures').replaceChildren();for(const[label,value]of[['Format',p.format.toUpperCase()],['Relevés horodatés',detailed?detailed.samples.length.toLocaleString('fr-FR'):'Indisponibles'],['Points GPS continus',(p.tracePoints?.length||0).toLocaleString('fr-FR')]]){const row=node('div');row.append(node('dt',label),node('dd',value));$('dps-measures').append(row);}
-    $('dps-source').textContent=p.deviceAttribution?.manufacturer==='Garmin'?'Données Garmin'+(p.deviceAttribution.deviceModel?' · '+p.deviceAttribution.deviceModel:''):'Fichier personnel '+p.format.toUpperCase();$('dps-details-hint').textContent=detailError||'Les durées de performance utiliseront le temps écoulé, pauses comprises. Les mesures absentes restent absentes.';$('dps-gps-hint').textContent=p.tracePoints?.length?'Le GPS ajouté reste attaché à cette activité. Il ne crée pas une nouvelle séance.':'Aucune portion GPS continue exploitable. Les relevés d’une activité intérieure peuvent quand même être conservés.';for(const id of['dps-original','dps-details','dps-gps'])$(id).checked=false;$('dps-details').checked=detailValid;$('dps-preview').hidden=false;status('Fichier reconnu. Choisis les données à conserver puis confirme leur origine.');
+    $('dps-source').textContent=p.zwift26?'Zwift FIT':p.deviceAttribution?.manufacturer==='Garmin'?'Données Garmin'+(p.deviceAttribution.deviceModel?' · '+p.deviceAttribution.deviceModel:''):'Fichier personnel '+p.format.toUpperCase();$('dps-details-hint').textContent=detailError||'Les durées de performance utiliseront le temps écoulé, pauses comprises. Les mesures absentes restent absentes.';$('dps-gps-hint').textContent=p.zwift26?'GPS virtuel exclu.':p.tracePoints?.length?'Le GPS ajouté reste attaché à cette activité. Il ne crée pas une nouvelle séance.':'Aucune portion GPS continue exploitable. Les relevés d’une activité intérieure peuvent quand même être conservés.';for(const id of['dps-original','dps-details','dps-gps'])$(id).checked=false;$('dps-details').checked=detailValid;$('dps-preview').hidden=false;status('Fichier reconnu. Choisis les données à conserver puis confirme leur origine.');
   }catch(e){if(mine===seq&&current())status(e.message||'La lecture a échoué.',true);}finally{if(mine===seq){busy=false;controls();}}}
   $('dps-file').addEventListener('change',()=>loadSelectedFile($('dps-file').files?.[0]));
   function openWithFile(id,file){
@@ -29625,6 +29674,7 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
   const S=win.DopamineActivityStreams, Core=win.DopamineNativePerformanceCore;
   const owner=()=>typeof activeUserId!=='undefined'?String(activeUserId||''):'';
   const app=()=>win.appData;
+  const origin28=s=>win.Multi19.brand(s?.importPlatform)||win.Multi19.brand(s?.deviceAttribution?.manufacturer)||'Fichier personnel';
   const chartColors={pace:'#22a359',heartrate:'#df4d65',cadence:'#9064d6',watts:'#3a93db',altitude:'#31bdb4'};
   let epoch=0, chart=null, chartEvents=[], currentSessionId='';
   const n=(tag,text,cls)=>{const x=doc.createElement(tag);if(text!=null)x.textContent=String(text);if(cls)x.className=cls;return x;};
@@ -29646,7 +29696,7 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
   }
   function notice(key,msg,error=false){
     const card=sheet()?.querySelector('[data-dng-v946="'+key+'"]');if(!card)return;
-    card.replaceChildren(n('strong','Garmin FIT · relevés personnels'),n('p',msg,error?'dng-error':'dng-muted'));
+    card.replaceChildren(n('strong','Relevés du fichier personnel'),n('p',msg,error?'dng-error':'dng-muted'));
   }
   function placeholder(){
     for(const key of ['allure','zones','efforts','technique']){
@@ -29664,11 +29714,12 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
   }
   function summary(stream,session){
     const rows=stream.samples;
-    const keys=[['Fréquence cardiaque',5,'bpm'],['Cadence FIT brute',6,'cycles/min ou tr/min'],['Puissance',7,'W'],['Altitude',4,'m']];
+    const keys=[['Fréquence cardiaque',5,'bpm'],['Cadence FIT brute',6,session.sport==='velo'?'tr/min':'cycles/min'],['Puissance',7,'W'],['Altitude',4,'m']];
     const tech=panel('technique');if(!tech)return;
     const block=n('div',null,'ad-card dng-card');block.dataset.dngV946='summary';
     tech.insertBefore(block,tech.firstElementChild);
-    block.append(n('strong','Garmin · données détaillées conservées'));
+    block.append(n('strong',origin28(session)+' · données détaillées conservées'));
+    if(session.sport==='velo'&&(session.indoor||win.cap28.virtual(session.importPlatform)))block.append(n('p','Cadence enregistrée en tr/min. Elle peut être estimée par le home-trainer. Les zéros entrent dans la moyenne.','dng-muted'));
     const p=n('p',fmt(rows.length,0)+' relevés horodatés conservés dans Supabase · '+stream.format.toUpperCase()+' · provenance déclarée et cohérente, authenticité serveur à certifier.','dng-muted');block.append(p);
     const list=n('div',null,'dng-stats');
     for(const [label,k,unit]of keys){const v=rows.map(r=>r[k]).filter(x=>finite(x));if(!v.length)continue;
@@ -29698,7 +29749,7 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
     const old=doc.getElementById('d920-device-laps');if(old)old.remove();
     const fits=stream.fitExtras?.laps;
     if(Array.isArray(fits)&&fits.length){
-      const aside=n('div',null,'dng-card');aside.id='d920-device-laps';aside.append(n('strong','Tours / laps originaux enregistrés par la Garmin'),n('p','Les tours réellement enregistrés par la montre sont distincts des kilomètres recalculés.','dng-muted'));
+      const aside=n('div',null,'dng-card');aside.id='d920-device-laps';aside.append(n('strong','Tours enregistrés dans le fichier original'),n('p','Les tours réellement enregistrés par la montre sont distincts des kilomètres recalculés.','dng-muted'));
       const tableFit=n('table',null,'ad-table'),th=n('thead'),tr=n('tr');
       for(const label of ['Tour','Temps actif','Distance','FC moyenne','Puissance moyenne','D+ mesuré'])tr.append(n('th',label));th.append(tr);tableFit.append(th);
       const tb=n('tbody');for(const lap of fits.slice(0,100))addRow(tb,[String(lap.number),finite(lap.timer,0)?time(lap.timer):'—',finite(lap.distance,0)?fmt(lap.distance/1000,2)+' km':'—',finite(lap.hr)?fmt(lap.hr,0)+' bpm':'—',finite(lap.watts)?fmt(lap.watts,0)+' W':'—',finite(lap.ascent)?fmt(lap.ascent,0)+' m':'—']);
@@ -29900,7 +29951,7 @@ const z992=stream.fitExtras?.garminZones992||session?.garminZones992;
  const exact992=window.valid992(z992);
  const hrOk=exact992||hr983&&renderDist('Zones de fréquence cardiaque · estimation','bpm',hr983.limits,5,hr983.title);
  if(exact992){if(session&&typeof session==='object')window.zCache992.set(session,z992);
- const panel=n('div',null,'dng-zone');panel.append(n('h4','Fréquence cardiaque · Garmin FIT'),n('small','Temps enregistrés par la montre pour cette séance'));
+ const panel=n('div',null,'dng-zone');panel.append(n('h4','Fréquence cardiaque · zones FIT'),n('small','Temps du fichier pour cette séance'));
  const total=z992.seconds.reduce((a,b)=>a+b,0);
  z992.seconds.forEach((v,i)=>{
  const zone=i+6-z992.seconds.length,pct=v*100/total;
@@ -29911,7 +29962,7 @@ const z992=stream.fitExtras?.garminZones992||session?.garminZones992;
  if(z992.bounds.length)panel.append(n('small','Bornes hautes FIT dans l’ordre du fichier · '+z992.bounds.join(' / ')+' bpm'));
  (list||card).append(panel)
  }
-if(!exact992&&hrOk&&list)list.lastElementChild.append(n('small','Temps Garmin absents. Estimation Dopamine selon tes réglages et les mesures disponibles.')); const ftp=Number(user.ftpWatts);const pwrOk=sport==='velo'&&finite(ftp,50,1000)&&renderDist('Zones de puissance vélo','W',[.55,.75,.90,1.05].map(x=>ftp*x),7,'FTP '+ftp+' W');
+if(!exact992&&hrOk&&list)list.lastElementChild.append(n('small','Temps par zone absents du fichier. Estimation Dopamine selon tes réglages et les mesures disponibles.')); const ftp=Number(user.ftpWatts);const pwrOk=sport==='velo'&&finite(ftp,50,1000)&&renderDist('Zones de puissance vélo','W',[.55,.75,.90,1.05].map(x=>ftp*x),7,'FTP '+ftp+' W');
     if(!hrOk){const message='Pour obtenir les zones cardiaques, renseigne ta FC maximale '+(sport==='velo'?'vélo':sport==='natation'?'natation':'course')+' dans ton profil et vérifie que le FIT contient les mesures.';card.append(n('p',message,'dng-muted'));if(list)list.append(n('p',message,'dng-muted'));}
     if(sport==='velo'&&!pwrOk&&list)list.append(n('p','Zones de puissance non calculées : renseigne ta FTP vélo et conserve les watts horodatés.','dng-muted'));
     const bins=(label,bands,sample)=>{
@@ -29968,7 +30019,7 @@ if(!exact992&&hrOk&&list)list.lastElementChild.append(n('small','Temps Garmin ab
   function technical(stream,session){
     const p=panel('technique'),card=p?.querySelector('[data-dng-v946="technique"]');if(!card)return;
     const old=p?.querySelector('.ad-card:not([data-dng-v946])');if(old)old.style.display='none';
-    card.replaceChildren(n('strong','Données techniques · fichier personnel Garmin FIT'),n('p','Inventaire des informations réellement conservées dans Supabase. Aucune valeur absente n’est reconstituée.','dng-muted'));
+    card.replaceChildren(n('strong','Données techniques · '+origin28(session)+' · '+stream.format.toUpperCase()),n('p','Inventaire des informations réellement conservées dans Supabase. Aucune valeur absente n’est reconstituée.','dng-muted'));
     const stats=n('table',null,'ad-table'),tbody=n('tbody');
     const rows=stream.samples;const recordedCount=k=>metricCoverage(rows,k);const values=[
       ['Format',stream.format.toUpperCase()],['Début du relevé',stream.startTime],['Type de temps','Écoulé, pauses comprises'],['Méthode de distance',stream.distanceMethod],
@@ -29988,14 +30039,14 @@ if(!exact992&&hrOk&&list)list.lastElementChild.append(n('small','Temps Garmin ab
     if(!win.dcpCoachAllowed?.(session))return;
     const hr=stream.samples.map(p=>p[5]).filter(x=>finite(x));
     const history=stream.samples,coverage=history.at(-1)?.[0]??0;
-    const lines=['Complément local Garmin, calculé sur les mesures de ce fichier (pas de données API Strava).'];
+    const lines=['Complément local du fichier, calculé sur les mesures de ce fichier (pas de données API Strava).'];
     if(hr.length){lines.push('FC enregistrée sur '+fmt(hr.length,0)+' points ; minimum '+fmt(Math.min(...hr),0)+' bpm et maximum '+fmt(Math.max(...hr),0)+' bpm.');}
     if(splitsData.length>=3){const vals=splitsData.map(s=>s.seconds),min=Math.min(...vals),max=Math.max(...vals);lines.push('Écart entre les kilomètres calculables : '+time(max-min)+'. Compare les laps pour juger la régularité.');}
     if(coverage>0)lines.push('Relevés couvrant '+time(coverage)+' de temps écoulé, à interpréter avec le RPE et la météo que tu as renseignés.');
 lines.unshift(win.signal991(history),win.advice991(session,(win.appData?.sessionsHistory||[]).filter(s=>s.date<session.date&&Date.parse(session.date)-Date.parse(s.date)<=28*86400000&&win.dcpCoachAllowed(s))));    const targets={analysis:'dco-coach-analysis',zones:'ad-coach-tip',efforts:'dco-coach-efforts'};
     for(const [tab,id]of Object.entries(targets)){
       const target=doc.getElementById(id);if(!target)continue;
-      const element=n('div',null,'dng-coach-facts');element.dataset.dngV946='coach';element.append(n('strong','Mesures Garmin disponibles'));
+      const element=n('div',null,'dng-coach-facts');element.dataset.dngV946='coach';element.append(n('strong','Mesures du fichier disponibles'));
       const ul=n('ul');for(const s of lines.slice(0,tab==='analysis'?4:2))ul.append(n('li',s));element.append(ul);target.append(element);
     }
   }
