@@ -77,7 +77,67 @@ window.alert36={
 }
 })();
 </script>
-  <title>À LA DOPAMINE — V10.36 | Calendrier et palmarès</title>
+<style>
+.tools37{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.tools37 button,#pending37 button,#private25 button{min-height:44px}
+#pending37{width:min(94vw,620px);max-height:86dvh;background:#0d1d2c;color:#edf6ff;border:1px solid #47728d;padding:16px;border-radius:14px;margin:auto;overflow:auto}
+#pending37::backdrop{background:#020a14bc}
+#pending37 button,#pending37 select{color:#fff;background:#173449;border:1px solid #577287;border-radius:8px;padding:10px;margin:3px;cursor:pointer}
+#pending37 article{padding:12px 0;border-top:1px solid #385366}
+#pending37 article strong{display:block;color:#ffba7d;margin-bottom:6px;overflow-wrap:anywhere}
+#pending37 header{display:flex;align-items:center;justify-content:space-between}
+#pending37 select{min-height:44px;max-width:100%}
+#private25 article a{display:inline-block;padding:12px 0}
+</style>
+<script>
+(()=>{
+const owner=()=>String(activeUserId||'');
+const make=(tag,text='')=>{const el=document.createElement(tag);el.textContent=text;if(tag==='button')el.type='button';return el};
+function show(uid){
+ const d=make('dialog'),head=make('header'),close=make('button','Fermer'),list=make('div'),select=make('select'),note=make('p');
+ d.id='pending37';d.setAttribute('aria-label','Mes fiches Dopamine à compléter');
+ head.append(make('strong','Mes fiches Dopamine'),close);
+ for(const t of ['Tous les champs manquants','Météo','Terrain','Type de séance','Ressenti'])select.add(new Option(t,t));
+ select.setAttribute('aria-label','Champ manquant');note.role='status';
+ d.append(head,make('p','Séances réalisées dans Dopamine, hors Strava. Ces informations sont facultatives. Choisis un champ pour ouvrir la fiche.'),select,note,list);
+ const valid=()=>d.open&&uid===owner();
+ function dispose(){clearInterval(timer);document.removeEventListener('dopamine:auth-changed',dispose);window.removeEventListener('pagehide',dispose);if(d.open)d.close();d.replaceChildren();d.remove()}
+ const timer=setInterval(()=>{if(!valid())dispose()},500);
+ close.onclick=dispose;d.onclose=dispose;document.addEventListener('dopamine:auth-changed',dispose);window.addEventListener('pagehide',dispose);
+ function draw(){
+  if(!valid())return dispose();
+  list.replaceChildren();
+  const deleted=new Set((appData.deletedSessionIds||[]).map(String));
+  const rows=(appData.sessionsHistory||[]).filter(s=>s&&s.id!=null&&!linked24(s)&&(!s.user_id||String(s.user_id)===uid)&&!s.deleted&&!s.isDeleted&&!s._deleted&&!deleted.has(String(s.id))&&!s.planned&&!s.isPlanned&&s.status!=='planned');
+  const keep=window.DopamineDataV937.canonical(rows).kept;
+  const items=keep.map(s=>({s,f:fields36(s).filter(([n])=>!select.selectedIndex||n===select.value)})).filter(x=>x.f.length).sort((a,b)=>String(b.s.date).localeCompare(String(a.s.date)));
+  note.textContent=items.length?items.length+' fiche'+(items.length>1?'s':'')+' à compléter':keep.length?'Aucun champ manquant pour cette sélection.':'Aucune fiche Dopamine disponible sur cet appareil.';
+  let i=0;function more(){
+   if(!valid())return;
+   const end=Math.min(i+20,items.length);
+   for(;i<end;i++){const {s,f}=items[i],a=make('article');a.append(make('strong',[s.date,s.title||s.sport,s.importPlatform].filter(Boolean).join(' · ')));
+    for(const [name,id] of f){const b=make('button',name);b.onclick=()=>{if(!valid())return;dispose();jump36(s,id,()=>openEditSession(String(s.id)))};a.append(b)}
+    list.append(a)
+   }
+   if(i<items.length){const b=make('button','Voir la suite');b.onclick=()=>{b.remove();more()};list.append(b)}
+  }
+  more()
+ }
+ select.onchange=draw;document.body.append(d);d.showModal();draw()
+}
+document.addEventListener('click',async e=>{
+ const b=e.target.closest?.('[data-action37]');if(!b||b.disabled)return;
+ const uid=owner();let msg=b.parentElement.querySelector('[role=status].message37');
+ if(!msg){msg=make('span');msg.className='message37';msg.role='status';b.after(msg)}
+ msg.textContent='';
+ if(!uid||uid==='guest'||typeof cloudLoading814!=='undefined'&&cloudLoading814){msg.textContent='Connecte-toi et attends la fin du chargement du compte.';return}
+ if(b.dataset.action37==='missing'){show(uid);return}
+ b.disabled=true;msg.textContent='Connexion à Strava…';
+ try{await syncStravaActivities();msg.textContent=''}catch{msg.textContent=uid===owner()?'Lecture indisponible. Vérifie ton compte dans Synchroniser → Strava.':''}finally{b.disabled=false}
+})
+})();
+</script>
+  <title>À LA DOPAMINE — V10.40 | Bilans et meilleurs efforts</title>
 <meta name="dopamine-v973-patch" content="fil-publications-dopamiens-calendar" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22%3E%3Crect width=%22128%22 height=%22128%22 rx=%2224%22 fill=%22%230b1422%22/%3E%3Cpath d=%22M68 13 29 70h27l-5 45 48-65H70z%22 fill=%22%23f97316%22 stroke=%22%23ffd08a%22 stroke-width=%223%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
@@ -132,6 +192,8 @@ window.cap28={
         const descriptor=Object.getOwnPropertyDescriptor(item,name);
         if(!descriptor||!Object.prototype.hasOwnProperty.call(descriptor,'value')){bad=true;continue;}
         const v=descriptor.value,k=name.toLowerCase().replace(/[^a-z]/g,'');
+        // Keep pending Business deliveries out of the personal data pipeline.
+        if(k==='garminbusiness'||(typeof v==='string'&&['source','provider','importplatform'].includes(k)&&/^garmin[ _-]?business$/i.test(v.trim()))){bad=true;return}
         // Donnees de feedback du Coach (pas une source d'import). Ne pas classer leur ancien champ method comme provenance.
         if(k==='coachtypevalidation') continue;
         if(k.includes('strava')&&present(v))strava=true;
@@ -3118,6 +3180,21 @@ dialog.dn-inbox[open]{border-color:#506985!important;box-shadow:0 30px 100px #00
 #p50-efforts .session4>span{white-space:nowrap}
 @media(min-width:751px){#p50-efforts .session4{flex-wrap:nowrap}}
 @media(min-width:800px){#view-feed #dopamine-feed-content .df-post:not(:has(.pair988)) .v931-hero:is([data-kind=route],[data-kind=shared-route]){width:calc(56.52% - 8px)!important;max-width:none!important;margin-inline:0 auto!important}}
+</style><style>
+#view-home #home-calendar button.calendar-year-day{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;min-height:44px;font-weight:650;font-size:.78rem!important;line-height:1.15}
+#view-home #home-calendar button.calendar-year-day .year985{gap:4px;flex-wrap:wrap;min-height:8px;max-width:100%}
+#view-home #home-calendar button.calendar-year-day .year985 .mini984{box-sizing:border-box!important;flex:0 0 7px!important;max-width:7px!important;width:7px!important;height:7px!important;min-height:0!important;border-radius:50%!important;outline:none!important;margin:0!important}
+#view-home #home-calendar button.calendar-year-day .year985 .plan984{border:2px solid var(--tone984)!important;background:transparent!important}
+#view-home #home-calendar button.calendar-year-day .year985 .ad974-published:not(.plan984){border-radius:2px!important}
+#view-stats #ad36-coach-text>*{display:block;margin-bottom:6px}
+#view-stats #ad36-mini-graph .read38{display:block;color:#f5fbff;font-size:.95rem;background:#10293e;padding:10px 12px;border-left:3px solid #ff9736;border-radius:6px;line-height:1.55;font-variant-numeric:tabular-nums}
+.plot21{cursor:crosshair}
+.vol38{min-width:0;overflow-x:auto;margin:10px 0;display:grid;gap:4px;font-size:.84rem;font-variant-numeric:tabular-nums}
+.vol38>div{display:grid;grid-template-columns:1.35fr .6fr 1fr 1.15fr 1fr;gap:5px;text-align:right;padding:8px;background:#102436;border-radius:6px;align-items:center}
+.vol38>div>:first-child{text-align:left;color:var(--tone,#b5c9d8);font-weight:700}
+.vol38>div:first-child{color:#bed1df;background:none;font-size:.76rem}
+.vol38 small{color:#bbcedf}
+@media(max-width:600px){.vol38>div{grid-template-columns:1fr .54fr 1fr 1fr .86fr;padding:7px 3px;gap:3px;font-size:.73rem}.vol38>div:first-child{font-size:.68rem}}
 </style></head>
 <body>
 
@@ -4110,7 +4187,7 @@ dialog.dn-inbox[open]{border-color:#506985!important;box-shadow:0 30px 100px #00
   <label>Discipline<select id="ad31-cal-sport"><option value="all">Toutes les disciplines</option><option value="natation">Natation</option><option value="velo">Vélo</option><option value="course">Course à pied</option><option value="marche">Marche</option><option value="hiit">HIIT &amp; autres sports</option><option value="competition">Compétition</option></select></label>
   <label>Statut<select id="ad31-cal-status"><option value="all">Toutes les séances</option><option value="planned">Prévues</option><option value="real">Réalisées</option><option value="matched">Rapprochées</option></select></label>
   <span id="ad31-calendar-filter-count" class="ad31-muted" role="status">Toutes les séances</span></div>
-  <div id="ad31-calendar-host"></div><div id="ad31-calendar-mobile-list" aria-label="Liste chronologique des séances sur mobile"></div>
+  <div class="tools37"><button class="open31" type="button" data-action37="live">Mes activités Strava · en direct</button><button class="open31" type="button" data-action37="missing">À compléter dans Dopamine</button><span role="status"></span></div><div id="ad31-calendar-host"></div><div id="ad31-calendar-mobile-list" aria-label="Liste chronologique des séances sur mobile"></div>
 </main>
 
 <!-- PAGE : PROFILS SPORTIFS -->
@@ -4505,6 +4582,7 @@ function draw978(pal){
  const choices=[...c.years].sort((a,b)=>b-a).concat(0);
  let sel=select(choices.map(y=>y?'Saison '+y:'Carrière'),i=>{season=choices[i];$('test977')?.remove();repaint()});
  sel.value=choices.indexOf(season);sel.setAttribute('aria-label','Période du palmarès');controls.append(sel,' ');
+ const live=el('button','Voir mes activités Strava');live.type='button';live.className='open31';live.dataset.action37='live';controls.append(live);
  const opt=el('button','Comparer avec mon archive Strava');opt.className='open31';opt.type='button';
  opt.onclick=()=>{const p=$('priv35');if(!p.hidden)$('toggle35').click();$('toggle35').click();if(!p.hidden)p.scrollIntoView({block:'start'})};
  controls.append(opt);opt.style.margin='6px';
@@ -4853,7 +4931,7 @@ addEventListener('pageshow',()=>{if($('nav977'))refresh977()});
         </fieldset>
       </section>
 
-      <section id="p50-panel-activities" class="p50-panel" role="tabpanel" aria-labelledby="p50-tab-activities" tabindex="0" hidden><div id="p50-activities"></div></section>
+      <section id="p50-panel-activities" class="p50-panel" role="tabpanel" aria-labelledby="p50-tab-activities" tabindex="0" hidden><div class="tools37"><button class="open31" type="button" data-action37="live">Mes activités Strava · en direct</button><button class="open31" type="button" data-action37="missing">À compléter dans Dopamine</button><span role="status"></span></div><div id="p50-activities"></div></section>
       <section id="p50-panel-efforts" class="p50-panel" role="tabpanel" aria-labelledby="p50-tab-efforts" tabindex="0" hidden><div id="p50-efforts"></div></section>
       <section id="p50-panel-segments" class="p50-panel" role="tabpanel" aria-labelledby="p50-tab-segments" tabindex="0" hidden><div id="p50-segments"></div><section id="dsv9-profile-records" class="dsv9-card" aria-label="Mes records personnels sur les segments"><p class="dsv9-small">Ouvre cet onglet pour consulter tes records personnels.</p></section></section>
 
@@ -5034,10 +5112,10 @@ addEventListener('pageshow',()=>{if($('nav977'))refresh977()});
     <ul class="footer-links">
       <li><button type="button" class="dh-entry" data-help-topic="help-auto">Aide & FAQ</button></li>
       <li><button type="button" class="dh-entry" onclick="window.DopamineWelcome?.open({restart:true})">Tutoriel de bienvenue</button></li>
-      <li><a href="#" onclick="document.getElementById('legal-terms-modal').style.display='flex'">Mentions légales &amp; Confidentialité</a></li>
+      <li><a href="#" onclick="document.getElementById('legal-terms-modal').style.display='flex'">Mentions légales &amp; Confidentialité</a></li><li><a href="privacy.html" target="_blank" rel="noopener noreferrer" style="color:#76cfff">Confidentialité FR / EN</a></li><li><a href="garmin-faq.html" target="_blank" rel="noopener noreferrer">FAQ Garmin</a></li>
       <li><a href="#" onclick="alert('Contact')">Contact</a></li>
     </ul>
-    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Version V10.36 · 23/12/2026 · Calendrier et palmarès</span></div>
+    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Version V10.40 · 23/12/2026 · Bilans et meilleurs efforts</span></div>
   </div>
 
   <!-- MODALE MENTIONS LÉGALES & POLITIQUE DE CONFIDENTIALITÉ -->
@@ -5049,7 +5127,7 @@ addEventListener('pageshow',()=>{if($('nav977'))refresh977()});
       </div>
       <div style="font-size:0.75rem; color:var(--text-sub); line-height:1.6; text-align:left;">
         <h4 style="color:var(--text-main); margin:10px 0 4px;">1. Éditeur & Hébergement du site</h4>
-        <p><b>Éditeur du site :</b> <span id="legal-company-name">Marc LE PALLUD (Projet Personnel Non Immatriculé - À LA DOPAMINE)</span></p>
+        <p><b>Éditeur du site :</b> <span id="legal-company-name">Marc LE PALLUD (À LA DOPAMINE · projet indépendant en développement et en test en France)</span></p>
         <p><b>RCS / SIRET :</b> <span id="legal-siret">Non immatriculé (Éditeur particulier à titre non professionnel - Projet en phase de test)</span></p>
         <p><b>Responsable publication :</b> <span id="legal-director">Marc LE PALLUD</span></p>
         <p><b>Contact E-mail :</b> <span id="legal-email">ALADOPAMINE@hotmail.com</span></p>
@@ -5062,7 +5140,7 @@ addEventListener('pageshow',()=>{if($('nav977'))refresh977()});
 
         <h4 style="color:var(--text-main); margin:14px 0 4px;">3. Protection des Données Personnelles (RGPD)</h4>
 <p>Ton compte sert à suivre tes activités, tes statistiques et tes choix de partage. Le Fil, les invitations et les classements peuvent rendre certains éléments visibles à d’autres sportifs selon les réglages et les règles de chaque rubrique.</p>
-<h4>Services géographiques facultatifs</h4><p>Pour la météo, Open-Meteo reçoit ton IP, le jour UTC et un point arrondi au centième de degré. Pour les revêtements, après ton accord, le site sur Vercel reçoit ton adresse IP et des zones de carte de 0,05° qui peuvent révéler des lieux fréquentés. Le relais demande les voies publiques cartographiées à Overpass (overpass-api.de et, en secours, overpass.private.coffee), et peut interroger l’IGN (BD TOPO®, France métropolitaine) pour compléter les voies, sans envoyer ton identifiant ni ton tracé GPS complet. Les voies de la zone sont réutilisables sur cet appareil pendant 30 jours et supprimables dans Bilan. Les réponses cartographiques publiques peuvent être mises en cache par Vercel. La préparation automatique des sorties et des segments est facultative et désactivable dans Bilan. Le préremplissage des champs vides dans la fiche est facultatif. Décoche la case dans la fiche pour interrompre les recherches automatiques associées sur cet appareil. Le fond de carte utilise les tuiles OpenStreetMap. Tu peux conserver la saisie manuelle. Si tu choisis Enregistrer sur mon compte, Supabase conserve en privé les distances par surface, les identifiants du compte et de la séance, un repère de version de la séance et la date de sauvegarde. Aucun point GPS supplémentaire n’est copié. Les résumés sont supprimés avec la séance ou le compte, ou via Retirer du compte dans la fiche. Les copies locales se retirent séparément.</p>
+<p><a href="privacy.html" target="_blank" rel="noopener noreferrer" style="color:#76cfff">Confidentialité FR / EN</a> · <a href="privacy.html#rights" target="_blank" rel="noopener">Exercer mes droits</a></p><h4>Services géographiques facultatifs</h4><p>Pour la météo, Open-Meteo reçoit ton IP, le jour UTC et un point arrondi au centième de degré. Pour les revêtements, après ton accord, le site sur Vercel reçoit ton adresse IP et des zones de carte de 0,05° qui peuvent révéler des lieux fréquentés. Le relais demande les voies publiques cartographiées à Overpass (overpass-api.de et, en secours, overpass.private.coffee), et peut interroger l’IGN (BD TOPO®, France métropolitaine) pour compléter les voies, sans envoyer ton identifiant ni ton tracé GPS complet. Les voies de la zone sont réutilisables sur cet appareil pendant 30 jours et supprimables dans Bilan. Les réponses cartographiques publiques peuvent être mises en cache par Vercel. La préparation automatique des sorties et des segments est facultative et désactivable dans Bilan. Le préremplissage des champs vides dans la fiche est facultatif. Décoche la case dans la fiche pour interrompre les recherches automatiques associées sur cet appareil. Le fond de carte utilise les tuiles OpenStreetMap. Tu peux conserver la saisie manuelle. Si tu choisis Enregistrer sur mon compte, Supabase conserve en privé les distances par surface, les identifiants du compte et de la séance, un repère de version de la séance et la date de sauvegarde. Aucun point GPS supplémentaire n’est copié. Les résumés sont supprimés avec la séance ou le compte, ou via Retirer du compte dans la fiche. Les copies locales se retirent séparément.</p>
 <p>Les distances par revêtement sont conservées dans ce navigateur jusqu’à suppression via « Oublier » ou effacement des données locales. La météo proposée reste temporaire. Si tu l’appliques et enregistres la séance, le champ météo suit les règles de sauvegarde et de visibilité de la séance.</p><p>Quand tu valides une estimation, la séance peut conserver sa source, son heure, sa catégorie, la température extérieure, le vent et les précipitations horaires. Ces données servent à ton bilan météo, à tes distinctions personnelles et, si tu l’actives, au Coach local. Les coordonnées ne sont pas ajoutées au relevé météo. Dans le bilan, ouvre une catégorie pour retirer les mesures estimées d’une séance.</p>
 <p><a href="https://open-meteo.com/en/terms" rel="noreferrer" target="_blank">Open-Meteo</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© contributeurs OpenStreetMap</a></p>
 <h4>Compte, importations et destinataires</h4>
@@ -5076,7 +5154,7 @@ addEventListener('pageshow',()=>{if($('nav977'))refresh977()});
 <p>Pour un segment approuvé, le site peut vérifier ton accès auprès de Supabase et calculer la répartition des surfaces à partir du tracé public. Le cache partagé contient une empreinte du tracé, des distances par revêtement et la date du calcul. Les résultats sont réutilisables 30 jours. Les anciennes entrées sont nettoyées lors des écritures suivantes. Une empreinte peut être reliée à un segment connu. Les estimations de tes activités personnelles restent séparées.</p>
 <p>Des fournisseurs de bibliothèques et d’images, notamment jsDelivr, cdnjs et unpkg, peuvent recevoir ton adresse IP et des informations sur ton navigateur lors du chargement. Les réglages, certaines données sportives, les préférences et la session de connexion peuvent rester sur cet appareil. Sur un appareil partagé, déconnecte-toi et vérifie la synchronisation avant d’effacer les données du site.</p>
 
-<p>Notice de test du 18 décembre 2026. Les bases juridiques par usage, les durées des sauvegardes et journaux et les garanties applicables aux éventuels transferts hors Espace économique européen restent à confirmer avant ouverture publique.</p>
+<p>Politique du 23 décembre 2026 · <a href="privacy.html#fr7" target="_blank" rel="noopener">Conservation des données</a> · <a href="privacy.html#fr5" target="_blank" rel="noopener">Prestataires et transferts</a></p>
 
       </div>
       <button class="btn-calc-orange" style="margin-top:15px; width:100%;" onclick="document.getElementById('legal-terms-modal').style.display='none'">Fermer</button>
@@ -6534,7 +6612,7 @@ async function syncStravaActivities(tokenData){
  win.style.cssText='width:min(94vw,630px);max-height:88dvh;overflow:auto;background:#0c1c2b;color:#eff7ff;border:1px solid #47728d;border-radius:16px;padding:18px;margin:auto;overflow-wrap:anywhere';
  for(const b of [prev,next,refresh,close]){b.type='button';b.style.cssText='background:#18374e;color:white;border:1px solid #547792;border-radius:8px;cursor:pointer;margin:4px;padding:9px'}
  close.style.float='right';status.role='status';
- win.append(close,el('h2','Mes activités Strava'),el('p','Consultation privée en direct. Pour le coach et les trophées, importe séparément le fichier original de ton appareil. Aucun doublon créé par cette vue.'),refresh,prev,next,status,body,el('small','Source Strava · Les activités Garmin restent attribuées à Garmin lorsque cette origine est indiquée.'));
+ win.append(close,el('h2','Mes activités Strava'),el('p','Lecture privée depuis Strava, sans import. Cette liste ne transmet ni météo, ni terrain, ni type d’entraînement, ni ressenti, ni commentaire. Leur présence reste à vérifier sur Strava.'),refresh,prev,next,status,body,el('small','Source Strava · Les activités Garmin restent attribuées à Garmin lorsque cette origine est indiquée.'));
  document.body.append(win);win.showModal();
  let page=1,seq=0;
  const valid=()=>{try{S.assert(ctx);S.requireAuth(ctx,auth);return win.open&&win.isConnected}catch{return false}};
@@ -11643,13 +11721,14 @@ dotsHtml+=chip984(s,true);
           dayNames.forEach(dn => { const el=document.createElement('span'); el.textContent=dn; el.style.cssText='text-align:center;font-size:.53rem;color:var(--text-sub);'; mini.appendChild(el); });
           for (let pad=0; pad<offset; pad++) { const blank=document.createElement('span'); mini.appendChild(blank); }
           const total = new Date(year,month+1,0).getDate();
+          if(month===0){const hint=el983('small','● Réalisée　○ Planifiée　▪ Publiée');hint.style.cssText='grid-column:1/-1;color:#c5d6e4;padding:4px 0';document.getElementById('calendar-days-grid-home')?.prepend(hint)}
           for (let d=1; d<=total; d++) {
             const cellDate = new Date(year,month,d); const dateStr=localDateISO(cellDate);
             const daySessions=getCalendarItemsForDate(dateStr,history985);
             const cell=document.createElement('button'); cell.type='button'; cell.textContent=String(d);
             const isToday=dateStr===localDateISO(today); const isSelected=dateStr===calendarSelectedDate;
             cell.style.cssText=`min-width:0;width:100%;aspect-ratio:1;padding:0;border:1px solid ${isSelected?'var(--bike-orange)':'transparent'};border-radius:5px;background:${isToday?'rgba(255,107,0,.16)':'transparent'};color:var(--text-main);font-size:.61rem;cursor:pointer;position:relative;`;
-if(daySessions.length){const dots=el983('span',null,'year985');for(const s of daySessions.slice(0,4))dots.insertAdjacentHTML('beforeend',chip984(s,true));cell.append(dots);if(daySessions.length>4)cell.append(el983('small','+'+(daySessions.length-4)))}
+if(!daySessions.length){cell.append(el983('span',null,'year985'))}if(daySessions.length){const dots=el983('span',null,'year985');for(const s of daySessions.slice(0,4))dots.insertAdjacentHTML('beforeend',chip984(s,true));cell.append(dots);if(daySessions.length>4)cell.append(el983('small','+'+(daySessions.length-4)))}
 
 
 
@@ -13873,7 +13952,7 @@ window.onload = async function() {
       </div>
       <div class="form-group" style="margin-bottom:12px;">
         <label style="font-size:0.8rem; color:var(--text-sub);">Email</label>
-        <input type="email" id="auth-email" placeholder="votre@email.com" style="width:100%; padding:8px; border-radius:6px; border:1px solid var(--card-border); background:rgba(255,255,255,0.05); color:var(--text-main);">
+        <div style="font-size:.84rem;margin:4px 0 8px"><a href="privacy.html" target="_blank" rel="noopener noreferrer" style="color:#76cfff">Confidentialité FR / EN</a></div><input type="email" id="auth-email" placeholder="votre@email.com" style="width:100%; padding:8px; border-radius:6px; border:1px solid var(--card-border); background:rgba(255,255,255,0.05); color:var(--text-main);">
       </div>
       <div class="form-group" style="margin-bottom:12px;">
         <label style="font-size:0.8rem; color:var(--text-sub);">Mot de passe</label>
@@ -18640,8 +18719,7 @@ function sports4(rows,types){
 function milestones4(rows,records,sport){
  const targets=window.DopamineNativePerformanceCore?.DISTANCES[sport];
  if(!targets||!rows.length)return '';
- const best=Math.max(0,...rows.map(r=>(r.distanceKm||0)*1000),...records.map(r=>r.distanceMeters||0));
- const future=targets.filter(m=>m>best&&!records.some(r=>Math.abs((r.distanceMeters||0)-m)<=2.5)).slice(0,2);
+ const future=targets.filter(m=>!records.some(r=>r.sport===sport&&Math.abs((r.distanceMeters||0)-m)<=2.5)).slice(0,2);
  return  (future.length?'<div class="next4">'+future.map(m=>'<div><b>'+window.unit993(m)+'</b> Un jour viendra ✨</div>').join('')+'</div>':'')
 }
 function merge4(imported,selected,sport){
@@ -18763,25 +18841,17 @@ if(window.hist989?.outside(session))return 'outdoor';    return 'unknown';
       'marche':'Les meilleures séances de marche sont affichées plus bas. Les chronos fixes demandent des données détaillées et autorisées.',
       'natation':'Les chronos de natation nécessitent des longueurs ou relevés adaptés. Une durée globale ne permet pas de déduire un record.',
       'course':'Si un chrono manque, il faut une mesure détaillée : il ne sera pas fabriqué à partir de la vitesse moyenne.'};
-const scope=effortsState.sport,defs=window.DopamineNativePerformanceCore.DISTANCES;
-    for(const k of (scope==='all'?['natation','velo','course','marche']:[scope])){
-      const candidates=allActivityRows.filter(a=>a.sport===k);
-      const maximum=Math.max(0,...candidates.map(a=>1000*(a.distanceKm||0)),...rows.filter(x=>x.r.sport===k).map(x=>x.r.distanceMeters||0));
-      const ids=new Set(candidates.map(a=>String(a.id)));
-      const pending=(window.DopamineActivityStreams?.listActivities?.()||[]).some(a=>ids.has(String(a.id))&&window.DopamineNativePerformance?.state18(a.id)==='pending');
-      for(const m of defs[k]||[])if(m<=maximum&&!rows.some(x=>x.r.sport===k&&Math.abs(x.r.distanceMeters-m)<=2.5))rows.push({r:{sport:k,distanceMeters:m},placeholder:pending?'Calcul en attente':'Relevés insuffisants'});
-    }
     rows.sort((a,b)=>order18(a.r.sport)-order18(b.r.sport)||a.r.distanceMeters-b.r.distanceMeters);
-    if(!rows.length)return '<p class="p72-empty">'+(allActivityRows.length?'Un jour viendra ✨ Aucun temps intermédiaire mesuré. Voici tes séances par durée.':'Un jour viendra ✨')+'</p>';
+    if(!rows.length)return allActivityRows.length?'':'<p class="p72-empty">Un jour viendra ✨</p>';
     return '<div class="p72-table-wrap"><table class="p72-record-table"><caption>Temps importés et estimés · distances fixes</caption><thead><tr><th scope="col">Distance</th><th scope="col">Meilleur temps</th><th scope="col">Allure / vitesse</th><th scope="col">Date</th><th scope="col">Séance</th><th scope="col">Source</th></tr></thead><tbody>'+rows.map(({r,i,placeholder})=>{
       const meters=r.distanceMeters;
       if(placeholder)return '<tr><th scope="row">'+escape((scope==='all'?sportMeta(r.sport).label+' · ':'')+window.unit993(meters))+'</th><td colspan="5" style="color:#aec6da">'+placeholder+'</td></tr>';
       const mileLabels=[[4828.032,'3 miles'],[8046.72,'5 miles'],[16093.44,'10 miles'],[80467.2,'50 miles'],[160934.4,'100 miles'],[804.672,'½ mile (805 m)'],[1609.344,'1 mile (1,61 km)'],[3218.688,'2 miles (3,22 km)'],[4828.032,'3 miles (4,83 km)']];
       // A 800 m race is not a half-mile: only match within 2.5 m of the mile standard.
       const matchMile=meters>0?mileLabels.find(([target])=>Math.abs(meters-target)<=2.5):null;
-      const dist=meters===42195?'Marathon · 42,195 km':meters>0?(matchMile?matchMile[1]:meters<1000?number(meters,0)+' m':number(meters/1000,Math.abs(meters%1000)<2?0:2)+' km'):r.name;
+      const dist=meters===21097.5?'Semi · 21,0975 km':meters===42195?'Marathon · 42,195 km':meters>0?(matchMile?matchMile[1]:meters<1000?number(meters,0)+' m':number(meters/1000,Math.abs(meters%1000)<2?0:2)+' km'):r.name;
       const source=(r.source||'Source non précisée')+(String(r.source||'').toLowerCase()==='strava'?' · privé':'');
-      return '<tr style="--p72-record-color:'+escape(sportMeta(r.sport).color)+'"><th scope="row">'+escape((effortsState.sport==='all'?sportMeta(r.sport).label+' · ':'')+dist)+'</th><td><strong>'+escape(duration(r.seconds))+'</strong></td><td>'+escape(window.speed993(meters,r.seconds,r.sport))+'</td><td><time datetime="'+escape(r.date)+'">'+escape(formatDate(r.date))+'</time></td><td><button type="button" data-profile-activity="'+i+'" title="Voir la séance : '+escape(r.activity.title)+'">'+escape(r.activity.title)+'</button></td><td><span class="p72-source">'+escape(source)+'</span></td></tr>';
+      return '<tr style="--p72-record-color:'+escape(sportMeta(r.sport).color)+'"><th scope="row">'+escape((effortsState.sport==='all'?sportMeta(r.sport).label+' · ':'')+dist)+'</th><td><strong>'+escape(r.sport==='natation'?r.seconds.toLocaleString('fr-FR',{maximumFractionDigits:2})+' s':duration(r.seconds))+'</strong></td><td>'+escape(window.speed993(meters,r.seconds,r.sport))+'</td><td><time datetime="'+escape(r.date)+'">'+escape(formatDate(r.date))+'</time></td><td><button type="button" data-profile-activity="'+i+'" title="Voir la séance : '+escape(r.activity.title)+'">'+escape(r.activity.title)+'</button></td><td><span class="p72-source">'+escape(source)+'</span></td></tr>';
     }).join('')+'</tbody></table></div>';
   }
   // V7 : repères sur séances COMPLÈTES. Ils ne constituent pas des chronos sur 5 ou 10 km.
@@ -18911,12 +18981,25 @@ environments+html+'<div data-extra20 aria-live="polite"></div>'+(split?sports4(s
       [['chronos','Chronos par distance'],['distanceKm','Distance'],['durationSeconds','Durée'],['elevationM','D+']].map(([key,label])=>
         '<button type="button" data-dv97-view="'+key+'" aria-pressed="'+(effortsState.view===key)+'">'+label+'</button>').join('')+'</nav>'+
       (effortsState.view==='chronos' ?
-        '<section class="p72-main-records"><div class="p72-section-head"><h4>Meilleurs chronos par distance</h4><small>Meilleur temps disponible · source indiquée par ligne</small></div>'+p72RecordsTable(records,selected)+milestones4(selected,records,effortsState.sport)+'</section>'+
+        '<section class="p72-main-records"><div class="p72-section-head"><h4>Meilleurs chronos par distance</h4><small>Meilleur temps disponible · source indiquée par ligne</small></div><div class="chronos38">'+p72RecordsTable(records,selected)+milestones4(selected,records,effortsState.sport)+'</div></section>'+
         (!selected.length?'':'<details class="dv97-original-files"><summary>Synchronisation et détails des calculs</summary><p>Calculs depuis les relevés horodatés déjà importés, lorsqu’ils sont disponibles. Ce n’est ni un nouvel import ni une homologation de record.</p><div id="dnp-efforts"></div></details>') :
         (effortsState.topMetric=effortsState.view, p74TopSessionsMarkup(selected)))+
  (!selected.length?'':'<p class="p72-privacy">🔒 Les chronos Strava restent privés. Les estimations issues des fichiers personnels sont identifiées dans la colonne Source.</p>')+
       (!selected.length?'':'<details class="p51-effort-explanation"><summary>Pourquoi certaines distances manquent-elles ?</summary><p>Strava : '+number(coverage.loaded,0)+' activité(s) avec des détails disponibles sur '+number(coverage.imported,0)+' importée(s). Toutes ne contiennent pas de meilleurs efforts.</p><p>Les fichiers originaux FIT/GPX/TCX peuvent servir à calculer des performances personnelles estimées à partir des relevés horodatés. Les séances complètes affichent séparément les records de volume, de durée et de D+. Aucun chrono homologué n’est créé sans vérification indépendante.</p></details>') )+'</section>';
-window.DopamineNativePerformance?.extra20?.(root.querySelector('[data-extra20]'),selected,effortsState.sport);if(effortsState.sport==='competition'||effortsState.sport==='all'){
+window.DopamineNativePerformance?.extra20?.(root.querySelector('[data-extra20]'),selected,effortsState.sport,(a,pairs,label)=>{
+ const panel=root.querySelector('.chronos38'),activity=selected.find(r=>String(r.id)===a?.id);
+ if(!panel||!activity||a.sport!==effortsState.sport)return;
+ const indoor19=a.environment==='indoor';
+ for(const [distanceMeters,seconds] of pairs){
+  if(!Number.isFinite(seconds)||seconds<=0||!window.DopamineNativePerformanceCore.DISTANCES[a.sport]?.includes(distanceMeters))continue;
+  const i=records.findIndex(x=>x.sport===a.sport&&Math.abs(x.distanceMeters-distanceMeters)<=2.5&&!!x.indoor19===indoor19);
+  if(i>=0&&records[i].seconds<=seconds)continue;
+  const item={activity,indoor19,sport:a.sport,date:a.date,source:label+' · '+a.source,seconds,distanceMeters,name:window.unit993(distanceMeters)};
+  if(i<0)records.push(item);else records[i]=item
+ }
+ panel.innerHTML=p72RecordsTable(records,selected)+milestones4(selected,records,a.sport);
+ bindActivityButtons(panel,records.map(r=>r.activity))
+},records);if(effortsState.sport==='competition'||effortsState.sport==='all'){
  const groups=window.appData?.dopamineCalendar?.races990||[];
  const sources=new Map(sessions().map(s=>[String(s.id),s]));
  for(const group of groups){
@@ -19426,7 +19509,7 @@ const fused=dopamineCanonicalSessionsV937(rows);const note=document.createElemen
   window.p50ToggleSegmentFavorite=id=>{const key=String(id);if(commitWorkspace(next=>{const list=Array.isArray(next.favoriteSegmentIds)?next.favoriteSegmentIds.map(String):[];next.favoriteSegmentIds=list.includes(key)?list.filter(x=>x!==key):[...list,key];return next;},'Favoris mis à jour'))data()?.renderSegments();};
   window.exportProfileData=()=>exportDataJSON();
   window.explainAccountDeletion=()=>{
-    let dialog=$('p50-delete-request');if(!dialog){dialog=document.createElement('dialog');dialog.id='p50-delete-request';dialog.className='p50-request-dialog';dialog.innerHTML='<h2>Demander la suppression de mon compte</h2><p>La demande concerne ton compte À LA DOPAMINE et les données associées. Tu peux conserver une sauvegarde JSON avant de contacter le responsable du site.</p><p>Envoie ta demande depuis l’adresse utilisée pour ton compte. Aucune suppression ne sera effectuée par cette fenêtre.</p><div class="p50-card-actions"><button type="button" class="p50-button" data-export>Télécharger mes données</button><a class="p50-button" href="mailto:ALADOPAMINE@hotmail.com?subject=Demande%20de%20suppression%20de%20mon%20compte%20%C3%80%20LA%20DOPAMINE">Préparer ma demande par e-mail</a><button type="button" class="p50-button" data-close>Fermer</button></div>';document.body.append(dialog);dialog.querySelector('[data-export]').onclick=()=>exportDataJSON();dialog.querySelector('[data-close]').onclick=()=>dialog.close();}dialog.showModal();
+    let dialog=$('p50-delete-request');if(!dialog){dialog=document.createElement('dialog');dialog.id='p50-delete-request';dialog.className='p50-request-dialog';dialog.innerHTML='<h2>Demander la suppression de mon compte</h2><p>La demande concerne ton compte À LA DOPAMINE et les données associées. Tu peux conserver une sauvegarde JSON avant de contacter le responsable du site.</p><p>Envoie ta demande depuis l’adresse utilisée pour ton compte. Aucune suppression ne sera effectuée par cette fenêtre.</p><div class="p50-card-actions"><button type="button" class="p50-button" data-export>Télécharger mes données</button><a class="p50-button" href="mailto:ALADOPAMINE@hotmail.com?subject=Demande%20de%20suppression%20de%20mon%20compte%20%C3%80%20LA%20DOPAMINE">Préparer ma demande par e-mail</a><a class="p50-button" href="privacy.html#rights" target="_blank" rel="noopener">Accès et retrait des données Garmin</a><button type="button" class="p50-button" data-close>Fermer</button></div>';document.body.append(dialog);dialog.querySelector('[data-export]').onclick=()=>exportDataJSON();dialog.querySelector('[data-close]').onclick=()=>dialog.close();}dialog.showModal();
   };
   window.p50RemoveProfilePhoto=()=>{if(!window.isProfileEditing)return;state.photoSequence++;window.profilePhotoProcessing=false;if($('p50-save-btn'))$('p50-save-btn').disabled=!!window.profileSaveInFlight;window.profilePhotoDraft={changed:true,dataUrl:'',file:null};const preview=$('profile-photo-preview');if(preview){preview.removeAttribute('src');preview.style.display='none';}if($('user-profile-photo'))$('user-profile-photo').value='';markDirty();};
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
@@ -22842,8 +22925,10 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     {id:'privacy-first-steps',category:'privacy',question:'Premiers pas : où vérifier ma confidentialité et les autorisations ?',keywords:'confidentialite autorisations donnees profil gps coach classements amis public prive nouveau compte',paragraphs:['Ouvre Mon profil sportif → Confidentialité. Vérifie d’abord qui peut voir ton profil et quelles informations sont visibles. Tu peux conserver Privé — moi uniquement.','Les classements de segments, leurs publications, les comparaisons entre sportifs et les repères du Coach ont des options distinctes. Enregistre chaque choix dans la section prévue et attends sa confirmation ; l’ouverture du tutoriel ne vaut jamais consentement.','Le GPS original reste privé par défaut. Un aperçu et une option de masquage du départ et de l’arrivée sont proposés lors d’un export GPX ; ils ne changent pas le fichier source.'],actions:[{label:'Voir ma confidentialité',action:'privacy'}]},
     {id:'garmin-export-one-2026',category:'imports',question:'Garmin Connect : comment télécharger une seule activité au format FIT ?',keywords:'garmin connect activites toutes les activites exporter format original montre fichier fit telecharger une seule sortie',paragraphs:['Sur ordinateur, ouvre Garmin Connect, puis dans le menu de gauche : Activités → Toutes les activités. Clique sur la sortie souhaitée. Dans sa fiche, ouvre l’engrenage des paramètres en haut à droite et choisis Exporter au format original. Pour la plupart des montres récentes, le fichier obtenu est un FIT.','Si Garmin fournit une archive ZIP, extrais-la dans un dossier de ton ordinateur avant de sélectionner le FIT. Dans À LA DOPAMINE, ouvre Synchroniser mes activités → Importer un fichier Garmin, puis choisis ce fichier. Vérifie la date, le sport et les mesures avant de confirmer.','Ne télécharge pas seulement le CSV des activités pour récupérer les courbes ou le parcours : ce fichier récapitulatif ne contient pas les relevés détaillés FIT.'],links:[{label:'Ouvrir Garmin Connect',url:'https://connect.garmin.com/'},{label:'Instructions officielles Garmin',url:'https://support.garmin.com/fr-FR/?faq=W1TvTPW8JZ6LfJSfK512Q8'}]},
     {id:'garmin-import-grouped-2026',category:'imports',question:'Comment importer plusieurs activités Garmin en un seul lot ?',keywords:'garmin dossier memoriser import lot masse fit groupes fichiers historique multi multisorties',paragraphs:['Depuis Importer une activité, sélectionne ton dossier Garmin avec ton autorisation. Le dossier peut être mémorisé par Chrome ou Edge, puis tu peux cliquer sur Rechercher les nouveaux FIT. Tu peux aussi sélectionner le dossier racine d’une archive Garmin déjà extraite : les sous-dossiers contenant des FIT sont parcourus.','Clique sur Analyser mes FIT pour préparer les fichiers par groupes de 25. Les fichiers déjà importés sont identifiés par leur empreinte exacte ; les sorties similaires restent à examiner séparément. Coche les nouvelles sorties que tu veux importer, confirme leur origine et choisis si tu veux conserver le GPS privé et les relevés détaillés.','Une fois les nouveaux résumés enregistrés localement, la synchronisation Supabase doit réussir avant de vérifier les compléments. Utilise Vérifier les compléments en attente, sans supprimer les fichiers originaux. Une archive ZIP non extraite ne peut pas être analysée, et la recherche n’a pas lieu lorsque le navigateur est fermé.'],actions:[{label:'Ouvrir l’import Garmin',action:'import'}]},
+    {"id": "garmin-business39", "category": "imports", "question": "Comment connecter Garmin Connect ?", "paragraphs": ["La synchronisation automatique multi-utilisateur est en préparation. Pour l’instant, utilise les fichiers originaux. Une fois la connexion disponible, chaque sportif autorisera son propre compte auprès de Garmin. Ne saisis jamais ta clé personnelle dans Dopamine.", "La connexion Business est inactive. Pour une séance, ouvre sa fiche dans le calendrier. Pour les données Garmin ou le compte entier, utilise les demandes de confidentialité. Une demande par courriel nécessite un envoi et un traitement."], "keywords": "garmin connect déconnecter connexion automatique historique FIT synchronisation retrait", "actions": [{"label": "Guide Garmin et Strava", "action": "guide39"}, {"label": "Importer mes fichiers", "action": "import"}]},
     {id:'garmin-export-history-2026',category:'imports',question:'Garmin Connect : comment télécharger toutes mes activités en une seule fois ?',keywords:'garmin archive complete export toutes donnees historique fit zip lot telecharger plusieurs sorties gestion compte',paragraphs:['Pour récupérer tout ton historique Garmin, utilise la demande d’export du compte et non le bouton CSV de Toutes les activités. Ouvre le centre Garmin de gestion des données, connecte-toi, sélectionne Exporter vos données puis Demander l’export des données. Garmin envoie un lien de téléchargement par e-mail, généralement dans les 48 heures, parfois jusqu’à 30 jours.','Après réception, télécharge ton archive et décompresse-la. Recherche le dossier DI_CONNECT puis DI-Connect-Fitness-Uploaded-Files ou DI-Connect-Uploaded-Files ; selon l’archive, des ZIP internes contiennent les fichiers FIT.','Attention : À LA DOPAMINE peut mémoriser un dossier Garmin sur ton navigateur et analyser plusieurs FIT, GPX ou TCX par petits lots. Une fois l’aperçu vérifié, sélectionne les nouveautés et confirme l’import groupé. Les activités semblables ne sont pas fusionnées automatiquement et les compléments privés doivent être confirmés après synchronisation. Les ZIP internes doivent être extraits et la surveillance continue quand le navigateur est fermé n’est pas disponible. Garde l’archive originale en lieu sûr.'],links:[{label:'Demander mon archive Garmin',url:'https://www.garmin.com/fr-FR/account/datamanagement/'},{label:'Documentation officielle Garmin',url:'https://support.garmin.com/fr-FR/?faq=W1TvTPW8JZ6LfJSfK512Q8'}]},
     {id:'garmin-import-folder-2026',category:'imports',question:'À LA DOPAMINE : comment réutiliser mon dossier Garmin et éviter les doublons ?',keywords:'garmin dossier memoriser choisir dossier importer plusieurs fit doublons synchronisation completer activite originale historique',paragraphs:['Sur ordinateur, ouvre Synchroniser mes activités → Importer un fichier Garmin puis Choisir mon dossier Garmin. Sélectionne le dossier où se trouvent tes FIT : l’application les liste pour que tu puisses choisir une sortie. Selon les autorisations du navigateur, tu peux devoir sélectionner à nouveau le dossier plus tard.','Si l’activité est déjà dans ton historique, utilise le parcours de complément de la séance existante plutôt que de recréer la sortie. Avant toute nouvelle importation, vérifie le résumé proposé : une importation supplémentaire ne doit pas compter deux fois la distance, les trophées ou les XP.','La conservation des relevés GPS et des capteurs dépend de leur présence dans le fichier, de tes choix de confidentialité et de la confirmation de sauvegarde. Le suivi automatique d’un dossier Chrome fermé, ainsi que l’import massif en un seul clic, sont des évolutions prévues, pas des fonctions actives.'],links:[{label:'Aide officielle sur les exports FIT',url:'https://support.garmin.com/fr-FR/?faq=W1TvTPW8JZ6LfJSfK512Q8'}]},
+    {"id": "strava-export38", "category": "imports", "question": "Comment télécharger toutes mes activités Strava en une fois ?", "keywords": "strava archive masse exportation télécharger export zip activities csv trophées compte historique", "paragraphs": ["Depuis un téléphone ou un ordinateur, ouvre Strava dans ton navigateur. Chaque sportif utilise son propre compte."], "steps": ["Dans Strava, ouvre Paramètres → Mon compte → Télécharger votre compte.", "Choisis Démarrer puis Demander le téléchargement. Si « Demande reçue » apparaît, attends le courriel. La préparation peut prendre plusieurs heures.", "Télécharge le ZIP sur ton appareil. Dans À LA DOPAMINE, ouvre Trophées → Mon archive. Choisis le ZIP ou extrais uniquement activities.csv si le fichier est trop volumineux.", "Vérifie les unités, les doublons proposés et les cas incertains. Sélectionne la saison. Cette comparaison privée ne change ni les XP ni le classement officiel.", "Sur un appareil partagé, évite de mémoriser ton archive. Ne communique ni le ZIP ni le lien de téléchargement."], "links": [{"label": "Demander mon archive Strava", "url": "https://www.strava.com/athlete/download_my_account"}, {"label": "Aide officielle Strava", "url": "https://support.strava.com/fr/articles/15401919-comment-exporter-mes-donnees-strava"}], "actions": [{"label": "Ouvrir mon archive dans Dopamine", "action": "archive38"}]},
     {"id":"strava-server","category":"imports","question":"Pourquoi Strava me demande-t-il de me reconnecter ?","keywords":"strava serveur connexion reconnecter configurer jetons erreur oauth","paragraphs":["Cette version utilise une nouvelle connexion qui conserve les autorisations techniques sur le serveur de l’application. Les anciennes clés présentes dans le navigateur ne sont plus utilisées. Tes séances déjà enregistrées restent dans ton historique.","Après installation du serveur par le responsable du site, ouvre Profil → Confidentialité → Notifications et applications → Mes applications → Connecter Strava. L’autorisation s’effectue sur le site officiel Strava. Le retour dans À LA DOPAMINE ne contient plus de jeton d’accès dans l’adresse.","Déconnecter demande confirmation, révoque la connexion Strava et retire ses identifiants du serveur. Ce bouton ne supprime pas l’historique déjà enregistré ; la gestion de cet historique reste distincte.","Si le message Connexion Strava à configurer apparaît, le serveur ou ses réglages ne sont pas encore prêts. Les imports personnels FIT / GPX / TCX restent disponibles. Ne colle jamais de clé secrète dans le fichier index.html ou dans un message.","La création de segments et les calculs natifs utilisent les fichiers personnels indépendants. Ils ne convertissent pas automatiquement les données obtenues par l’API Strava en données natives."],"actions":[{"label":"Ouvrir mes applications","action":"privacy"},{"label":"Importer mon fichier personnel","action":"import"}]},
     {id:'calendar-actions-2026',category:'training',question:'Où sont passés les imports et mes plans du calendrier ?',keywords:'calendrier ajouter planifier générer plan mes plans importer FIT GPX TCX comparer Garmin Strava cumul',paragraphs:['Le calendrier conserve trois actions : Ajouter une séance (activité effectuée), Planifier une séance (entraînement à venir) et Générer un plan (plusieurs entraînements).','Importer FIT / GPX / TCX se trouve dans Cartes & Segments et dans Profil → Mes applications. La comparaison Garmin / Strava reste dans Profil → Mes applications. Les contrôles de cumuls indépendants et les connexions restent accessibles depuis le profil.','Mes plans reste accessible depuis le générateur. Ces déplacements ne suppriment aucune activité, aucun record et aucun trophée.'],actions:[{label:'Voir les segments',action:'segment-list'},{label:'Importer un fichier personnel',action:'import'}]},
     {id:'efforts-distances-2026',category:'profile',question:'Quelles distances et quelles sources pour les meilleurs efforts ?',keywords:'meilleurs efforts 100 200 400 500 demi mile 2 km natation vélo marche chrono date confidentialité source',paragraphs:['Les meilleurs efforts personnels peuvent être calculés à partir de relevés horodatés d’un fichier FIT, GPX ou TCX d’origine indépendante et autorisée. Les distances proposées diffèrent selon la natation, la course, le vélo et la marche. Un fichier incomplet ou des mesures manquantes ne doivent jamais produire de faux chrono.','Le résultat affiche la distance, le meilleur temps, le nom de la séance et sa date. Ouvrir la séance n’est possible que pour son propriétaire ou dans les limites autorisées. Les données issues de l’API Strava restent identifiées séparément et visibles uniquement par le sportif concerné.','Les performances calculées par À LA DOPAMINE restent des estimations sur les relevés. Elles ne deviennent pas des records officiels ni des classements publics sans source et autorisations adaptées.'],actions:[{label:'Ouvrir mes meilleurs efforts',action:'efforts'}]},
@@ -23086,6 +23171,8 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     const targets={'segment-form':'dns-form','segment-file':'dns-file','segment-name':'dns-name','segment-range':'dns-preview','segment-save':'dns-save','segment-list':'dns-list'};
     if(targets[action]){focusNative(targets[action]);return;}
     if(action==='segments'){window.showPage?.('gps');return;}
+    if(action==='archive38'){close(false);window.openDopamineDirectImport?.('archive31');return;}
+    if(action==='guide39'){window.open('garmin-faq.html','_blank','noopener,noreferrer');return;}
     if(action==='import'){window.openDopamineDirectImport?.();return;}
     if(action==='home'){window.showPage?.('home');return;}
     if(action==='notifications'){window.DopamineNotifications?.open();return;}
@@ -23805,7 +23892,7 @@ function distanceText(value){return window.unit993(value)}
       let m=0,t=0;
       for(let j=i;j<lengths.length;j++){
         const [distance,seconds,stop]=lengths[j];
-        if(stop&&j>i)break;
+        if((stop&&j>i)||!Number.isFinite(distance)||!Number.isFinite(seconds)||distance<=0||seconds<=0)break;
         m+=distance;t+=seconds;
         if(m>10000)break;
         if(j===i||targets.has(Math.round(m*100)/100))add(Math.round(m*100)/100,t)
@@ -23834,7 +23921,7 @@ function distanceText(value){return window.unit993(value)}
     return {duration:rows.at(-1)[0]-rows[0][0],covered,best:Math.round(best),
       zones:measured?exact.seconds:cfg&&covered?zones:[],source:measured?'Zones du fichier':cfg&&covered?'Estimation · '+cfg.title:'Zones indisponibles'}
   }
-  function extra20(host,rows,sport){
+  function extra20(host,rows,sport,update38,records=[]){
     if(!host||!ensure())return;
     const ids=new Set(rows.map(r=>String(r.id))),ctx=context;
     const valid=()=>host.isConnected&&current(ctx)&&context===ctx;
@@ -23846,11 +23933,43 @@ function distanceText(value){return window.unit993(value)}
       if(entry&&entry.activity.fingerprint===s.importFingerprint){count+=entry.records.length;if(entry.records.length)n++}
       else if(!checked.has(id)||failed.get(id)?.code!=='stream_missing')unknown++;
       if([s.sport,s.discipline].includes('natation'))special.push([s,true]);
-      else if(/hiit|cardio|circuit training/i.test([s.sport,s.discipline,s.title].join(' '))||[s.sport,s.discipline].includes('autres'))special.push([s,false])
+      else if(['all','autres'].includes(sport)&&(/hiit|cardio|circuit training/i.test([s.sport,s.discipline,s.title].join(' '))||[s.sport,s.discipline].includes('autres')))special.push([s,false])
     }
     if(!personal.length)return;
     const line=(parent,text)=>{const p=document.createElement('p');p.style.cssText='font-size:.83rem;margin:.5rem 0;overflow-wrap:anywhere';p.textContent=text;parent.append(p);return p};
-    line(host,(unknown&&!count?'Vérification des efforts du compte…':count+' efforts enregistrés sur '+n+' séance(s) · sélection actuelle'+(unknown?' · vérification partielle':''))+' · Hors bilans piscine et cardio').style.color='#73e1bf';
+    if(sport!=='natation'&&count)line(host,(unknown&&!count?'Vérification des efforts du compte…':count+' efforts enregistrés sur '+n+' séance(s) · sélection actuelle'+(unknown?' · vérification partielle':''))+' · Hors bilans piscine et cardio').style.color='#73e1bf';
+    if(['course','velo','marche','natation'].includes(sport)&&host.parentNode.querySelector('.chronos38')){
+     const byId=new Map(rows.map(x=>[String(x.id),x]));
+     const todo=personal.map(metadata).filter(a=>a&&a.sport===sport&&a.fingerprint&&Core.DISTANCES[sport].some(m=>
+       m<=1000*byId.get(a.id).distanceKm&&!records.some(x=>x.sport===sport&&Math.abs(x.distanceMeters-m)<=2.5&&!!x.indoor19===(a.environment==='indoor'))))
+       .sort((a,b)=>byId.get(b.id).distanceKm-byId.get(a.id).distanceKm);
+     if(todo.length){
+       const btn=document.createElement('button'),msg=line(host,'');
+       btn.type='button';btn.className='btn';btn.textContent='Vérifier les chronos manquants ('+todo.length+')';host.append(btn);
+       btn.onclick=async()=>{
+         if(btn.disabled)return;
+         btn.disabled=true;let done=0,errors=0;
+         for(const a of todo){
+           if(!valid())return;
+           msg.textContent='Vérification des relevés · '+(++done)+' / '+todo.length;
+           try{
+             const {session,stream}=await service().load(a.id,{cancelled:()=>!valid()});
+             if(!valid())return;
+             const live=metadata(session);
+             if(live?.id!==a.id||live.sport!==sport||live.fingerprint!==a.fingerprint||stream.fileSha256!==a.fingerprint)throw Error();
+             const result=Core.analyze(stream,sport);
+             update38(a,result.records.filter(r=>r.kind==='distance').map(r=>[r.distanceMeters,r.seconds]),'Estimation sur relevés')
+           }catch{errors++}
+           await new Promise(resolve=>setTimeout(resolve,0))
+         }
+         if(!valid())return;
+         const missing=todo.some(a=>Core.DISTANCES[sport].some(m=>m<=1000*byId.get(a.id).distanceKm&&!records.some(x=>x.sport===sport&&Math.abs(x.distanceMeters-m)<=2.5)));
+         msg.textContent=!missing&&!errors?'Chronos vérifiés sur les relevés de la sélection.':(done-errors)+' fichier(s) analysé(s)'+(errors?' · '+errors+' à vérifier':'')+'. Un chrono exige des relevés continus sur toute la distance. En cas de manque, ouvre la séance et complète-la avec son fichier original.';
+         btn.hidden=!errors;btn.disabled=false
+       };
+       if(todo.length<=3&&sport!=='natation')queueMicrotask(()=>{if(valid())btn.click()})
+     }
+    }
     if(!special.length)return;
     const d=document.createElement('details'),h=document.createElement('summary');d.className='dv97-original-files';
     h.textContent='Bilans privés · '+(special.every(x=>x[1])?'Natation':special.every(x=>!x[1])?'HIIT et cardio':'Natation, HIIT et cardio');d.append(h);host.append(d);
@@ -23875,6 +23994,7 @@ function distanceText(value){return window.unit993(value)}
               else pool=r.data||[]
             }
             const best=poolStats20(pool,stream.fitExtras?.laps);
+            if(valid()&&sport==='natation')update38?.(metadata(s),best,'Longueurs et tours');
             line(d,label+(pool.length?pool.length+' longueurs et tours':'Tours disponibles')+' · '+(best.length?best.map(([m,t])=>m.toLocaleString('fr-FR')+' m en '+secondsText(t)).join(' · '):'Aucun temps par distance exploitable')+note+(!pool.length&&stream.format==='fit'?' · Le FIT original peut compléter les longueurs.':''))
           }else{
             const r=cardio20(stream);
@@ -35242,6 +35362,25 @@ const climbReading=s=>{const parse=raw=>{if(raw===null||raw===undefined||raw==='
  if(fitZero)return 0; // Garmin FIT stays authoritative even if a Strava supplement differs.
  let zero=false;for(const raw of [s?.elevationM,s?.elevation_m,s?.elevationGain,s?.totalElevationGain,s?.dPlus,s?.dplus,s?.ascent,s?.elevation]){const n=parse(raw);if(n===null)continue;if(n>0)return n;zero=true;}return zero?0:null;};
 const climb=s=>climbReading(s)??0;
+root.vol38=(items)=>{
+ const rows=new Map(),table=make('section','vol38');table.setAttribute('aria-label','Résultats par discipline');
+ const line=(values,color)=>{const a=make('div');if(color)a.style.setProperty('--tone',color);for(const v of values)a.append(make('span',null,v));table.append(a)};
+ for(const s of items){
+  let k=root.normalizeBilanSportKey?.(s.sport||s.discipline)||family(s);
+  if(['hiitAutres','autres'].includes(k)||!sportMeta[k])k='hiit';
+  if(!rows.has(k))rows.set(k,[]);rows.get(k).push(s)
+ }
+ line(['Sport','Séances','Distance','Durée','D+']);
+ let partial=false;
+ for(const k of ['natation','velo','course','hiit','marche','competition','total']){
+  const a=k==='total'?items:rows.get(k);if(!a?.length)continue;
+  const km=a.reduce((n,x)=>n+distance(x),0),minutes=a.reduce((n,x)=>n+duration(x),0),up=a.map(climbReading).filter(Number.isFinite);
+  if(up.length&&up.length<a.length)partial=true;
+  line([k==='total'?'Total':k==='hiit'?'HIIT & autres':sportMeta[k][2],a.length,km>0&&km<1?fmt(km*1000,0)+' m':km?fmt(km,2)+' km':'—',minutes>=1?duration986(minutes):minutes?fmt(minutes*60,0)+' s':'—',up.length?fmt(up.reduce((x,y)=>x+y,0),0)+' m'+(up.length<a.length?' *':''):'—'],sportMeta[k]?.[0]||'#fff')
+ }
+ if(partial)table.append(make('small',null,'* D+ partiel, seules les valeurs renseignées sont additionnées.'));
+ return table
+};
 const done=s=>!s.calendarStatus||s.calendarStatus==='completed'||s.calendarStatus==='matched';
 function rows(date){try{return typeof getCalendarItemsForDate==='function'?getCalendarItemsForDate(date):history().filter(x=>String(x.date).slice(0,10)===date);}catch(e){console.warn(e);return [];}}
 function completed(date){return history().filter(s=>s&&String(s.date||'').slice(0,10)===date);}
@@ -35272,7 +35411,10 @@ function sumWeek(d){const w=weekStart(d);let activities=[],plans=0,rest=0;for(le
  const km=activities.reduce((n,s)=>n+distance(s),0),minutes=activities.reduce((n,s)=>n+duration(s),0),elev=activities.reduce((n,s)=>n+climb(s),0);
  const active=new Set(activities.map(s=>String(s.date).slice(0,10))).size;
  return {activities,km,minutes,elev,active,plans,rest};}
-function renderWeekSummary(){const host=$('ad32-week-summary');if(!host)return;const ref=selected?fromIso(selected):focus,w=sumWeek(ref),loadVals=w.activities.map(load),hasUnknown=loadVals.some(x=>x===null);host.innerHTML=`<div class="ad32-summary-title"><strong>Bilan de la semaine</strong><small>${esc(iso(weekStart(ref)))} \u2014 ${esc(iso(plusDays(weekStart(ref),6)))}</small></div><div class="ad32-summary-strip">${[['Activit\u00e9s',w.activities.length],['Distance',fmt(w.km,1)+' km'],['Dur\u00e9e',Math.floor(Math.round(w.minutes)/60)+' h '+String(Math.round(w.minutes)%60).padStart(2,'0')+' min'],['D+',w.activities.some(s=>climbReading(s)!==null)?fmt(w.elev,0)+' m'+(w.activities.some(s=>climbReading(s)===null)?' (partiel)':''):'—'],['Jours actifs',w.active],['S\u00e9ances pr\u00e9vues',w.plans],['Repos',w.rest]].map(x=>`<div><small>${x[0]}</small><b>${x[1]}</b></div>`).join('')}</div><p class="ad32-secondary">Charge indicative${!hasUnknown&&loadVals.length?' (dur\u00e9e \u00d7 RPE) : '+loadVals.reduce((a,b)=>a+b,0):' : renseignement RPE insuffisant pour un calcul complet'}. Les valeurs non mesur\u00e9es ne sont pas invent\u00e9es.</p>`;}
+function renderWeekSummary(){const host=$('ad32-week-summary');if(!host)return;const y=focus.getFullYear(),m=focus.getMonth(),first=mode==='week'?weekStart(focus):new Date(y,mode==='year'?0:m,1,12),end=mode==='week'?plusDays(first,6):new Date(y,mode==='year'?12:m+1,0,12);
+ const start=iso(first),stop=iso(end),within=d=>d>=start&&d<=stop;
+ const activities=history().filter(s=>within(String(s.date||'').slice(0,10))&&!s.planned&&!s.isPlanned&&s.status!=='planned');
+ const w={activities,km:activities.reduce((n,s)=>n+distance(s),0),minutes:activities.reduce((n,s)=>n+duration(s),0),elev:activities.reduce((n,s)=>n+climb(s),0),active:new Set(activities.map(s=>s.date.slice(0,10))).size,plans:planned().filter(s=>within(s.date)).length,rest:Object.entries(conf().restDays).filter(([d,v])=>v&&within(d)).length},loadVals=w.activities.map(load),hasUnknown=loadVals.some(x=>x===null);host.innerHTML=`<div class="ad32-summary-title"><strong>${mode==='week'?'Bilan de la semaine':mode==='month'?'Bilan du mois':'Bilan de l’année'}</strong><small>${first.toLocaleDateString('fr-FR')} – ${end.toLocaleDateString('fr-FR')}</small></div><div class="ad32-summary-strip">${[['Activit\u00e9s',w.activities.length],['Distance',fmt(w.km,1)+' km'],['Dur\u00e9e',Math.floor(Math.round(w.minutes)/60)+' h '+String(Math.round(w.minutes)%60).padStart(2,'0')+' min'],['D+',w.activities.some(s=>climbReading(s)!==null)?fmt(w.elev,0)+' m'+(w.activities.some(s=>climbReading(s)===null)?' (partiel)':''):'—'],['Jours actifs',w.active],['S\u00e9ances pr\u00e9vues',w.plans],['Repos',w.rest]].map(x=>`<div><small>${x[0]}</small><b>${x[1]}</b></div>`).join('')}</div><p class="ad32-secondary">Charge indicative${!hasUnknown&&loadVals.length?' (dur\u00e9e \u00d7 RPE) : '+loadVals.reduce((a,b)=>a+b,0):' : renseignement RPE insuffisant pour un calcul complet'}. Les valeurs non mesur\u00e9es ne sont pas invent\u00e9es.</p>`;if(activities.length)host.append(root.vol38(activities))}
 function monthElements(){const first=new Date(focus.getFullYear(),focus.getMonth(),1,12),start=weekStart(first),end=new Date(focus.getFullYear(),focus.getMonth()+1,0,12);const result=[];for(let d=new Date(start);d<=end||result.length%7!==0;d=plusDays(d,1))result.push(new Date(d));return result.slice(0,42);}
 function actual981(s){return s.calendarStatus==='matched'?(data().sessionsHistory||[]).find(x=>String(x.id)===String(s.matchedSessionId)):s;}
 function ref981(s){if(s.calendarStatus==='planned')return '';const a=actual981(s);return String(a?.supabaseId||a?.supabase_id||a?.id||s.matchedSessionId||'');}
@@ -36152,9 +36294,7 @@ window.hist989={distanceKm,durationMinutes,bpm,weather,terrain,route,miniMap, ou
   }else if(tab===1){
     const filters=add(host,'div','','nav14');controls(filters,['1 mois','3 mois','6 mois','1 an','2 ans'],period,i=>{host.dataset.range=i;trends14(model)});
     const since=new Date(last.date+'T12:00Z');since.setUTCMonth(since.getUTCMonth()-[1,3,6,12,24][period]);
-    const daily=new Map();for(const x of pool)daily.set(x.day,(daily.get(x.day)||0)+x.load);
-    let load=0;const line=rows.map((r,i)=>{load+=((daily.get(d0+i-rows.length+1)||0)-load)*(1-Math.exp(-1/42));return {...r,load}});
-    pts=line.slice(-Math.max(1,depth)).filter(p=>p.date>=since.toISOString().slice(0,10));series=[['Fond',pts.map(x=>x.load),'#ffa04e']];
+    pts=rows.slice(-Math.max(1,depth)).filter(p=>p.date>=since.toISOString().slice(0,10));
     const median=a=>a.slice().sort((a,b)=>a-b)[Math.floor(a.length/2)];
     function score(day){
       const hist=pool.filter(x=>x.day<=day&&x.day>day-365);
@@ -36167,11 +36307,12 @@ window.hist989={distanceKm,durationMinutes,bpm,weather,terrain,route,miniMap, ou
       }
       if(blocks.length<2)return null;
       const scores=blocks[0].map((v,i)=>{const a=blocks.map(b=>b[i]).filter(Boolean);return v&&a.length>=2?100*v/Math.max(...a):null}).filter(Boolean);
-      return Math.round(avg(scores))
+      return scores.length?Math.min(100,Math.round(avg(scores))):null
     }
+    unit='/ 100';series=[['Indice',pts.map(p=>score(Date.parse(p.date)/86400000)),'#ffa04e']];
     const now=score(d0),past=score(d0-30),best=now===null?null:Math.max(...Array.from({length:13},(_,i)=>score(d0-28*i)||0));
     card('Indice / 100',now??'En construction','#62efbc');card('Sur 30 jours',past==null||now==null?'—':(now>past?'+':'')+(now-past)+' pts');card('Meilleur repère',best??'—');
-    explain='Courbe de charge de fond en points, sans plafond. La graduation haute suit tes données. La note sur 100 compare tes 28 derniers jours à tes propres périodes de référence.';
+    explain='Indice personnel de 0 à 100. Les jours sans référence restent vides. La note sur 100 compare tes 28 derniers jours à tes propres périodes de référence.';
     analysis=sports[sp][0]+' · '+depth+' jours de recul. '+(now==null?'Indice disponible après 42 jours et deux périodes avec au moins 3 séances chacune.':'Indice expérimental de régularité et d’endurance. 100 correspond à tes meilleures références combinées. Une hausse de charge seule ne prouve pas une progression.');
     basis='Moyenne des critères disponibles rapportés à leur maximum sur 12 blocs de 28 jours : jours actifs, semaines actives, durée médiane, vitesse et puissance par battement si disponibles sur 3 séances de 15 min par bloc. Meilleur repère échantillonné tous les 28 jours sur un an. Terrain et conditions peuvent influencer ce repère personnel.'
   }else if(tab===2){
@@ -36204,7 +36345,7 @@ window.hist989={distanceKm,durationMinutes,bpm,weather,terrain,route,miniMap, ou
   add(msg,'span',analysis);
   if(sp)add(msg,'small','Historique de ce sport · '+depth+' j · Tous sports · '+days+' j');
   if(est36&&tab!==3)add(msg,'small','Renseigne ton ressenti dans le calendrier pour affiner la charge.');
-  add(msg,'span',reliability+' / 42 jours de recul · '+(reliability<42?'Historique en construction. Il manque '+(42-reliability)+' jours.':'Référence disponible.'),'note21');
+  add(msg,'span',reliability+' / 42 jours de recul · '+(reliability<42?'Historique en construction. Il manque '+(42-reliability)+' jours.':tab===1&&series[0][1].at(-1)==null?'Périodes de référence à compléter.':'Référence disponible.'),'note21');
   const meter=add(msg,'progress','');meter.max=42;meter.value=reliability;meter.style.width='100%';
   add(msg,'span',explain,'note21');if(basis)add(msg,'small',basis,'note21');
   const asks=add(msg.parentElement,'div','','ask21'),answer=node('p');
@@ -36215,7 +36356,7 @@ window.hist989={distanceKm,durationMinutes,bpm,weather,terrain,route,miniMap, ou
     const b=add(asks,'button',q);b.type='button';b.onclick=()=>{answer.textContent=a;asks.append(answer)}
   }
   const legend=add(host,'div','','legend21');for(const [name,color] of kind?Object.values(sports):series.map(([k,a,c])=>[k,c]))add(legend,'span','● '+name).style.color=color;
-  const vals=series.flatMap(x=>x[1]).concat(band.flat()).filter(Number.isFinite),min=Math.min(0,...vals),max=Math.max(1,...vals),step=Math.max(1,Math.ceil((max-min)/5)),lo=Math.floor(min/step)*step,hi=Math.ceil(max/step)*step;
+  const vals=series.flatMap(x=>x[1]).concat(band.flat()).filter(Number.isFinite),min=Math.min(0,...vals),max=tab===1?100:Math.max(1,...vals),step=Math.max(1,Math.ceil((max-min)/5)),lo=Math.floor(min/step)*step,hi=Math.ceil(max/step)*step;
   const X=i=>61+i*385/Math.max(1,pts.length-1),Y=n=>181-(n-lo)*157/(hi-lo);
   let svg='<svg viewBox="0 0 510 216" role="img" aria-label="'+names[tab]+'"><defs><pattern id="str21" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 6L6 0" stroke="white" opacity=".65"/></pattern></defs><text x="5" y="13">'+unit+'</text>';
   for(let n=lo;n<=hi;n+=step)svg+='<path d="M44 '+Y(n)+'H465" stroke="'+(n?'#324658':'#99b6d2')+'"/><text x="40" text-anchor="end" y="'+(Y(n)+4)+'">'+num(n)+'</text>';
@@ -36228,10 +36369,11 @@ window.hist989={distanceKm,durationMinutes,bpm,weather,terrain,route,miniMap, ou
     if(band.length)svg+='<polygon fill="#82add633" points="'+[...band.map((v,i)=>X(i)+','+Y(v[0])),...band.map((v,i)=>X(i)+','+Y(v[1])).reverse()].join(' ')+'"/>';
     for(const [k,a,c] of series){const path=a.map((v,i)=>v==null?'':(a[i-1]==null?'M':'L')+X(i)+' '+Y(v)).join(' ');if(path)svg+='<path fill="none" stroke="'+c+'" stroke-width="2.8" d="'+path+'"/>';a.forEach((v,i)=>{if(v!=null&&(a.length<=28||i===a.length-1))svg+='<circle r="3" cx="'+X(i)+'" cy="'+Y(v)+'" fill="'+c+'"/>'})}
   }
+  if(tab===1&&!vals.length)svg+='<rect x="98" y="82" width="310" height="44" rx="8" fill="#133148"/><text x="253" y="109" text-anchor="middle" fill="#eefaff">Indice en construction</text>';
   const box=add(host,'div','','plot21');box.innerHTML=svg+'<path stroke="#e6efff" stroke-dasharray="3 4" id="cursor21"/></svg>';
-  const input=add(host,'input',''),read=add(host,'b','');input.type='range';input.min=0;input.max=pts.length-1;input.value=tab===2?week-1:pts.length-1;input.setAttribute('aria-label','Relevé de la période');
-  input.oninput=()=>{const i=+input.value,p=pts[i];box.querySelector('path#cursor21').setAttribute('d','M'+X(i)+' 19V184');read.textContent=label(i)+' · '+series.map(([k,a])=>k+' '+(a[i]==null?'—':unit==='h'?dur(a[i]*60):num(a[i])+' '+unit)).join(' · ')+(kind?(p.v==null?' · indisponible':i===11?' · en cours':p.partial?' · partiel':''):'')};
-  box.onpointermove=box.onpointerdown=e=>{const r=box.firstChild.getBoundingClientRect();input.value=Math.round(((e.clientX-r.left)*510/r.width-61)/385*(pts.length-1));input.oninput()};input.oninput();
+  const input=add(host,'input',''),read=add(host,'b','','read38');box.before(read);read.setAttribute('aria-live','polite');input.type='range';input.min=0;input.max=pts.length-1;input.value=tab===2?week-1:pts.length-1;input.setAttribute('aria-label','Relevé de la période');
+  input.oninput=()=>{const i=+input.value,p=pts[i];box.querySelector('path#cursor21').setAttribute('d','M'+X(i)+' 19V184');read.textContent=label(i)+' · '+series.map(([k,a])=>k+' '+(a[i]==null?(tab===1?'en construction':'—'):unit==='h'?dur(a[i]*60):num(a[i])+' '+unit)).join(' · ')+(kind?(p.v==null?' · indisponible':i===11?' · en cours':p.partial?' · partiel':''):'')};
+  box.onclick=box.onpointermove=box.onpointerdown=e=>{if(e.type==='pointermove'&&!e.buttons)return;const svg=box.firstChild,ctm=svg.getScreenCTM();if(!ctm)return;const x=new DOMPoint(e.clientX,e.clientY).matrixTransform(ctm.inverse()).x;input.value=Math.round((x-61)/385*(pts.length-1));input.oninput()};input.oninput();
   add(host,'small','Hors Strava · Charge = minutes × ressenti sur 10. '+est36+' / '+vis36.length+' ressentis estimés à 5/10 sur la période affichée. Les estimations restent dans le calcul du Coach.');
 
 
@@ -37171,6 +37313,7 @@ function explain25(model,host){
   let insight=$('ad38-goals-insight');if(!insight){insight=el('div','ad38-goals-insight');insight.id='ad38-goals-insight';goals.append(insight);}
   // BIL-03: use precisely the same calendar period as both charts and targets.
   const list=periodSessions;
+  $('vol38')?.remove();if(list.length){const table=root.vol38(list);table.id='vol38';table.style.gridColumn='1/-1';overview.append(table)}
   const total=list.reduce((n,s)=>n+dur(s),0),distance=list.reduce((n,s)=>n+km(s),0);
   const periodPhrase=statsPeriodChoice==='year'?'de l’année en cours':statsPeriodChoice==='month'?'du mois en cours':'de la semaine en cours';
   insight.replaceChildren(el('strong',null,'Ton résumé '+periodPhrase),
@@ -45209,7 +45352,7 @@ window.coachZone992=(s,k,m)=>{
 </style><script>(()=>{
 const w=window,d=document,el=(tag,txt,cls)=>{let a=d.createElement(tag);if(txt!=null)a.textContent=txt;if(cls)a.className=cls;return a};
 const fmt=x=>x.toLocaleString('fr-FR',{maximumFractionDigits:2});
-w.unit993=m=>{if(m===42195)return "Marathon · 42,195 km";if(m===21097.5)return "Semi · 21,0975 km";const x=m/1609.344;return [.5,1,2,3,5,10,50,100].some(n=>Math.abs(n-x)<.00001)?fmt(x)+' mi · '+fmt(m/1000)+' km':m<1000?fmt(m)+' m':fmt(m/1000)+' km'};
+w.unit993=m=>{if(m===804.672)return "½ mile · 805 m";if(m===42195)return "Marathon · 42,195 km";if(m===21097.5)return "Semi · 21,0975 km";const x=m/1609.344;return [.5,1,2,3,5,10,50,100].some(n=>Math.abs(n-x)<.00001)?fmt(x)+' mi · '+fmt(m/1000)+' km':m<1000?fmt(m)+' m':fmt(m/1000)+' km'};
 w.speed993=(m,t,k)=>m>0&&t>0?k==='velo'?fmt(3.6*m/t)+' km/h':pace985((k==='natation'?100:1000)*t/m)+(k==='natation'?'/100 m':'/km'):'—';
 w.summary993=(rows,k,v,records)=>{
 if(!rows.length)return '';
