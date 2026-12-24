@@ -157,7 +157,7 @@ document.addEventListener('click',async e=>{
 })();
 </script>
   <style>#notes47 button,#notes47 select{max-width:100%;margin:6px 6px 6px 0;white-space:normal;padding:9px;border-radius:8px;color:white;background:#143047;border:1px solid #47728d}#notes47 button:disabled{opacity:.55}#notes47 label{max-width:100%;overflow-wrap:anywhere;cursor:pointer}#notes47 section{font-size:.84rem;line-height:1.55}#notes47 input{flex-shrink:0;accent-color:#ff932a}#notes47 p{margin:8px 0}</style>
-  <title>À LA DOPAMINE — V10.56 | Zwift · Fil et parcours</title>
+  <title>À LA DOPAMINE — V10.57 | Carrière privée</title>
 <meta name="dopamine-v973-patch" content="fil-publications-dopamiens-calendar" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22%3E%3Crect width=%22128%22 height=%22128%22 rx=%2224%22 fill=%22%230b1422%22/%3E%3Cpath d=%22M68 13 29 70h27l-5 45 48-65H70z%22 fill=%22%23f97316%22 stroke=%22%23ffd08a%22 stroke-width=%223%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
@@ -3238,6 +3238,12 @@ dialog.dn-inbox[open]{border-color:#506985!important;box-shadow:0 30px 100px #00
 #history43 summary{cursor:pointer;font-weight:650}
 #history43 h3,#history43 [role=status]{color:#ffac60}
 #history43 p{font-size:.92rem;margin:10px 0}
+</style><style>
+.career57{border:1px solid #37586f;border-radius:10px;background:#102537;color:#e3eff7;font-size:13px;padding:12px 16px;margin:12px auto;line-height:1.55;max-width:1220px}
+.career57 summary{cursor:pointer;color:#ffbc78;font-weight:700}
+.career57 button,.career57 a{color:#a6eae9;margin:8px;padding:6px;cursor:pointer;background:#163447;border-radius:5px}
+dialog.career57{margin:auto;max-width:min(90vw,540px);overflow-wrap:anywhere}
+.history57{display:block;width:100%;padding:12px;text-align:left;overflow-wrap:anywhere;margin-bottom:6px}
 </style></head>
 <body>
 
@@ -4620,17 +4626,25 @@ function merge43(y,base,source,details=false){
  }
  base.forEach(add);
  for(const a of source){
-  if(!valid43(a)||!a.sport||y>2026)continue;
+  if(!valid43(a)||!a.sport||y>thisYear())continue;
   const day=date978(a),id=String(a.stravaActivityId||'');
   if((state().deletedStravaActivityIds||[]).some(x=>String(x)===id)||deleted.has(String(a.localId))||!day||day>today||+day.slice(0,4)!==y||deleted.has(String(a.id))||deleted.has('strava_'+id))continue;
   const sport=/^virtualrun$/i.test(a.sport)?'course':trophySportOf({sport:a.sport}),km=trophyDistance(a),min=trophyDuration(a);
   const race=a.is_competition===true||a.sport==='competition';
   const s={source:'strava',sport,is_competition:race,title:race?String(a.title||'Compétition'):'',eventKind:race?a.eventKind:null,format:race?a.format:null,date:day,startTime:dopamineActivityClock(a),distanceKm:km,durationMinutes:min,elevationM:trophyElevation(a),stravaActivityId:id};
+  s.id='strava_'+(id||'local_'+(a.id||day+'_'+extra.length));
+  s.title=String(a.title||s.title||'Sortie Strava');s.private57=true;
+  if(!min)delete s.durationMinutes;
+  if(!km&&a.distanceKm==null&&a.distance==null)delete s.distanceKm;
+  if(a.elevationM==null)delete s.elevationM;
+  s.activityType=a.activityType;s.stravaSportType=a.kind52;s.averageBpm=Number(a.averageBpm)||null;
+  if(Array.isArray(a.bestEfforts))s.stravaDetails={bestEfforts:a.bestEfforts};
   const log=reason=>{if(details)audit.push({day,id,sport:race?'🏆 '+s.title:sport,time:s.startTime||'',km,min,reason,origin:a.origin45||'Compte'})};
   if((window.ad56?.rule(a)?.included?.includes('s:'+id)&&base.some(o=>window.ad56.decision(o,a)==='merge'))||blocked50.has(id)||original50(a)){if(id)seen.add(id);log('Fichier original prioritaire');ignored.push(day+' · fichier original retenu');continue}
   if((!race&&!(km>0||min>0))||!Number.isFinite(km+min)||km>3000||min>43200){log('Mesures invalides');ignored.push(day+' · mesures invalides');continue}
   const t=clock(s),g=group(s);
   const clash=(days.get(day)||[]).find(b=>{
+   if(window.ad56?.decision(b.s,a)==='keep')return false;
    if(b.s.source==='direct_import'||b.s.zwiftFit26||b.s.garminActivityId||/zwift|garmin/i.test(b.s.importPlatform||b.s.source||''))return false;
    if(id&&b.s.stravaActivityId&&String(b.s.stravaActivityId)!==id)return false;
    return b.g===g&&Number.isFinite(b.t+t)&&Math.abs(b.t-t)<=120000&&
@@ -4648,7 +4662,7 @@ function history43(direct=false){
  close43();
  const S=window.DopamineSourceIsolation,d=el('dialog'),exit=btn('Fermer',()=>close43()),status=el('p'),out=el('section'),sel=el('select');
  d.id='history43';d.setAttribute('aria-label','Historique privé des trophées');status.role='status';
- d.append(exit,el('h2','Historique des trophées'),el('p','Privé · Les activités Strava jusqu’au 31 décembre 2026 inclus comptent aussi dans ton palmarès et tes trophées de 2026. Aucun XP, partage ou classement public.'),sel);
+ d.append(exit,el('h2','Historique des trophées'),el('p','Les sorties Strava retenues comptent dans ta carrière privée et tes XP personnels. Aucun partage ni classement public.'),sel);
  document.body.append(d);d.showModal();
  let c,seq=0,live=[],token=null,timer;
  const destroy=()=>{seq++;clearInterval(timer);live=[];out.replaceChildren();d.remove();if(close43===destroy)close43=()=>{}};
@@ -4688,8 +4702,9 @@ function history43(direct=false){
     }catch{messages.push('Lecture Strava interrompue. Vérifie ta connexion Strava et réessaie.')}
    }
    if(!ok()||n!==seq)return;
+   if(window.career57.get())remote=window.ad56.source57().filter(s=>+date978(s).slice(0,4)===y);
    if(y===2026&&!token&&ready46()){live=live44();token=source44.token}
-   const base=originals43(y),{extra,ignored,audit}=merge43(y,base,[...remote,...live,...local],true),a=annual978(catalog(),base),b=extra.length?annual978(catalog(),base.concat(extra)):a;
+   const base=window.career57.get()?.base.filter(s=>+s.date.slice(0,4)===y)||originals43(y),{extra,ignored,audit}=merge43(y,base,[...remote,...live,...local],true),a=annual978(catalog(),base),b=extra.length?annual978(catalog(),base.concat(extra)):a;
    const plain=summary43(y,base,a),full=summary43(y,base.concat(extra),b),old=new Set(plain.ids);
    if(y===2026)use44(c,remote,local,prive,live,token,available);
    status.textContent=messages.join(' ');
@@ -4808,7 +4823,7 @@ window.proof10=async function(id,node){
  const sim=ctx.show&&!ctx.base.find(x=>x.id===id)?.unlocked;
  if(sim&&ctx.retained?.has(id)){node.textContent='Trophée conservé dans ton bilan Strava 2026. Relis les activités pour retrouver la séance.';return}
  const sorted=(sim?ctx.rows:ctx.eligible).filter(s=>!s.user_id||String(s.user_id)===uid()).slice().sort((a,b)=>String(date978(a)).localeCompare(String(date978(b)))||(dopamineRecalcStart(a)||0)-(dopamineRecalcStart(b)||0));
- const valid=()=>node.isConnected&&ctx.user===uid()&&ctx.season===window.season978.info?.season&&(!sim||mine());
+ const valid=()=>node.isConnected&&ctx.user===uid()&&ctx.season===window.season978.info?.season&&(!sim||mine()||window.career57.get());
  const saved=catalog().find(x=>x.id===id)?.unlockedAt;
  node.textContent='Recherche dans les séances…';
  const earned=rows=>{
@@ -4846,6 +4861,150 @@ document.addEventListener('click',e=>{
 },true);
 window.proofButton10=t=>t.unlocked&&/^[A-Z]{3}-S?\d+$/.test(t.id)?'<button type="button" class="proof10" data-proof10="'+t.id+'">Date et séance</button><small hidden role="status"></small>':'';
 
+// Projection privée. Aucune ligne de cette vue ne rejoint le stockage, le Coach ou le Fil.
+window.career57=(()=>{
+ let cache=null,input=null,warning='',timer,signature='';
+ const S=()=>window.DopamineSourceIsolation;
+ const get=()=>{
+  if(!cache||!S().sameAccount(cache.ctx))return null;
+  try{if(!S().current(cache.ctx))S().capture();return cache}catch{return null}
+ };
+ function xpUI(){
+  const c=get();if(!c)return;
+  for(const [suffix,sp] of [['vel','velo'],['nat','natation'],['cou','course'],['marche','marche'],['hiit','autres']]){
+   const box=$('home-tri-'+suffix);
+   if(box)box.textContent=fmt(c.rows.filter(s=>trophyGroup30(s,sp)).reduce((n,s)=>n+(sp==='autres'?trophyDuration(s)/60:trophyDistance(s)),0))+(sp==='autres'?' h':' km')
+  }
+  for(const key of ['','home-']){
+   const level=$(key+'user-level-num'),label=$(key+'user-xp-text'),bar=$(key+'xp-bar-fill');
+   if(level)level.textContent=c.level;
+   if(label)label.textContent=c.xp+' / 500 XP'+(key?' · encore '+(500-c.xp)+' XP':'');
+   if(bar)bar.style.width=(c.xp/5)+'%'
+  }
+  if($('header-userlevel'))$('header-userlevel').textContent='Niv. '+c.level
+ }
+ function localKey(){
+  return JSON.stringify([(state().sessionsHistory||[]).map(s=>s&&[s.id,s.date,s.startTime,s.startDateLocal,s.sport,s.title,s.distanceKm,s.distance,s.duration,s.durationMinutes,s.durationSeconds,s.elevationM,s.averageBpm,s.is_competition,s.status,s.deleted,s.isDeleted,s._deleted,s.updatedAt,s.rpe,s.planned,s.isPlanned,s.activityType,s.comment,s.competitionDetails?.linkedActivities]),state().deletedSessionIds,state().deletedStravaActivityIds,catalog().filter(t=>t.unlocked).map(t=>t.id),state().user?.fcMax,state().user?.fcmaxVelo,state().user?.fcmaxCourse])
+ }
+ setInterval(()=>{
+  if(!input||!get()||document.hidden)return;
+  if(!S().current(input.ctx)||input.history!==state().sessionsHistory||input.day!==local43(Date.now()).slice(0,10)){
+   input.ctx=S().capture();input.history=state().sessionsHistory;
+   if(input.key!==localKey()||input.day!==local43(Date.now()).slice(0,10))build()
+  }
+ },1500);
+ function status(){
+  const c=get();
+  for(const id of ['view-stats','view-profile','view-trophies']){
+   const host=$(id);if(!host)continue;
+   let panel=host.querySelector('.career57');
+   if(!panel){panel=el('details','','career57');host.prepend(panel)}
+   panel.hidden=!uid();panel.replaceChildren();
+   if(!uid())continue;
+   panel.append(el('summary',c?'Carrière privée · '+fmt(c.rows.length)+(c.rows.length===1?' activité · ':' activités · ')+fmt(c.total)+' XP · niveau '+c.level+(warning?' · actualisation incomplète':''):warning||'Carrière privée · chargement de l’historique…'));
+   if(warning&&c)panel.append(el('p',warning));
+   if(c){
+    panel.append(el('p',c.base.length+' séance(s) hors Strava + '+c.extra.length+' Strava seules. '+c.ignored.length+' entrées Strava écartées (copies ou mesures invalides).'),
+      el('p',fmt(c.training)+' XP de séances + '+fmt(c.bonus)+' XP de trophées uniques. '+c.noTime+' séance(s) sans durée, sans XP de séance.'),
+      el('small','Les mesures de la source prioritaire sont conservées. Les compléments Strava restent privés. Le classement public et le Coach restent séparés.'));
+    for(const [year,v] of [...c.byYear].sort((a,b)=>b[0]-a[0]))panel.append(el('p',year+' · '+v.count+' séance(s) · '+fmt(v.km)+' km · '+fmt(v.xp)+' XP hors trophées'))
+   }
+   const b=el('button','Actualiser ma carrière','open31');b.type='button';b.onclick=async()=>{b.disabled=true;try{await window.ad56?.sync()}finally{b.disabled=false}};panel.append(b)
+  }
+ }
+ function paint(){
+  clearTimeout(timer);
+  timer=setTimeout(()=>{
+   status();
+   for(const fn of [xpUI,()=>refresh46(),()=>compute978(),()=>repaint(),()=>window.homeRanks984?.(),
+     ()=>{if(!window.isProfileEditing){window.DopamineProfileData?.renderAll();window.profileTrophies57?.()}},
+     ()=>renderHistory(true),()=>renderPeriodBilanAndChart(),()=>window.refreshGoals36?.()]){
+    try{fn()}catch(e){console.warn('Affichage carrière',e.message)}
+   }
+  },70)
+ }
+ function build(){
+  if(!input||!S().current(input.ctx))return;
+  const {ctx,remote}=input,day=local43(Date.now()).slice(0,10),d=state();
+  const removed=new Set((d.deletedSessionIds||[]).map(String));
+  const ok=s=>valid43(s)&&s.status!=='canceled'&&date978(s)&&date978(s)<=day&&![s.id,s.localId,s.supabaseId].some(k=>k!=null&&removed.has(String(k)));
+  const originals=personalRows25(d.sessionsHistory).filter(ok);
+  // Même empreinte FIT ou même identifiant fournisseur, même si les dates locales divergent.
+  const aliases=new Map(),aliasKept=[];
+  for(const s of [...(window.ad56?.filter(originals)||originals)].sort((a,b)=>dopamineRecalcPriority(b)-dopamineRecalcPriority(a))){
+   const keys=[['id',s.id],['fit',s.importFingerprint||s.provenance?.fileSha256],['g',s.garminActivityId||s.sourceLinks?.garmin?.id],['z',s.zwiftActivityId||s.sourceLinks?.zwift?.id]].filter(([k,v])=>v!=null&&String(v).trim()).map(([k,v])=>k+':'+v);
+   const other=keys.map(k=>aliases.get(k)).find(o=>o&&window.ad56?.decision(o,s)!=='keep'&&window.DopamineDuplicateDecisionsV938?.choice?.(o,s)!=='keep');
+   if(!other)aliasKept.push(s);
+   for(const k of keys)if(!aliases.has(k))aliases.set(k,other||s)
+  }
+  const children=new Set(aliasKept.flatMap(s=>Object.values(s.competitionDetails?.linkedActivities||{}).filter(x=>x!=null&&String(x)!==String(s.id)).map(String)));
+  const grouped=new Map(),initial=[];
+  for(const s of aliasKept){
+   if(children.has(String(s.id)))continue;
+   const f={...s,date:date978(s)},sport=trophySportOf({sport:s.discipline||s.sport}),key=f.date+'|'+sport;
+   const candidates=grouped.get(key)||[];
+   const match=candidates.filter(o=>{
+    if(provider10(o)===provider10(f)||dopamineRecalcPriority(o)<400||dopamineRecalcPriority(f)<400||window.ad56?.decision(o,f)==='keep'||window.DopamineDuplicateDecisionsV938?.choice?.(o,f)==='keep')return false;
+    const a=dopamineActivityClock(o),b=dopamineActivityClock(f);
+    if(!a||!b||Math.abs(Date.parse(f.date+'T'+a+'Z')-Date.parse(f.date+'T'+b+'Z'))>120000)return false;
+    const km=trophyDistance(o),min=trophyDuration(o);
+    return km>0&&min>0&&trophyDistance(f)>0&&trophyDuration(f)>0&&Math.abs(km-trophyDistance(f))<=Math.max(.1,.025*km)&&Math.abs(min-trophyDuration(f))<=Math.max(1,min*.05)
+   });
+   if(match.length===1)continue;
+   initial.push(f);candidates.push(f);grouped.set(key,candidates)
+  }
+  const clean=dopamineCanonicalSessionsV937(initial);
+  const base=clean.kept.map(s=>({...s})),extra=[],ignored=[],seen=new Set(),years=new Map();
+  let local=[];try{local=localRows43()}catch{warning='Archive locale illisible.'}
+  for(const s of [...remote,...(ready46()?live44():[]),...local]){
+   if(!ok(s))continue;
+   const id=String(s.stravaActivityId||'');
+   if(id&&seen.has(id)){ignored.push('Identifiant déjà lu');continue}
+   if(id)seen.add(id);
+   const y=+date978(s).slice(0,4);
+   if(!years.has(y))years.set(y,[]);
+   years.get(y).push(s)
+  }
+  for(const [y,v] of years){
+   const r=merge43(y,base.filter(s=>+s.date.slice(0,4)===y),v);
+   extra.push(...r.extra);ignored.push(...r.ignored)
+  }
+  const rows=base.concat(extra),byYear=new Map();
+  let training=0,noTime=0,bonus=0;
+  for(const s of rows){
+   const m=dopamineRecalcInput(s),y=+s.date.slice(0,4);
+   s.xp=calculateSessionXp(m);training+=s.xp;if(!m.durationMinutes)noTime++;
+   if(!byYear.has(y))byYear.set(y,{count:0,km:0,xp:0});
+   const v=byYear.get(y);v.count++;v.km+=m.distanceKm;v.xp+=s.xp
+  }
+  const trophies=annual978(catalog(),rows).map((t,i)=>catalog()[i]?.unlocked?{...catalog()[i]}:t);
+  const earned=new Set();
+  for(const t of [...trophies,...(d.trophyLegacyArchive||[])]){
+   if(!t?.unlocked||!t.id||earned.has(String(t.id)))continue;
+   earned.add(String(t.id));bonus+=Math.max(0,Number(t.xp)||0)
+  }
+  const total=Math.floor(training+bonus);
+  S().assert(ctx);
+  input.key=localKey();input.day=day;cache={ctx,base,extra,ignored,rows,byYear,noTime,trophies,training,bonus,total,level:1+Math.floor(total/500),xp:total%500,intoLevel:total%500,step:500};
+  paint()
+ }
+ function fail(){warning='Carrière incomplète. Vérifie la connexion et les SQL 05, 07 et 08. '+(get()?'Dernier calcul conservé.':'Totaux partiels.');status()}
+ function reset(){input=cache=null;signature=warning='';clearTimeout(timer);document.querySelectorAll('dialog.career57').forEach(x=>x.close());status()}
+ function accept(ctx,remote,rev){
+  S().assert(ctx);
+  const sig=JSON.stringify([rev,remote,localKey(),local43(Date.now()).slice(0,10)]);
+  const repeat=get()&&signature===sig&&input.history===state().sessionsHistory&&!warning;
+  input={ctx,remote,history:state().sessionsHistory};warning='';
+  if(!repeat){build();signature=sig}else status()
+ }
+ function refresh(){if(input&&get()){input.ctx=S().capture();build()}}
+ window.addEventListener('dopamine:auth-changed',reset);
+ window.addEventListener('ad977-source',refresh);
+ window.addEventListener('storage',e=>{if(!e.key||e.key==='ad33:archive:'+uid())refresh()});
+ document.addEventListener('DOMContentLoaded',status);
+ return {get,accept,fail,reset,refresh,status,xpUI}
+})();
+
 function compute978(){
  if(account978!==uid()){season=thisYear();account978=uid();preview=false;$('season978')?.remove();$('period978')?.remove()}
  const raw=catalog(),all=(state().sessionsHistory||[]).filter(valid43),years=new Set([thisYear(),thisYear()-1]),list=[];
@@ -4856,17 +5015,19 @@ function compute978(){
  if(!season||y===season)list.push(s.date===day?s:{...s,date:day})
  }
  load44();
- const clean=dopamineCanonicalSessionsV937(list),privateMode=mine(),eligible=privateMode?originals43(season):clean.kept.filter(trophySourceAllowed);
- const {extra,ignored}=privateMode?merge43(2026,eligible,[...source44.rows,...live44(),...source44.local]):{extra:[],ignored:[]};
+ const career=window.career57.get(),inScope=s=>!season||+s.date.slice(0,4)===season;
+ if(career)for(const y of career.byYear.keys())years.add(y);
+ const clean=dopamineCanonicalSessionsV937(list),privateMode=!!career||mine(),eligible=career?career.base.filter(inScope):privateMode?originals43(season):clean.kept.filter(trophySourceAllowed);
+ const {extra,ignored}=career?{extra:career.extra.filter(inScope),ignored:season?merge43(season,eligible,window.ad56?.source57()||[]).ignored:career.ignored}:privateMode?merge43(2026,eligible,[...source44.rows,...live44(),...source44.local]):{extra:[],ignored:[]};
  const base=season?annual978(raw,eligible):raw;
- const plus=new Set(privateMode?source44.plus:[]);
- const combined=extra.length?annual978(raw,eligible.concat(extra)):base;
+ const plus=new Set(!career&&privateMode?source44.plus:[]);
+ const combined=career&&!season?career.trophies:extra.length?annual978(raw,eligible.concat(extra)):base;
  const retained=new Set(combined.filter(t=>!t.unlocked&&plus.has(t.id)).map(t=>t.id));
  const merged=retained.size?combined.map(t=>retained.has(t.id)?{...t,unlocked:true}:t):combined;
- const show=privateMode&&!!(extra.length||retained.size);
+ const show=privateMode&&!!(extra.length||retained.size||career&&!season);
  current={user:uid(),season,years,clean,ignored,retained,eligible,extra,base,merged,show,privateMode,undated,selected:preferences(),rows:show?eligible.concat(extra):eligible,view:show?merged:base};
 }
-window.season978={compute:compute978,get info(){return current},get list(){return current?.user===uid()&&(!current.show||mine())?current.view:current?.user===uid()?current.base:catalog()}};
+window.season978={compute:compute978,get info(){return current},get list(){return current?.user===uid()&&(!current.show||mine()||window.career57.get())?current.view:current?.user===uid()?current.base:catalog()}};
 function draw978(pal){
  const c=current;if(!c||c.user!==uid())return;
  const controls=$('season978')||el('div','','box977');controls.id='season978';controls.replaceChildren();$('ad47-general-rank').before(controls);
@@ -4877,7 +5038,7 @@ function draw978(pal){
   const sync=btn('Actualiser mes trophées Strava',()=>history43(true));sync.className='open31';controls.append(sync);
   const monthly=btn('Mes sorties Strava par mois',()=>history43(!mine()||!live44().length));monthly.className='open31';controls.append(monthly);
   const gained=c.view.filter((t,i)=>t.unlocked&&!c.base[i]?.unlocked).length;
-  const note=el('p',mine()?[source44.message,source44.localError?'Archive locale illisible.':'',
+  const note=el('p',c.privateMode?[window.career57.get()?'':source44?.message,source44?.localError?'Archive locale illisible.':'',
    'Strava · sorties ajoutées '+c.extra.length+' · écartées '+c.ignored.length+' · '+(gained===1?'+1 trophée':'+'+gained+' trophées')+' tous sports',
    c.retained.size?'· issus du bilan sauvegardé '+c.retained.size:''].filter(Boolean).join(' '):'Strava · en attente de synchronisation du compte');
   note.id='count44';note.style.color='#ffbc78';controls.append(note)
@@ -5098,9 +5259,9 @@ function ready46(){return !!source44&&source44.owner===uid()&&window.DopamineSou
 let cal46=new Map(),paint46,calBase50,calLength50;
 window.archive56=()=>ready46()?[...live44(),...source44.local]:[];window.refresh46x=refresh46;function refresh46(){
  cal46=new Map();
- if(ready46()){
+ if(ready46()||window.career57.get()){
   calBase50=state().sessionsHistory;calLength50=calBase50?.length;
-  const base=originals43(2026),{extra}=merge43(2026,base,[...source44.rows,...live44(),...source44.local]);
+  const base=originals43(2026),{extra}=window.career57?.get()||merge43(2026,base,[...source44.rows,...live44(),...source44.local]);
   for(const [i,s] of extra.entries()){
    const k=s.date,a=cal46.get(k)||[];
    a.push({...s,id:'private46_'+i,private46:true,calendarStatus:'completed',time:s.startTime,title:'Strava · '+(s.is_competition?'🏆 ':'')+(s.title||labels[sports.indexOf(s.sport)]||s.sport)});
@@ -5121,11 +5282,11 @@ window.archive56=()=>ready46()?[...live44(),...source44.local]:[];window.refresh
     if(!races.length)list.append(el('p','Aucune compétition dans les données actuellement chargées.'))
    }
   }
-  if(msg)msg.textContent=ready46()?[source44.message,cal46.size+' jours complétés par Strava en 2026'].filter(Boolean).join(' · '):'Connecte-toi pour retrouver tes sorties.';
+  if(msg)msg.textContent=ready46()?[source44.message,cal46.size+' jours complétés par Strava'+(window.career57.get()?' · carrière':' en 2026')].filter(Boolean).join(' · '):'Connecte-toi pour retrouver tes sorties.';
   window.DopamineCalendarV32?.render?.()
  },60)
 }
-window.dayStrava46=day=>cal46.has(day)&&ready46()?cal46.get(day):[];
+window.dayStrava46=day=>cal46.has(day)&&(ready46()||window.career57.get())?cal46.get(day):[];
 window.addEventListener('ad977-source',()=>{if(ready46())refresh46()});
 document.addEventListener('DOMContentLoaded',()=>{
  const view=$('view-calendar'),b=$('sync46');
@@ -5145,7 +5306,7 @@ function refresh44(){
  wipe44();
  if(season===2026&&uid())repaint()
 }
-window.addEventListener('ad44-archive',refresh44);
+window.addEventListener('ad44-archive',()=>{refresh44();window.career57.refresh()});
 window.addEventListener('storage',e=>{if(!e.key||e.key==='ad33:archive:'+uid())refresh44()});
 function load44(calendar=false){
  if((season!==2026&&!calendar)||!uid()||ready46())return;
@@ -5180,12 +5341,12 @@ function use44(ctx,remote,local,prive,live,token,available){
  const old=ready46()?source44:null;
  ++seq44;
  source44={owner:ctx.owner,ctx,rows:available?remote:(old?.rows||[]),local,plus:available?(prive?.data?.plus||[]):(old?.plus||[]),
- live:token?live:(old?.live||[]),token:token||old?.token,message:available?'':old?.message||'Lecture Supabase indisponible.'};refresh46();
+ live:token?live:(old?.live||[]),token:token||old?.token,message:available?'':old?.message||'Lecture Supabase indisponible.'};window.career57.refresh();refresh46();
  if(season===2026)repaint()
 }
 
 function expire980(){
- if(!current?.privateMode||mine())return;
+ if(!current?.privateMode||mine()||window.career57.get())return;
  current=null;verified='';$('test977')?.remove();compute978();repaint();
 }
 window.addEventListener('pageshow',expire980);document.addEventListener('visibilitychange',expire980);
@@ -5697,7 +5858,7 @@ addEventListener('pageshow',()=>{if($('nav977'))refresh977()});
       <li><a href="#" onclick="document.getElementById('legal-terms-modal').style.display='flex'">Mentions légales &amp; Confidentialité</a></li><li><a href="privacy.html" target="_blank" rel="noopener noreferrer" style="color:#76cfff">Confidentialité FR / EN</a></li><li><a href="garmin-faq.html" target="_blank" rel="noopener noreferrer">FAQ Garmin</a></li>
       <li><a href="#" onclick="alert('Contact')">Contact</a></li>
     </ul>
-    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Version V10.56 · 24/12/2026 · Zwift · Fil et parcours</span></div>
+    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Version V10.57 · 24/12/2026 · Carrière privée</span></div>
   </div>
 
   <!-- MODALE MENTIONS LÉGALES & POLITIQUE DE CONFIDENTIALITÉ -->
@@ -7074,7 +7235,7 @@ function setupProfileCityAutocomplete() {
 
     function showLevelStatsModal() {
       playDopamineSound('success');
-      alert(`⚡ STATISTIQUES GLOBALES DE JOUEUR :\n\n- Athlète : ${appData.user.name}\n- Niveau actuel : ${appData.level}\n- Expérience : ${appData.xp} / 500 XP\n- Total Activités enregistrées : ${appData.sessionsHistory.length}\n- Calories totales brûlées : ${appData.stats.calories} kcal`);
+      alert(`⚡ STATISTIQUES GLOBALES DE JOUEUR :\n\n- Athlète : ${appData.user.name}\n- Niveau actuel : ${(window.career57.get()||appData).level}\n- Expérience : ${(window.career57.get()||appData).xp} / 500 XP\n- Total Activités enregistrées : ${window.career57.get()?.rows.length??appData.sessionsHistory.length}\n- Calories totales brûlées : ${appData.stats.calories} kcal`);
     }
 
     // Ouvrir / fermer la fenêtre des connexions externes (les intégrations restent en préparation).
@@ -7480,7 +7641,7 @@ function dopamineCanonicalSessionsV937(rows) {if(Array.isArray(rows)&&window.ad5
         const bucket=metrics.sport+':'+day,previous=byDay.get(bucket)||[],ids=getIds(s);
         const exact=previous.find(p=>(!p.s.user_id||!s.user_id||p.s.user_id===s.user_id)&&(ids.some(k=>p.ids.includes(k))||window.DopamineDuplicateDecisionsV938?.choice?.(p.s,s)==='merge'));
         if(exact){
-          if(window.DopamineDuplicateDecisionsV938?.choice?.(exact.s,s)==='keep'){
+          if(window.ad56?.decision(exact.s,s)==='keep'||window.DopamineDuplicateDecisionsV938?.choice?.(exact.s,s)==='keep'){
             kept.push(s);previous.push({s,start,priority,ids});byDay.set(bucket,previous);continue;
           }
           excluded.push({session:s,master:exact.s,kind:'confirmed'});continue;
@@ -7496,7 +7657,7 @@ function dopamineCanonicalSessionsV937(rows) {if(Array.isArray(rows)&&window.ad5
         });
         if(similar){
 
-          const userChoice=window.DopamineDuplicateDecisionsV938?.choice?.(similar.s,s);
+          const userChoice=window.ad56?.decision(similar.s,s)||window.DopamineDuplicateDecisionsV938?.choice?.(similar.s,s);
           if(userChoice==='merge'){excluded.push({session:s,master:similar.s,kind:'confirmed'});continue;}
           if(userChoice!=='keep')candidates.push({session:s,master:similar.s,kind:'review'});
           if(userChoice!=='keep'&&dopamineRecalcSameWorkout(similar.s,s))continue; // hold ambiguous duplicates out of awards, never copy their metrics
@@ -12076,12 +12237,12 @@ function activityOrderTime(s){const day=String(s.date||'').slice(0,10);return Da
 function dopamineMissingClock(s){return !dopamineActivityClock(s);}
 function dopamineEditClock(id){const s=findDopamineSessionById(id);if(!s)return;window.openEditSession(id);window.setDopamineSheetMode('edit');window.v816Clock?.();document.getElementById('v816-clock')?.focus();}
 
-     function renderHistory() {
-      if (typeof window.reconcileDopamineDisciplines === 'function') window.reconcileDopamineDisciplines();
+     function renderHistory(readOnly57=false) {
+      if (readOnly57!==true&&typeof window.reconcileDopamineDisciplines === 'function') window.reconcileDopamineDisciplines();
       const container = document.getElementById('history-list-container');
       if (!container) return;
       container.innerHTML = '';
-    const allSessions = Array.isArray(appData?.sessionsHistory) ? (window.ad56?ad56.filter(appData.sessionsHistory).map(ad56.view):[...appData.sessionsHistory]).sort((a,b)=>activityOrderTime(b)-activityOrderTime(a)||Number(b.id)-Number(a.id)) : [];
+    const allSessions = Array.isArray(appData?.sessionsHistory) ? (window.career57.get()?.rows.slice()||(window.ad56?ad56.filter(appData.sessionsHistory).map(ad56.view):[...appData.sessionsHistory])).sort((a,b)=>activityOrderTime(b)-activityOrderTime(a)||Number(b.id)-Number(a.id)) : [];
  const linked21=new Set();
  if(historyFilter==='competition'&&window.multi991)for(const g of appData.dopamineCalendar?.races990||[]){
  const legs=g.ids.map(id=>allSessions.find(s=>String(s.id)===String(id)&&!s.deleted&&!s.isDeleted&&!s._deleted));
@@ -12112,6 +12273,11 @@ function dopamineEditClock(id){const s=findDopamineSessionById(id);if(!s)return;
       }
     const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&'+'amp;','<':'&'+'lt;','>':'&'+'gt;','"':'&'+'quot;','\x27':'&'+'#39;'}[ch]));
       list.forEach(s => {
+        if(s.private57){
+          const b=document.createElement('button');b.type='button';b.className='open31 history57';
+          b.textContent=[s.date,s.title,s.sport,s.distanceKm==null?'— km':s.distanceKm+' km',s.durationMinutes?Math.round(s.durationMinutes)+' min':'Durée inconnue',s.xp+' XP','Strava · privé'].join(' · ');
+          b.onclick=()=>window.open57(s.id);container.append(b);return
+        }
         updateSessionDerivedMetrics(s);
         const feedback = [s.feeling ? `Ressenti : ${escapeHTML(s.feeling)}` : '', s.comment ? escapeHTML(s.comment) : ''].filter(Boolean).join(' — ');
         const speedLine = Number.isFinite(Number(s.avg_speed)) && Number(s.avg_speed) > 0 ? `Vitesse moy. : ${Number(s.avg_speed).toFixed(2).replace('.', ',')} km/h` : '';
@@ -13444,18 +13610,18 @@ async function refreshFriendHub(){
   });
       
       const lvlEl = document.getElementById('user-level-num');
-      if (lvlEl) lvlEl.innerText = appData.level;
+      if (lvlEl) lvlEl.innerText = (window.career57.get()||appData).level;
       const xpTextEl = document.getElementById('user-xp-text');
-      if (xpTextEl) xpTextEl.innerText = `${appData.xp} / 500 XP`;
+      if (xpTextEl) xpTextEl.innerText = `${(window.career57.get()||appData).xp} / 500 XP`;
       const xpBarEl = document.getElementById('xp-bar-fill');
-      if (xpBarEl) xpBarEl.style.width = `${Math.min(100, Math.max(0, (appData.xp / 500) * 100))}%`;
+      if (xpBarEl) xpBarEl.style.width = `${Math.min(100, Math.max(0, ((window.career57.get()||appData).xp / 500) * 100))}%`;
 
       const homeLvl = document.getElementById('home-user-level-num');
-      if(homeLvl) homeLvl.innerText = appData.level;
+      if(homeLvl) homeLvl.innerText = (window.career57.get()||appData).level;
       const homeXp = document.getElementById('home-user-xp-text');
-      if(homeXp) homeXp.innerText = `${appData.xp} / 500 XP · encore ${Math.max(0,500-appData.xp)} XP`;
+      if(homeXp) homeXp.innerText = `${(window.career57.get()||appData).xp} / 500 XP · encore ${Math.max(0,500-(window.career57.get()||appData).xp)} XP`;
       const homeXpBar = document.getElementById('home-xp-bar-fill');
-      if(homeXpBar) homeXpBar.style.width = `${Math.min(100, Math.max(0, (appData.xp / 500) * 100))}%`;
+      if(homeXpBar) homeXpBar.style.width = `${Math.min(100, Math.max(0, ((window.career57.get()||appData).xp / 500) * 100))}%`;
       
       const profName = document.getElementById('profile-name-display');
       if(profName) profName.innerText = appData.user.name || 'Sportif';
@@ -13480,7 +13646,7 @@ async function refreshFriendHub(){
       }
 
       const headerLvl = document.getElementById('header-userlevel');
-      if (headerLvl) headerLvl.textContent = `Niv. ${appData.level || 1}`;
+      if (headerLvl) headerLvl.textContent = `Niv. ${(window.career57.get()||appData).level || 1}`;
       const gNatText = document.getElementById('goal-natation-text');
       if (gNatText) gNatText.innerText = `${appData.stats.natation} / ${appData.goals.natation} km`;
       const gNatBar = document.getElementById('goal-natation-bar');
@@ -13564,6 +13730,7 @@ async function refreshFriendHub(){
       const qBar = document.getElementById('quest-bar');
       if (qBar) qBar.style.width = `${questResult.percent}%`;
 
+      window.career57.xpUI();
       if (typeof renderRanks === 'function') renderRanks();
       saveAppData();
     }
@@ -14255,7 +14422,7 @@ function isSessionInBilanPeriod(s, period) {
 
 function computePeriodStats(period) {
   const res = { natation: 0, velo: 0, course: 0, marche: 0, hiitAutres: 0, competition: 0 };
-  const hist = dopamineCanonicalSessionsV937(appData?.sessionsHistory).kept;
+  const hist = (window.career57.get()?.rows||dopamineCanonicalSessionsV937(appData?.sessionsHistory).kept);
   hist.forEach((s) => {
     if (!s || !isSessionInBilanPeriod(s, period)) return;
     let key = normalizeBilanSportKey(s.sport || s.discipline || s.sport_type || s.type);
@@ -14403,7 +14570,7 @@ const raceBilan = document.getElementById(
 
 if (raceBilan) {
 
-    const races = dopamineCanonicalSessionsV937(appData.sessionsHistory).kept
+    const races = (window.career57.get()?.rows||dopamineCanonicalSessionsV937(appData.sessionsHistory).kept)
         .filter(s =>
             dopamineIsOfficialCompetition(s) &&
             isSessionInBilanPeriod(s, period)
@@ -14444,7 +14611,7 @@ if (raceBilan) {
   const labels=['Natation','Vélo','Course à pied','HIIT & autres sports','Marche','Compétition'];
   const palette=['#00d2ff','#ff9f43','#10ac84','#8854d0','#1dd1a1','#ff6b6b'];
   const minutes=Object.fromEntries(keys.map(k=>[k,0]));
-  for(const session of dopamineCanonicalSessionsV937(appData.sessionsHistory).kept){
+  for(const session of (window.career57.get()?.rows||dopamineCanonicalSessionsV937(appData.sessionsHistory).kept)){
     if(!isSessionInBilanPeriod(session,period))continue;
     const k=normalizeBilanSportKey(session.sport||session.discipline||session.sport_type||session.type);
     const target=String(session.sport||session.type||'').toLowerCase()==='competition'?'competition':k;
@@ -14792,7 +14959,7 @@ async function handleUnblock(targetUserId) {
           : (session.user.user_metadata?.username || session.user.email?.split('@')[0] || 'Sportif');
         
         if (usernameEl) usernameEl.textContent = displayName;
-        if (userLevelEl) userLevelEl.textContent = `Niv. ${appData.level || 1}`;
+        if (userLevelEl) userLevelEl.textContent = `Niv. ${window.career57.get()?.level||appData.level || 1}`;
         if (btnAuth) btnAuth.style.display = 'none';
         if (userBadge) userBadge.style.display = 'flex';
         if (btnSignOut) btnSignOut.style.display = 'flex';
@@ -18770,6 +18937,7 @@ const oldRace=window.race812Open;window.race812Open=function(c){oldRace(c);const
     return Number.isFinite(value) ? value : 0;
   }
   function sessions() {
+    const career=window.career57.get();if(career)return career.rows;
     const source = data(), rows = Array.isArray(source.sessionsHistory) ? source.sessionsHistory.filter(s => s && typeof s === 'object' && !Array.isArray(s)) : [];
     const deletedLocal = new Set((Array.isArray(source.deletedSessionIds) ? source.deletedSessionIds : []).map(localId));
     const deletedStrava = new Set((Array.isArray(source.deletedStravaActivityIds) ? source.deletedStravaActivityIds : []).map(numericId).filter(Boolean));
@@ -18914,7 +19082,7 @@ const oldRace=window.race812Open;window.race812Open=function(c){oldRace(c);const
     return { value: measured.length ? measured.reduce((n, row) => n + row[key], 0) : rows.length ? null : 0, count: measured.length };
   }
   function trophyStats() {
-    const all = Array.isArray(data().trophies) ? data().trophies : [], unique = new Map();
+    const all = window.career57.get()?.trophies||data().trophies||[], unique = new Map();
     all.forEach((trophy, i) => {
       if (!trophy || typeof trophy !== 'object') return;
       const key = trophy.id == null ? 'row:' + i : 'id:' + text(trophy.id);
@@ -18924,6 +19092,7 @@ const oldRace=window.race812Open;window.race812Open=function(c){oldRace(c);const
     return { unlocked: trophies.filter(t => t.unlocked === true).length, total: trophies.length };
   }
   function xpStats() {
+    const c=window.career57.get();if(c)return {level:c.level,total:c.total,intoLevel:c.xp,step:500};
     const source = data(), storedLevel = nonnegative(source.level), storedXp = nonnegative(source.xp);
     let total;
     if (storedLevel != null && storedLevel >= 1 && storedXp != null) total = (Math.floor(storedLevel) - 1) * 500 + storedXp;
@@ -19012,7 +19181,7 @@ const oldRace=window.race812Open;window.race812Open=function(c){oldRace(c);const
       requestAnimationFrame(()=>document.getElementById('p50-identity-editor')?.scrollIntoView({block:'start',behavior:'smooth'}));
     }));
   }
-  function openActivity(id) { if (id && typeof window.p50OpenActivity === 'function') window.p50OpenActivity(id); }
+  function openActivity(id) { if(window.career57.get()?.extra.some(s=>s.id===String(id))){window.open57(id);return} if (id && typeof window.p50OpenActivity === 'function') window.p50OpenActivity(id); }
   function bindActivityButtons(root, rows) {
     root.querySelectorAll('[data-profile-activity]').forEach(button => {
       const row = rows[Number(button.dataset.profileActivity)];
@@ -19112,7 +19281,7 @@ const sources989=new Map(sessions().map(s=>[String(sessionInfo(s).id),s]));    r
     return (keys.length===6 && new Set(keys).size===6) ? keys : [...HEADER_TILE_DEFAULTS];
   }
   function favoriteTrophy() {
-    const list = (Array.isArray(data().trophies) ? data().trophies : []).filter(item => item && item.unlocked===true);
+    const list = (window.career57.get()?.trophies||data().trophies||[]).filter(item => item && item.unlocked===true);
     const ranks = {bronze:1,argent:2,silver:2,or:3,gold:3,platine:4,platinum:4,diamant:5,diamond:5};
     const highest = list.slice().sort((a,b) => (ranks[norm(b.tier)] || 0)-(ranks[norm(a.tier)] || 0))[0];
     return highest ? {value:text(highest.tier || 'Débloqué'), note:text(highest.title || highest.name || 'Trophée obtenu')} : {value:'Un jour viendra ✨',note:'Premier trophée à débloquer'};
@@ -19886,11 +20055,11 @@ if(root.querySelector('#dnp-efforts'))    window.DopamineNativePerformance?.rend
     window.DopamineProfileMobileNav?.onSelect(tab);
     window.DopamineProfileMobileScroll?.onTabSelected(tab);
   }
-  function renderTrophiesTab() {
+  window.profileTrophies57=renderTrophiesTab;function renderTrophiesTab() {
     const root=$('p54-trophies-summary'); if(!root)return;
-    const list=Array.isArray(window.appData?.trophies)?window.appData.trophies:[];
+    const list=window.career57.get()?.trophies||window.appData?.trophies||[];
     const unlocked=list.filter(x=>x && x.unlocked===true),total=list.length;
-    root.innerHTML='<section class="p50-card"><div class="p50-section-heading"><div><h3>Mes trophées Dopamine</h3><p class="p50-muted">Les trophées réellement enregistrés dans ton compte, sans compter deux fois une activité.</p></div><span class="p50-chip">'+unlocked.length+' / '+total+'</span></div><div class="p54-trophy-grid"></div><div class="p50-card-actions"><button type="button" id="p54-all-trophies" class="p50-button p50-button-primary">Voir tous mes trophées</button></div></section>';
+    root.innerHTML='<section class="p50-card"><div class="p50-section-heading"><div><h3>Mes trophées Dopamine</h3><p class="p50-muted">Carrière privée, activités regroupées et trophées acquis.</p></div><span class="p50-chip">'+unlocked.length+' / '+total+'</span></div><div class="p54-trophy-grid"></div><div class="p50-card-actions"><button type="button" id="p54-all-trophies" class="p50-button p50-button-primary">Voir tous mes trophées</button></div></section>';
     const grid=root.querySelector('.p54-trophy-grid');window.pin977(root);
 grid.classList.add('gallery989');grid.innerHTML=window.medals989?.(list)||'';if(!grid.children.length)    (unlocked.length?unlocked.slice(0,12):[]).forEach(item=>{
       const card=document.createElement('article');card.className='p54-trophy-entry';
@@ -24339,7 +24508,7 @@ dialog.dh-panel[open]{display:flex;flex-direction:column}.dh-panel *{box-sizing:
     const excluded={strava:0,unknown:0,invalidDate:0,future:0,deleted:0,duplicate:0};const seen=new Set(),sourceDevices=new Set();
     for(const raw of Array.isArray(input)?input:[]){if(!raw||typeof raw!=='object')continue;if(raw.deleted===true||raw.isDeleted===true||raw._deleted===true){excluded.deleted++;continue;}
       if(raw.id!==undefined&&raw.id!==null&&String(raw.id)!==''){const id=String(raw.id);if(seen.has(id)){excluded.duplicate++;continue;}seen.add(id);}
-      const source=origin(raw);if(source!=='personal'){excluded[source]++;continue;}const row=normalized(raw,options.adapter),day=dayNumber(row.date);if(day===null){excluded.invalidDate++;continue;}if(day>last){excluded.future++;continue;}
+      const source=origin(raw);if(source!=='personal'&&!(options.private57&&raw.private57)){excluded[source]++;continue;}const row=normalized(raw,options.adapter),day=dayNumber(row.date);if(day===null){excluded.invalidDate++;continue;}if(day>last){excluded.future++;continue;}
       const attribution=raw.deviceAttribution||raw.provenance?.deviceAttribution;if(attribution?.manufacturer==='Garmin'){const model=String(attribution.deviceModel||'').replace(/[\x00-\x1f]/g,'').trim().slice(0,100);sourceDevices.add(!model?'Garmin':/^Garmin(?:\s|$)/i.test(model)?model:'Garmin '+model);}
       const target=byKey.get(row.sport)||byKey.get('autres');add(target.all,row);if(day>=firstDay)add(target.recent,row);
     }
@@ -25215,7 +25384,7 @@ function distanceText(value){return window.unit993(value)}
   const hours=sec=>{if(!Number.isFinite(sec))return '—';const minutes=Math.round(sec/60);return minutes>=60?`${Math.floor(minutes/60)} h ${String(minutes%60).padStart(2,'0')} min`:`${minutes} min`;};
   function metric(m,key,weekly=false){const divisor=weekly?4:1;if(key==='count')return fmt(m.count/divisor,2);const known=key==='distanceKm'?m.distanceCount:m.durationCount;if(!known&&m.count)return '—';return key==='distanceKm'?fmt(m.distanceKm/divisor,2)+' km':hours(m.durationSeconds/divisor);}
   function coverage(m,key){const n=key==='distanceKm'?m.distanceCount:m.durationCount;return n<m.count?`${n}/${m.count} séances renseignées`:'';}
-  function ownModel(){const P=window.DopamineProfileData;const rows=P?.sessions?.()||window.appData?.sessionsHistory||[];return C.model(rows,{timezone,adapter:P?.sessionInfo});}
+  function ownModel(){const P=window.DopamineProfileData;const rows=P?.sessions?.()||window.appData?.sessionsHistory||[];return C.model(rows,{timezone,adapter:P?.sessionInfo,private57:true});}
   function attribution(values){const labels=Array.isArray(values)?values.filter(v=>typeof v==='string').slice(0,12):[];return labels.length?'<p class="s28-muted">Origine des données présentes : '+labels.map(esc).join(' · ')+'.</p>':'';}
   function exclusions(m){const e=m.excluded;const count=e.strava+e.unknown;const others=e.invalidDate+e.future;return `${count?fmt(count,0)+' séance(s) importée(s) par API ou d’origine non confirmée exclue(s). ':''}${others?fmt(others,0)+' séance(s) sans date valide ou future(s) exclue(s). ':''}Les épreuves multisports restent dans Autres sports ; leurs étapes ne sont pas ajoutées une seconde fois.`;}
   function leaders(m){
@@ -36585,7 +36754,7 @@ function gpsRender(s){const host=$('ad32-gps-map');if(!host)return;const request
 function renderDetail(item){const box=$('ad32-session-detail');if(!box)return;box.replaceChildren();delete box.dataset.ad940SessionId;if(!item)return;
  if(item.private46){
   const title=make('h3','',item.title),info=make('p','',[item.date,item.time,item.eventKind,item.format,item.distanceKm?fmt(item.distanceKm,3)+' km':'',item.durationMinutes?clock984(item.durationMinutes*60):''].filter(Boolean).join(' · '));
-  box.append(title,info,make('small','','Strava · consultation privée · aucun XP supplémentaire'));
+  box.append(title,info,make('small','',item.private57?'Strava · carrière privée · '+item.xp+' XP':'Strava · consultation privée'));
   if(/^[1-9]\d{0,19}$/.test(item.stravaActivityId)){
    const link=make('a','ad32-secondary-btn','Voir sur Strava');link.href='https://www.strava.com/activities/'+item.stravaActivityId;link.target='_blank';link.rel='noopener noreferrer';box.append(link)
   }return
@@ -38332,7 +38501,7 @@ function explain25(model,host){
    if(statsPeriodChoice==='month')return d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth();
    const monday=new Date(now.getFullYear(),now.getMonth(),now.getDate(),0,0,0);monday.setDate(monday.getDate()-(monday.getDay()+6)%7);return d>=monday&&d<new Date(monday.getTime()+7*86400000);
   };
-  const periodSessions=canonical().kept.filter(dateInPeriod);
+  const periodSessions=(window.career57.get()?.rows||canonical().kept).filter(dateInPeriod);
   const volume={natation:0,velo:0,course:0,hiit:0,marche:0,competition:0},durationTotals={...volume},caloriesTotal={total:0};
   for(const s of periodSessions){
    const key=String(s?.sport||s?.discipline||s?.type||'').trim();
@@ -41407,7 +41576,7 @@ function secrets999(host,filter='all'){
 function updateRankOverview(){
  const ranks=sportRanks(),main=$('ad47-general-rank'),general=ranks.general;window.homeRanks984?.();window.rankPanel985?.(ranks);ad48RefreshGallery();
  if(main){
-  const xpLevel=Number(data()?.level)||1;
+  const xpLevel=window.career57.get()?.level||Number(data()?.level)||1;
   main.innerHTML=`<div class="ad47-general-medal">${medal(general.index,'fa-trophy',`Rang général : ${general.name}`)}</div>
    <div class="ad47-general-info"><div class="ad47-general-eyebrow">TON RANG GÉNÉRAL · ${window.season978.info.season||'CARRIÈRE'} · ${window.season978.info.selected.length} SPORT(S)</div>
      <h3>${esc(general.name)}</h3><div class="ad47-general-description">Moyenne ${general.weightedPercent.toFixed(1)} % · Bonus compétition +${general.bonus.toFixed(2)} pts sur 5</div>
@@ -48831,6 +49000,15 @@ document.addEventListener('admin980',e=>{
 .match56 label:has(:checked){background:#185349}.match56 input{accent-color:#ff992e;margin-right:6px;width:16px;height:16px}
 </style>
 <script>
+window.open57=id=>{
+ const a=window.career57.get()?.extra.find(x=>x.id===String(id));if(!a)return;
+ const d=document.createElement('dialog');d.className='career57';document.body.append(d);
+ const text=(tag,t)=>{const e=document.createElement(tag);e.textContent=t;d.append(e);return e};
+ text('h3',a.title);text('p',[a.date,a.startTime,a.sport,a.is_competition?'Compétition':''].filter(Boolean).join(' · '));
+ text('p',[(a.distanceKm??'—')+' km',a.durationMinutes?Math.round(a.durationMinutes)+' min':'Durée inconnue',(a.elevationM??'—')+' m D+',a.xp+' XP'].join(' · '));
+ if(/^[1-9]\d+$/.test(a.stravaActivityId)){const l=text('a','Voir sur Strava');l.href='https://www.strava.com/activities/'+a.stravaActivityId;l.target='_blank';l.rel='noopener noreferrer'}
+ text('button','Fermer').onclick=()=>d.close();d.onclose=()=>d.remove();d.showModal()
+};
 window.ad56=(()=>{
 'use strict';
 const by=id=>document.getElementById(id),uid=()=>String(typeof activeUserId==='undefined'?'':activeUserId||''),
@@ -48920,9 +49098,9 @@ function scan(){
 }
 function notify(){window.refreshDopamineNotificationCount?.();const b=by('open56');if(b)b.textContent='Rapprochements ('+groups.filter(g=>g.pending).length+') · Historique'}
 function repaint(){
- try{recalculateStatsFromHistory({persist:false,render:false});window.refresh46x?.();window.season978?.compute();window.renderHistory?.();window.renderCalendar?.();window.refreshDopamineFeed?.()}catch(e){console.warn('Actualisation des rapprochements',e)}
+ try{recalculateStatsFromHistory({persist:false,render:false});window.refresh46x?.();window.season978?.compute();window.renderHistory?.(true);window.renderCalendar?.();window.refreshDopamineFeed?.()}catch(e){console.warn('Actualisation des rapprochements',e)}
 }
-function reset(){seq++;live.clear();user=uid();rev=0;events=[];remote=[];items.clear();groups=[];map.clear();quiet.clear();ready=busy=false;stamp=error='';last=0;dlg?.close()}
+let complete57=false;function reset(){complete57=false;window.career57?.reset();seq++;live.clear();user=uid();rev=0;events=[];remote=[];items.clear();groups=[];map.clear();quiet.clear();ready=busy=false;stamp=error='';last=0;dlg?.close()}
 async function sync(action=null){
  if(!same())reset();
  if(!user||busy||action&&!ready)return false;
@@ -48937,16 +49115,40 @@ async function sync(action=null){
   const changed=rev!==result.data.rev||!ready&&result.data.rev>0;
   events=result.data.events;rev=result.data.rev;index();ready=true;
   if(!action){
-   const rows=[],years=new Set(history().filter(valid).map(s=>+date(s).slice(0,4)).filter(y=>y>=1900&&y<=new Date().getFullYear()));
+   const rows=[];let cursor=null;
+   try{
+    do{
+     const res=await ctx.client.rpc('ad57_carriere',{p_owner:u,p_after:cursor});check();
+     if(res.error||res.data?.owner!==u||!Array.isArray(res.data.rows))throw Error('SQL 08');
+     for(const a of res.data.rows){
+      if(!owner(a))continue;
+      const s={...a,user_id:u,source:'strava'};
+      if(!s.sport)s.sport=s.kind52||'autres';
+      if(s.sport==='competition'&&s.kind52)s.sport=s.kind52;
+      if(!(Number(s.distanceKm)>0)&&Number(s.distanceMeters)>0)s.distanceKm=Number(s.distanceMeters)/1000;
+      rows.push(s)
+     }
+     if(res.data.next!=null&&(typeof res.data.next!=='string'||res.data.next<=String(cursor||'')))throw Error('Pagination');
+     cursor=res.data.next
+    }while(cursor);
+    remote=rows;complete57=true;
+   }catch(e){
+    check();complete57=false;window.career57.fail();rows.length=0;
+    error='Carrière incomplète. Vérifie le SQL 08 et la connexion.';
+    const years=new Set(history().filter(valid).map(s=>+date(s).slice(0,4)).filter(y=>y>=1900&&y<=new Date().getFullYear()));
    for(const y of years){
     const res=await ctx.client.rpc('ad52_saisies',{p_owner:u,p_year:y});check();
     if(res.error||res.data?.owner!==u||!Array.isArray(res.data.rows)){error='Lecture Strava partielle. Vérifie le SQL 01_SAISIES_V1052.';continue}
     rows.push(...res.data.rows.filter(s=>sid(s)).map(s=>({...s,source:'strava',user_id:u})))
    }
-   remote=rows
+   if(!window.career57.get())remote=rows
+   }
   }
-  check();scan();notify();if(changed)repaint();return true
- }catch(e){if(n===seq){ready=false;error='Actualisation requise. '+e.message}return false}
+  check();scan();notify();
+  if(complete57)try{window.career57.accept(ctx,remote,rev)}catch(e){console.error('Calcul carrière',e);window.career57.fail()}
+  if(changed){if(!complete57)window.career57.refresh();repaint()}
+  return true
+ }catch(e){if(n===seq){window.career57.fail();ready=false;error='Actualisation requise. '+e.message}return false}
  finally{if(n===seq)busy=false}
 }
 const el=(tag,text='',cls='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=text;return e},
@@ -49100,14 +49302,14 @@ async function tick(){
  if(!same())reset();
  if(!user||busy||document.hidden)return;
  const h=history(),sig=[h.length,h[0]?.id,h.at(-1)?.id].join('|');
- if(Date.now()-last<5000||sig===stamp&&Date.now()-last<180000)return;
+ if(Date.now()-last<5000||sig===stamp&&window.career57.get()&&Date.now()-last<180000)return;
  if(dlg?.open)return;
  try{if(await sync())stamp=sig}catch{}
 }
 by('open56').onclick=()=>open();setInterval(tick,6000);setTimeout(tick,1200);
 window.addEventListener('dopamine:auth-changed',reset);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){last=0;tick()}});
-return {ensure:async()=>{if(!same())reset();if(user&&!ready&&!busy)await sync()},other:s=>ready&&same()&&provider10(s)!=='Zwift'&&dopamineRecalcPriority(s)>=400,pairs,open,decision,filter,view,feed,sync,reset,rule,get groups(){return groups}}
+return {source57:()=>same()?remote:[],ensure:async()=>{if(!same())reset();if(user&&!ready&&!busy)await sync()},other:s=>ready&&same()&&provider10(s)!=='Zwift'&&dopamineRecalcPriority(s)>=400,pairs,open,decision,filter,view,feed,sync,reset,rule,get groups(){return groups}}
 })();
 
 </script>
