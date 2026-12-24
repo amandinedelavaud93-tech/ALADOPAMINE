@@ -4210,7 +4210,7 @@ dialog.dn-inbox[open]{border-color:#506985!important;box-shadow:0 30px 100px #00
   <label>Discipline<select id="ad31-cal-sport"><option value="all">Toutes les disciplines</option><option value="natation">Natation</option><option value="velo">Vélo</option><option value="course">Course à pied</option><option value="marche">Marche</option><option value="hiit">HIIT &amp; autres sports</option><option value="competition">Compétition</option></select></label>
   <label>Statut<select id="ad31-cal-status"><option value="all">Toutes les séances</option><option value="planned">Prévues</option><option value="real">Réalisées</option><option value="matched">Rapprochées</option></select></label>
   <span id="ad31-calendar-filter-count" class="ad31-muted" role="status">Toutes les séances</span></div>
-  <div class="tools37"><button class="open31" type="button" data-action37="live">Mes activités Strava · en direct</button><button class="open31" type="button" data-action37="missing">À compléter dans Dopamine</button><span role="status"></span></div><div class="tools37"><button id="sync46" class="open31" type="button">Retrouver mes sorties Strava 2026</button><small id="message46" role="status"></small></div><details id="notes47" style="border:1px solid #405b74;border-radius:10px;padding:12px;margin-bottom:10px"><summary style="cursor:pointer;color:#ffbe72;font-weight:bold">Zwift · Retrouver mes saisies Strava 2026</summary><div></div></details><details id="races46" style="padding:10px 12px;border:1px solid #405b74;border-radius:10px;margin-bottom:12px"><summary style="cursor:pointer">Mes compétitions 2026</summary><div></div></details><div id="ad31-calendar-host"></div><div id="ad31-calendar-mobile-list" aria-label="Liste chronologique des séances sur mobile"></div>
+  <div class="tools37"><button class="open31" type="button" data-action37="live">Mes activités Strava · en direct</button><button class="open31" type="button" data-action37="missing">À compléter dans Dopamine</button><span role="status"></span></div><div class="tools37"><button id="sync46" class="open31" type="button">Retrouver mes sorties Strava 2026</button><small id="message46" role="status"></small></div><details id="notes47" style="border:1px solid #405b74;border-radius:10px;padding:12px;margin-bottom:10px"><summary style="cursor:pointer;color:#ffbe72;font-weight:bold">Rapprocher mes saisies Strava · Zwift, Garmin et autres fichiers</summary><div></div></details><details id="races46" style="padding:10px 12px;border:1px solid #405b74;border-radius:10px;margin-bottom:12px"><summary style="cursor:pointer">Mes compétitions 2026</summary><div></div></details><div id="ad31-calendar-host"></div><div id="ad31-calendar-mobile-list" aria-label="Liste chronologique des séances sur mobile"></div>
 </main>
 
 <!-- PAGE : PROFILS SPORTIFS -->
@@ -4593,6 +4593,7 @@ function merge43(y,base,source,details=false){
  const group=s=>{const sport=trophySportOf({sport:s.sport||s.discipline});return ['hiit','muscu'].includes(sport)?'autres':sport};
  const clock=s=>{let h=dopamineActivityClock(s);if(!h&&s.startDate&&Number.isFinite(Date.parse(s.startDate)))h=local43(Date.parse(s.startDate)).slice(11);return h?Date.parse(date978(s)+'T'+h+'Z'):NaN};
  function add(s){let k=date978(s),d=days.get(k)||[];d.push({g:group(s),t:clock(s),km:trophyDistance(s),origin:s.source==='strava'?'Strava':s.importPlatform||'Dopamine'});days.set(k,d)}
+ const matched49=new Set(base.map(s=>s.pairedSession49).filter(Boolean).map(String));
  base.forEach(add);
  for(const a of source){
   if(!valid43(a)||!a.sport||y>2026)continue;
@@ -4602,6 +4603,7 @@ function merge43(y,base,source,details=false){
   const race=a.is_competition===true||a.sport==='competition';
   const s={source:'strava',sport,is_competition:race,title:race?String(a.title||'Compétition'):'',eventKind:race?a.eventKind:null,format:race?a.format:null,date:day,startTime:dopamineActivityClock(a),distanceKm:km,durationMinutes:min,elevationM:trophyElevation(a),stravaActivityId:id};
   const log=reason=>{if(details)audit.push({day,id,sport:race?'🏆 '+s.title:sport,time:s.startTime||'',km,min,reason,origin:a.origin45||'Compte'})};
+  if(a.id!=null&&matched49.has(String(a.id))){if(id)seen.add(id);log('Déjà rapprochée du fichier original');ignored.push(day+' · fichier original retenu');continue}
   if((!race&&!(km>0||min>0))||!Number.isFinite(km+min)||km>3000||min>43200){log('Mesures invalides');ignored.push(day+' · mesures invalides');continue}
   const t=clock(s),g=group(s);
   const clash=(days.get(day)||[]).find(b=>(b.g===g||b.g==='competition'||g==='competition')&&(!Number.isFinite(b.t+t)||Math.abs(b.t-t)<=300000||km>0&&Math.abs(km-b.km)<=Math.max(.1,.03*km)&&Math.abs(t-b.t)<=10800000));
@@ -4884,17 +4886,21 @@ function draw978(pal){
 
 // Les séances Strava restent dans la période personnelle, hors appData.
 let source44=null,seq44=0;
-function compare47(rows){
+function compare47(rows,year){
  const removed=new Set((state().deletedSessionIds||[]).map(String)),hidden=new Set((state().deletedStravaActivityIds||[]).map(String));
- const valid=s=>valid43(s)&&date978(s).startsWith('2026-')&&date978(s)<=local43(Date.now()).slice(0,10)&&![s.id,s.localId,'strava_'+s.stravaActivityId].some(k=>removed.has(String(k)))&&!hidden.has(String(s.stravaActivityId));
- const originals=personalRows25(state().sessionsHistory).filter(s=>valid(s)&&s.source==='direct_import'&&(s.zwiftFit26||s.importPlatform==='Zwift'));
+ const valid=s=>valid43(s)&&date978(s).startsWith(year+'-')&&date978(s)<=local43(Date.now()).slice(0,10)&&![s.id,s.localId,'strava_'+s.stravaActivityId].some(k=>removed.has(String(k)))&&!hidden.has(String(s.stravaActivityId));
+ const originals=personalRows25(state().sessionsHistory).filter(s=>valid(s)&&s.source==='direct_import'&&String(s.user_id||uid())===uid());
  const list=[],blank=v=>v==null||String(v).trim()==='';
  for(const a of rows.filter(valid)){
   const type=String(a.activityType||'').trim(),race=a.is_competition===true||/^comp[eé]tition$/i.test(type);
   const effort=!blank(a.rpe)&&/^(10|[0-9])$/.test(String(a.rpe))&&String(a.rpeConfirmed)!=='false';
-  if(!type&&!race&&!effort&&!a.feeling)continue;
+  const comment=String(a.comment||'').trim();
+  const annotated=!!(type||race||effort||a.feeling||comment);
   const sport=/^virtualrun$/i.test(a.sport)?'course':/^virtualride$/i.test(a.sport)?'velo':trophySportOf({sport:a.sport});
-  const matches=originals.filter(s=>date978(s)===date978(a)&&(trophySportOf({sport:s.sport})===sport||a.sport==='competition'));
+  const linked=originals.find(s=>s.pairedSession49&&String(s.pairedSession49)===String(a.id));
+  const matches=originals.filter(s=>(linked?s===linked:!s.pairedSession49)&&String(s.id)!==String(a.id)&&String(s.id)!==String(a.localId)&&date978(s)===date978(a)&&(trophySportOf({sport:s.sport})===sport||a.sport==='competition'));
+  if(!annotated&&!matches.length)continue;
+  matches.sort((x,y)=>Number(y.zwiftFit26||y.importPlatform==='Zwift')-Number(x.zwiftFit26||x.importPlatform==='Zwift'));
   const entry={a,matches,options:[]};list.push(entry);
   for(const s of matches){
    const delta=(x,y)=>x>0&&y>0?Math.abs(x-y):Infinity;
@@ -4902,15 +4908,23 @@ function compare47(rows){
    const km=delta(trophyDistance(s),trophyDistance(a))<=Math.max(.15,.02*trophyDistance(s));
    const mins=delta(trophyDuration(s),trophyDuration(a))<=Math.max(1,.05*trophyDuration(s));
    const fields=[];
-   if(type&&blank(s.activityType)&&!/^comp[eé]tition$/i.test(type))fields.push(['Type · '+type,{activityType:type}]);
-   if(effort&&blank(s.rpe)&&blank(s.feeling))fields.push(['Ressenti · '+a.rpe+'/10',{rpe:+a.rpe,rpeConfirmed:true,feeling:getRPEFeeling(+a.rpe)}]);
-   else if(!effort&&a.feeling&&blank(s.rpe)&&blank(s.feeling))fields.push(['Ressenti · '+a.feeling,{feeling:a.feeling}]);
-   if(race&&!dopamineIsOfficialCompetition(s)){
+   function offer(label,old,next,patch,manual=false){
+    if(blank(next)||String(old??'').trim()===String(next).trim())return;
+    fields.push([label+' · '+(blank(old)?'vide':old)+' → '+next,patch,manual||!blank(old)])
+   }
+   if(comment&&comment.length<=1500)offer('Commentaire',s.comment||s.description,comment,{comment},true);
+   const official=dopamineIsOfficialCompetition(s);
+   if(type&&!/^comp[eé]tition$/i.test(type)&&!/^comp[eé]tition$/i.test(s.activityType||''))offer('Type',s.activityType,type,{activityType:type});
+   if(effort)offer('Ressenti / 10',blank(s.rpe)?s.feeling:s.rpe,+a.rpe,{rpe:+a.rpe,rpeConfirmed:true,feeling:getRPEFeeling(+a.rpe)});
+   else if(a.feeling&&blank(s.rpe))offer('Ressenti',s.feeling,a.feeling,{feeling:a.feeling});
+   if(race&&!official){
     const patch={isCompetition:true,is_competition:true,raceFit30:true};
     if(blank(s.activityType)&&(!type||/^comp[eé]tition$/i.test(type)))patch.activityType='Compétition';
-    if(a.eventKind&&!s.eventKind&&!s.competitionDetails?.kind)patch.eventKind=a.eventKind;
-    if(a.format&&!s.format&&!s.competitionDetails?.format)patch.format=a.format;
-    fields.push(['🏆 Compétition',patch])
+    fields.push(['🏆 Déclarer en compétition',patch,!blank(s.activityType)])
+   }
+   if(race){
+    offer('Épreuve',s.competitionDetails?.kind||s.eventKind,a.eventKind,{eventKind:a.eventKind});
+    offer('Format',s.competitionDetails?.format||s.format,a.format,{format:a.format})
    }
    entry.options.push({s,fields,strong:!!(near&&(km||mins)&&sport===trophySportOf({sport:s.sport}))})
   }
@@ -4919,44 +4933,51 @@ function compare47(rows){
 }
 document.addEventListener('DOMContentLoaded',()=>{
  const box=$('notes47'),out=box.querySelector('div'),S=()=>window.DopamineSourceIsolation;
- let seq=0;
- function clear(){seq++;out.replaceChildren();box.open=false}
+ let seq=0,year=thisYear();
+ const source=s=>s.zwiftFit26?'Zwift':(s.importPlatform&&s.importPlatform!=='direct_import'?s.importPlatform:provider10(s)==='Personnel'?'Fichier original':provider10(s));
+ function clear(){year=thisYear();seq++;out.replaceChildren();box.open=false}
  window.addEventListener('dopamine:auth-changed',clear);
- box.ontoggle=async()=>{
+ box.ontoggle=draw;async function draw(){
   const n=++seq;out.inert=false;out.replaceChildren();if(!box.open)return;
+  const years=el('select');years.setAttribute('aria-label','Année des rapprochements');
+  const possible=new Set([year,thisYear(),2026,...personalRows25(state().sessionsHistory||[]).filter(s=>s.source==='direct_import').map(s=>+date978(s).slice(0,4))]);
+  for(const y of [...possible].filter(y=>y>=1900&&y<=thisYear()).sort((a,b)=>b-a))years.add(new Option('Saison '+y,y));
+  years.value=year;years.onchange=()=>{year=+years.value;draw()};out.append(years);
   const status=el('p','Recherche des saisies…');out.append(status);
   try{
    const ctx=S().capture();await S().verify(ctx);
    const get=async()=>{
     S().assert(ctx);
-    const {data,error}=await ctx.client.rpc('ad47_notes',{p_owner:ctx.owner,p_year:2026});
+    const {data,error}=await ctx.client.rpc('ad47_notes',{p_owner:ctx.owner,p_year:year});
     S().assert(ctx);
-    if(error||data?.owner!==ctx.owner||!Array.isArray(data.rows))throw Error('Lecture impossible. Vérifie le SQL 01_NOTES_ZWIFT et ta connexion.');
+    if(error||data?.owner!==ctx.owner||!Array.isArray(data.rows))throw Error('Lecture impossible. Vérifie le SQL 01_SAISIES_V1049 et ta connexion.');
     return data.rows
    };
    const rows=await get();if(n!==seq)return;
-   const list=compare47(rows),choices=[];
-   const describe=s=>[dopamineActivityClock(s)||'heure inconnue',s.title,trophyDistance(s)+' km',Math.round(trophyDuration(s))+' min',s.activityType,!blank47(s.rpe)?'RPE '+s.rpe+'/10':s.feeling,dopamineIsOfficialCompetition(s)?'🏆 compétition':''].filter(Boolean).join(' · ');
+   const list=compare47(rows,year),choices=[];
+   const describe=s=>[dopamineActivityClock(s)||'heure inconnue',s.title,trophyDistance(s)+' km',Math.round(trophyDuration(s))+' min',s.activityType,s.eventKind,s.format,!blank47(s.rpe)?'RPE '+s.rpe+'/10':s.feeling,dopamineIsOfficialCompetition(s)?'🏆 compétition':''].filter(Boolean).join(' · ');
    function blank47(x){return x==null||x===''}
-   status.textContent=list.length+' fiches Strava avec saisies ou compétition · '+list.filter(r=>r.matches.length).length+' avec un fichier Zwift possible. Vérifie chaque paire. Seuls les champs cochés et vides seront complétés sur Zwift. Confirme uniquement tes propres saisies.';
-   const save=btn('Enregistrer ma sélection',apply),all=btn('Cocher les correspondances fortes',()=>{
+   status.textContent=list.length+' fiches Strava à comparer · '+list.filter(r=>r.matches.length).length+' avec un fichier possible. Cocher une saisie associe les fiches. Case vide = conserver la valeur du fichier. Coche pour reprendre la valeur à droite. Seules les saisies choisies sont reprises. Les mesures du fichier restent prioritaires, y compris si une mesure manque. Confirme uniquement tes propres saisies.';
+   const save=btn('Enregistrer ma sélection',apply),all=btn('Cocher les champs vides fiables',()=>{
     for(const c of choices)if(c.bulk)c.x.checked=true;
     count()
    });
-   const count=()=>{const k=choices.filter(c=>c.x.checked).length;save.textContent='Enregistrer ('+k+' champs)';save.disabled=!k};
-   out.append(all,save,el('small',' Même sport et jour, départ à 2 min près et distance ou durée proche. Les cas multiples restent manuels.'));
-   const rest=el('details');rest.append(el('summary','Sans fichier Zwift correspondant ce jour'));
+   const count=()=>{const k=choices.filter(c=>c.x.checked).length;save.textContent='Enregistrer ('+k+' choix)';save.disabled=!k};
+   out.append(all,save,el('small',' Même sport et jour, départ à 2 min près et distance ou durée proche. Commentaires, conflits et cas multiples restent manuels.'));
+   const rest=el('details');rest.append(el('summary','Sans fichier correspondant ce jour'));
    for(const {a,options} of list){
     const card=el('section');card.style.cssText='padding:10px 0;border-top:1px solid #405b74;overflow-wrap:anywhere';
     card.append(el('strong',date978(a)+' · Strava · '+describe(a)));
+    if(String(a.comment||'').trim().length>1500)card.append(el('p','Commentaire supérieur à 1 500 caractères. Aucune copie automatique.'));
     (options.length?out:rest).append(card);
     for(const {s,fields,strong} of options){
      const bulk=strong&&options.length===1&&list.filter(r=>r.matches.includes(s)).length===1;
-     card.append(el('p',(bulk?'Départ et mesures proches':'À vérifier')+' · Zwift · '+describe(s)));
-     if(!fields.length)card.append(el('small','Déjà renseigné ou valeurs incompatibles. Aucune modification proposée.'));
-     for(const [label,patch] of fields){
-      const l=el('label'),x=el('input');x.type='checkbox';x.style.width='auto';x.onchange=count;l.style.cssText='display:inline-flex;align-items:center;gap:6px;margin:6px 15px 6px 0';l.append(x,document.createTextNode(label));card.append(l);
-      choices.push({a,s,x,patch,bulk,before:JSON.stringify(s)})
+     card.append(el('p',(bulk?'Départ et mesures proches':'À vérifier')+' · '+source(s)+' · '+describe(s)));
+     if(s.pairedSession49)fields.push(['Dissocier ces fiches sans effacer les saisies',{},true]);
+     else if(!fields.length)fields.push(['Associer uniquement · conserver les données du fichier',{},true]);
+     for(const [label,patch,manual] of fields){
+      const l=el('label'),x=el('input');x.type='checkbox';x.style.width='auto';x.onchange=count;l.style.cssText='display:inline-flex;align-items:center;gap:6px;margin:6px 15px 6px 0';if(manual)l.style.color='#ffca84';if(patch.comment){l.style.whiteSpace='pre-wrap';l.style.maxWidth='100%';x.style.flexShrink=0}l.append(x,document.createTextNode((manual?'Choix manuel · ':'')+label));card.append(l);
+      choices.push({a,s,x,patch,unlink:label.startsWith("Dissocier"),bulk:bulk&&!manual,manual,before:JSON.stringify(s)})
      }
     }
    }
@@ -4967,21 +4988,31 @@ document.addEventListener('DOMContentLoaded',()=>{
      if(pairs.has(a)&&pairs.get(a)!==s||orig.has(s)&&orig.get(s)!==a){status.textContent='Choisis une seule paire par sortie.';return}
      pairs.set(a,s);orig.set(s,a)
     }
-    if(!selected.length||!confirm('Compléter '+orig.size+' sortie(s) Zwift avec ces saisies personnelles ? Vérifie les paires avant validation.'))return;
+    if(selected.some(c=>c.unlink&&selected.some(d=>d!==c&&d.s===c.s))){status.textContent='Décoche les autres champs de la fiche à dissocier.';return}
+    for(const {s,patch} of selected)if((patch.format||patch.eventKind)&&!dopamineIsOfficialCompetition(s)&&!selected.some(c=>c.s===s&&c.patch.isCompetition)){status.textContent='Coche aussi la compétition pour reprendre le format ou l’épreuve.';return}
+    if(!selected.length||!confirm('Modifier '+orig.size+' sortie(s) avec '+selected.length+' choix dont '+selected.filter(c=>c.manual).length+' manuels ? Les champs cochés seront enregistrés sur les fiches importées. Les commentaires choisis remplacent le texte précédent et suivent la visibilité de la fiche.'))return;
     out.inert=true;
     try{
      await S().verify(ctx);
      const fresh=await get();if(seq!==n)return;
-     const eligible=new Map(compare47(fresh).map(r=>[rows[fresh.indexOf(r.a)],r.matches]));
+     const currentList=compare47(fresh,year);
+     const eligible=new Map(currentList.map(r=>[rows[fresh.indexOf(r.a)],r.matches]));
+     if(selected.some(c=>c.bulk&&(eligible.get(c.a)?.length!==1||currentList.filter(r=>r.matches.includes(c.s)).length!==1)))throw Error('Nouvelle correspondance possible. Rouvre le panneau.');
      if(cloudLoading814||JSON.stringify(rows)!==JSON.stringify(fresh)||selected.some(c=>!state().sessionsHistory.includes(c.s)||JSON.stringify(c.s)!==c.before||!valid43(c.s))||selected.some(c=>!eligible.get(c.a)?.includes(c.s)))throw Error('Données modifiées, referme puis rouvre le panneau.');
      const backup=new Map([...orig.keys()].map(s=>[s,{...s}]));
      try{
-      for(const {s,patch} of selected){Object.assign(s,patch,{noteSaisie27:true,updatedAt:new Date().toISOString()});if(patch.activityType)delete s.coachTypeValidation}
+      for(const {a,s,patch,unlink} of selected){
+       if(unlink){delete s.pairedSession49;s.updatedAt=new Date().toISOString();continue}
+       if(Object.keys(patch).some(k=>!['comment','activityType','rpe','rpeConfirmed','feeling','isCompetition','is_competition','raceFit30','eventKind','format'].includes(k)))throw Error('Champ non autorisé');
+       if(a.id!=null)s.pairedSession49=String(a.id);
+       Object.assign(s,patch,{noteSaisie27:true,updatedAt:new Date().toISOString()});if(patch.activityType)delete s.coachTypeValidation;
+       if(patch.format||patch.eventKind)s.competitionDetails={...s.competitionDetails,...(patch.format?{format:patch.format}:{}),...(patch.eventKind?{kind:patch.eventKind}:{})}
+}
       if(!saveAppData()||!(window.lastDopamineSaveStatus?.localSaved||window.lastDopamineSaveStatus?.cloudQueued))throw Error('Sauvegarde impossible')
      }catch(e){for(const [s,b] of backup){for(const k of Object.keys(s))if(!(k in b))delete s[k];Object.assign(s,b)}throw e}
-     out.replaceChildren(el('p',orig.size+' sortie(s) complétée(s). '+(window.lastDopamineSaveStatus.cloudQueued?'Synchronisation demandée. Vérifie le statut de sauvegarde.':'Sauvegarde locale uniquement.')));
+     out.replaceChildren(el('p',orig.size+' sortie(s) mise(s) à jour. '+(window.lastDopamineSaveStatus.cloudQueued?'Synchronisation demandée. Vérifie le statut de sauvegarde.':'Sauvegarde locale uniquement.')));
      memo43='';refresh46();repaint();window.DopamineTrophiesV937?.refresh?.()
-    }catch(e){if(n===seq)status.textContent=e.message}finally{out.inert=false}
+    }catch(e){if(n===seq)status.textContent=e.message}finally{if(n===seq)out.inert=false}
    }
   }catch(e){if(n===seq)status.textContent=e.message}
  }
