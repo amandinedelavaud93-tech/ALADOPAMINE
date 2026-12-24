@@ -4210,7 +4210,7 @@ dialog.dn-inbox[open]{border-color:#506985!important;box-shadow:0 30px 100px #00
   <label>Discipline<select id="ad31-cal-sport"><option value="all">Toutes les disciplines</option><option value="natation">Natation</option><option value="velo">Vélo</option><option value="course">Course à pied</option><option value="marche">Marche</option><option value="hiit">HIIT &amp; autres sports</option><option value="competition">Compétition</option></select></label>
   <label>Statut<select id="ad31-cal-status"><option value="all">Toutes les séances</option><option value="planned">Prévues</option><option value="real">Réalisées</option><option value="matched">Rapprochées</option></select></label>
   <span id="ad31-calendar-filter-count" class="ad31-muted" role="status">Toutes les séances</span></div>
-  <div class="tools37"><button class="open31" type="button" data-action37="live">Mes activités Strava · en direct</button><button class="open31" type="button" data-action37="missing">À compléter dans Dopamine</button><span role="status"></span></div><div class="tools37"><button id="sync46" class="open31" type="button">Retrouver mes sorties Strava 2026</button><small id="message46" role="status"></small></div><details id="races46" style="padding:10px 12px;border:1px solid #405b74;border-radius:10px;margin-bottom:12px"><summary style="cursor:pointer">Mes compétitions 2026</summary><div></div></details><div id="ad31-calendar-host"></div><div id="ad31-calendar-mobile-list" aria-label="Liste chronologique des séances sur mobile"></div>
+  <div class="tools37"><button class="open31" type="button" data-action37="live">Mes activités Strava · en direct</button><button class="open31" type="button" data-action37="missing">À compléter dans Dopamine</button><span role="status"></span></div><div class="tools37"><button id="sync46" class="open31" type="button">Retrouver mes sorties Strava 2026</button><small id="message46" role="status"></small></div><details id="notes47" style="border:1px solid #405b74;border-radius:10px;padding:12px;margin-bottom:10px"><summary style="cursor:pointer;color:#ffbe72;font-weight:bold">Zwift · Retrouver mes saisies Strava 2026</summary><div></div></details><details id="races46" style="padding:10px 12px;border:1px solid #405b74;border-radius:10px;margin-bottom:12px"><summary style="cursor:pointer">Mes compétitions 2026</summary><div></div></details><div id="ad31-calendar-host"></div><div id="ad31-calendar-mobile-list" aria-label="Liste chronologique des séances sur mobile"></div>
 </main>
 
 <!-- PAGE : PROFILS SPORTIFS -->
@@ -4884,6 +4884,109 @@ function draw978(pal){
 
 // Les séances Strava restent dans la période personnelle, hors appData.
 let source44=null,seq44=0;
+function compare47(rows){
+ const removed=new Set((state().deletedSessionIds||[]).map(String)),hidden=new Set((state().deletedStravaActivityIds||[]).map(String));
+ const valid=s=>valid43(s)&&date978(s).startsWith('2026-')&&date978(s)<=local43(Date.now()).slice(0,10)&&![s.id,s.localId,'strava_'+s.stravaActivityId].some(k=>removed.has(String(k)))&&!hidden.has(String(s.stravaActivityId));
+ const originals=personalRows25(state().sessionsHistory).filter(s=>valid(s)&&s.source==='direct_import'&&(s.zwiftFit26||s.importPlatform==='Zwift'));
+ const list=[],blank=v=>v==null||String(v).trim()==='';
+ for(const a of rows.filter(valid)){
+  const type=String(a.activityType||'').trim(),race=a.is_competition===true||/^comp[eé]tition$/i.test(type);
+  const effort=!blank(a.rpe)&&/^(10|[0-9])$/.test(String(a.rpe))&&String(a.rpeConfirmed)!=='false';
+  if(!type&&!race&&!effort&&!a.feeling)continue;
+  const sport=/^virtualrun$/i.test(a.sport)?'course':/^virtualride$/i.test(a.sport)?'velo':trophySportOf({sport:a.sport});
+  const matches=originals.filter(s=>date978(s)===date978(a)&&(trophySportOf({sport:s.sport})===sport||a.sport==='competition'));
+  const entry={a,matches,options:[]};list.push(entry);
+  for(const s of matches){
+   const delta=(x,y)=>x>0&&y>0?Math.abs(x-y):Infinity;
+   const near=dopamineActivityClock(s)&&dopamineActivityClock(a)&&Math.abs(activityOrderTime(s)-activityOrderTime(a))<=120000;
+   const km=delta(trophyDistance(s),trophyDistance(a))<=Math.max(.15,.02*trophyDistance(s));
+   const mins=delta(trophyDuration(s),trophyDuration(a))<=Math.max(1,.05*trophyDuration(s));
+   const fields=[];
+   if(type&&blank(s.activityType)&&!/^comp[eé]tition$/i.test(type))fields.push(['Type · '+type,{activityType:type}]);
+   if(effort&&blank(s.rpe)&&blank(s.feeling))fields.push(['Ressenti · '+a.rpe+'/10',{rpe:+a.rpe,rpeConfirmed:true,feeling:getRPEFeeling(+a.rpe)}]);
+   else if(!effort&&a.feeling&&blank(s.rpe)&&blank(s.feeling))fields.push(['Ressenti · '+a.feeling,{feeling:a.feeling}]);
+   if(race&&!dopamineIsOfficialCompetition(s)){
+    const patch={isCompetition:true,is_competition:true,raceFit30:true};
+    if(blank(s.activityType)&&(!type||/^comp[eé]tition$/i.test(type)))patch.activityType='Compétition';
+    if(a.eventKind&&!s.eventKind&&!s.competitionDetails?.kind)patch.eventKind=a.eventKind;
+    if(a.format&&!s.format&&!s.competitionDetails?.format)patch.format=a.format;
+    fields.push(['🏆 Compétition',patch])
+   }
+   entry.options.push({s,fields,strong:!!(near&&(km||mins)&&sport===trophySportOf({sport:s.sport}))})
+  }
+ }
+ return list.sort((a,b)=>date978(b.a).localeCompare(date978(a.a)))
+}
+document.addEventListener('DOMContentLoaded',()=>{
+ const box=$('notes47'),out=box.querySelector('div'),S=()=>window.DopamineSourceIsolation;
+ let seq=0;
+ function clear(){seq++;out.replaceChildren();box.open=false}
+ window.addEventListener('dopamine:auth-changed',clear);
+ box.ontoggle=async()=>{
+  const n=++seq;out.inert=false;out.replaceChildren();if(!box.open)return;
+  const status=el('p','Recherche des saisies…');out.append(status);
+  try{
+   const ctx=S().capture();await S().verify(ctx);
+   const get=async()=>{
+    S().assert(ctx);
+    const {data,error}=await ctx.client.rpc('ad47_notes',{p_owner:ctx.owner,p_year:2026});
+    S().assert(ctx);
+    if(error||data?.owner!==ctx.owner||!Array.isArray(data.rows))throw Error('Lecture impossible. Vérifie le SQL 01_NOTES_ZWIFT et ta connexion.');
+    return data.rows
+   };
+   const rows=await get();if(n!==seq)return;
+   const list=compare47(rows),choices=[];
+   const describe=s=>[dopamineActivityClock(s)||'heure inconnue',s.title,trophyDistance(s)+' km',Math.round(trophyDuration(s))+' min',s.activityType,!blank47(s.rpe)?'RPE '+s.rpe+'/10':s.feeling,dopamineIsOfficialCompetition(s)?'🏆 compétition':''].filter(Boolean).join(' · ');
+   function blank47(x){return x==null||x===''}
+   status.textContent=list.length+' fiches Strava avec saisies ou compétition · '+list.filter(r=>r.matches.length).length+' avec un fichier Zwift possible. Vérifie chaque paire. Seuls les champs cochés et vides seront complétés sur Zwift. Confirme uniquement tes propres saisies.';
+   const save=btn('Enregistrer ma sélection',apply),all=btn('Cocher les correspondances fortes',()=>{
+    for(const c of choices)if(c.bulk)c.x.checked=true;
+    count()
+   });
+   const count=()=>{const k=choices.filter(c=>c.x.checked).length;save.textContent='Enregistrer ('+k+' champs)';save.disabled=!k};
+   out.append(all,save,el('small',' Même sport et jour, départ à 2 min près et distance ou durée proche. Les cas multiples restent manuels.'));
+   const rest=el('details');rest.append(el('summary','Sans fichier Zwift correspondant ce jour'));
+   for(const {a,options} of list){
+    const card=el('section');card.style.cssText='padding:10px 0;border-top:1px solid #405b74;overflow-wrap:anywhere';
+    card.append(el('strong',date978(a)+' · Strava · '+describe(a)));
+    (options.length?out:rest).append(card);
+    for(const {s,fields,strong} of options){
+     const bulk=strong&&options.length===1&&list.filter(r=>r.matches.includes(s)).length===1;
+     card.append(el('p',(bulk?'Départ et mesures proches':'À vérifier')+' · Zwift · '+describe(s)));
+     if(!fields.length)card.append(el('small','Déjà renseigné ou valeurs incompatibles. Aucune modification proposée.'));
+     for(const [label,patch] of fields){
+      const l=el('label'),x=el('input');x.type='checkbox';x.style.width='auto';x.onchange=count;l.style.cssText='display:inline-flex;align-items:center;gap:6px;margin:6px 15px 6px 0';l.append(x,document.createTextNode(label));card.append(l);
+      choices.push({a,s,x,patch,bulk,before:JSON.stringify(s)})
+     }
+    }
+   }
+   out.append(rest);count();all.disabled=!choices.some(c=>c.bulk);
+   async function apply(){
+    const selected=choices.filter(c=>c.x.checked),pairs=new Map(),orig=new Map();
+    for(const {a,s} of selected){
+     if(pairs.has(a)&&pairs.get(a)!==s||orig.has(s)&&orig.get(s)!==a){status.textContent='Choisis une seule paire par sortie.';return}
+     pairs.set(a,s);orig.set(s,a)
+    }
+    if(!selected.length||!confirm('Compléter '+orig.size+' sortie(s) Zwift avec ces saisies personnelles ? Vérifie les paires avant validation.'))return;
+    out.inert=true;
+    try{
+     await S().verify(ctx);
+     const fresh=await get();if(seq!==n)return;
+     const eligible=new Map(compare47(fresh).map(r=>[rows[fresh.indexOf(r.a)],r.matches]));
+     if(cloudLoading814||JSON.stringify(rows)!==JSON.stringify(fresh)||selected.some(c=>!state().sessionsHistory.includes(c.s)||JSON.stringify(c.s)!==c.before||!valid43(c.s))||selected.some(c=>!eligible.get(c.a)?.includes(c.s)))throw Error('Données modifiées, referme puis rouvre le panneau.');
+     const backup=new Map([...orig.keys()].map(s=>[s,{...s}]));
+     try{
+      for(const {s,patch} of selected){Object.assign(s,patch,{noteSaisie27:true,updatedAt:new Date().toISOString()});if(patch.activityType)delete s.coachTypeValidation}
+      if(!saveAppData()||!(window.lastDopamineSaveStatus?.localSaved||window.lastDopamineSaveStatus?.cloudQueued))throw Error('Sauvegarde impossible')
+     }catch(e){for(const [s,b] of backup){for(const k of Object.keys(s))if(!(k in b))delete s[k];Object.assign(s,b)}throw e}
+     out.replaceChildren(el('p',orig.size+' sortie(s) complétée(s). '+(window.lastDopamineSaveStatus.cloudQueued?'Synchronisation demandée. Vérifie le statut de sauvegarde.':'Sauvegarde locale uniquement.')));
+     memo43='';refresh46();repaint();window.DopamineTrophiesV937?.refresh?.()
+    }catch(e){if(n===seq)status.textContent=e.message}finally{out.inert=false}
+   }
+  }catch(e){if(n===seq)status.textContent=e.message}
+ }
+});
+
 function error46(e){
  const code=String(e?.code||'');
  return ({PGRST202:'Fonction absente du cache Supabase · exécuter le SQL 01',PGRST301:'Session expirée · reconnecte-toi', '42501':'Droits Supabase insuffisants','42703':'Colonne absente de la table sessions','57014':'Délai de lecture Supabase dépassé'})[code]||('Lecture Supabase indisponible'+(/^[A-Z0-9]{5,10}$/.test(code)?' ('+code+')':''))
