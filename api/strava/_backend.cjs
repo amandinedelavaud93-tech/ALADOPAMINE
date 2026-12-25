@@ -9,7 +9,7 @@ const crypto = require('node:crypto');
 const TABLE = 'dopamine_strava_server_connections';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ATHLETE = /^[1-9]\d{0,19}$/;
-const STRAVA_API = 'https://www.strava.com';
+const STRAVA_WEB = 'https://www.strava.com';
 const MAX_JSON = 2000;
 const TIMEOUT_MS = 11000;
 class AppError extends Error {
@@ -210,7 +210,7 @@ function validAuth(data){
 }
 async function exchange(cfg,params){
   const form=new URLSearchParams({client_id:cfg.clientId,client_secret:cfg.clientSecret,...params});
-  const response=await timed(STRAVA_API+'/oauth/token',{
+  const response=await timed(STRAVA_WEB+'/oauth/token',{
     method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:form.toString()
   });
   if(!response.ok){if(response.status===429)throw new AppError('provider_rate_limit',429);throw new AppError('reconnect_required',401);}
@@ -252,7 +252,7 @@ function allowedResource(resource){
   if(typeof resource!=='string'||resource.length>400)throw new AppError('resource_refused',400);
   let url;
   try{url=new URL(resource);}catch(_){throw new AppError('resource_refused',400);}
-  if(url.origin!==STRAVA_API||url.hash||url.username||url.password)throw new AppError('resource_refused',400);
+  if(url.origin!==STRAVA_WEB||url.hash||url.username||url.password)throw new AppError('resource_refused',400);
   const path=url.pathname;
   const params=url.searchParams;
   function exact(keys){return [...params.keys()].every(k=>keys.includes(k));}
@@ -275,8 +275,24 @@ function allowedResource(resource){
   }else if([...params.keys()].length)throw new AppError('resource_refused',400);
   return {url,kind,id:match[1]};
 }
+// The browser uses the original URL as a resource identifier. Only the server
+// selects the destination for authenticated data requests. OAuth stays separate.
+function stravaDataUrl(resource){
+  const {url}=allowedResource(resource.href||resource);
+  switch(process.env.DOPAMINE_STRAVA_ENDPOINT){
+    case 'v3':
+      url.pathname=url.pathname.slice('/api/v3'.length);
+      url.hostname='v3.api.strava.com';
+      break;
+    case 'v3-with-prefix':
+      url.hostname='v3.api.strava.com';
+      break;
+    // Unset, "current" or unknown: keep the validated www.strava.com URL.
+  }
+  return url.href;
+}
 async function stravaGet(url,access){
-  const response=await timed(url.href||url,{headers:{Authorization:'Bearer '+access,Accept:'application/json'}});
+  const response=await timed(stravaDataUrl(url),{headers:{Authorization:'Bearer '+access,Accept:'application/json'}});
   if(response.status===429)throw new AppError('provider_rate_limit',429);
   if(response.status===401)throw new AppError('reconnect_required',401);
   if(response.status===403)throw new AppError('scope_missing',403);
