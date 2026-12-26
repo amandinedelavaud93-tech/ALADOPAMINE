@@ -9,7 +9,7 @@ export default async function handler(req, res) {
     const input = B.body(req);
     const route = B.allowedResource(input.resource);
 
-    if(!(route.kind==='list'&&input.view==='private25'||route.kind==='detail'&&['fiche64','zones65'].includes(input.view))) throw new B.AppError('resource_refused',400);
+    if(!(route.kind==='list'&&input.view==='private25'||route.kind==='detail'&&['fiche64','zones65','series66'].includes(input.view))) throw new B.AppError('resource_refused',400);
     let connection = await B.dbGet(cfg, uid);
 
     if (!connection) {
@@ -60,6 +60,22 @@ export default async function handler(req, res) {
       const detail={id,athlete:{id_str:String(latest.athlete_id)},name:String(data.name||'').slice(0,320),description:String(data.description||'').slice(0,5000)};
       for(const k of ['moving_time','elapsed_time','distance','average_heartrate','max_heartrate','total_elevation_gain','average_cadence','average_watts','max_speed','kilojoules','calories']){
         if(Number.isFinite(data[k])&&data[k]>=0)detail[k]=data[k]
+      }
+      if(input.view==='series66'){
+        const keys=['time','velocity_smooth','heartrate','cadence','watts','altitude','temp'];
+        const url=B.allowedResource(route.url.origin+route.url.pathname+'/streams?keys='+keys.join(',')+'&key_by_type=true').url;
+        const raw=await B.stravaGet(url,pair.access);
+        const series={},times=raw?.time?.data;
+        if(Array.isArray(times)&&times.length>1&&times.length<=50000&&times.every((v,i)=>Number.isFinite(v)&&v>=0&&(!i||v>=times[i-1]))){
+          for(const k of keys){
+            const values=raw[k]?.data;
+            if(Array.isArray(values)&&values.length===times.length)series[k]=values.map(v=>Number.isFinite(v)?v:null);
+          }
+        }
+        const current=await B.dbGet(cfg,uid);
+        if(!current)throw new B.AppError('reconnect_required',401);
+        B.expectedMatch(current,input);
+        return B.json(res,200,{id,athlete:detail.athlete,series,estimated:data.device_watts!==true},{'Cache-Control':'private, no-store','X-Dopamine-Strava-Athlete':latest.athlete_id,'X-Dopamine-Strava-Connection':latest.connection_id})
       }
       if(input.view==='zones65'){
         let zones=[];
