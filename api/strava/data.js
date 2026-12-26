@@ -62,7 +62,7 @@ export default async function handler(req, res) {
         if(Number.isFinite(data[k])&&data[k]>=0)detail[k]=data[k]
       }
       if(input.view==='series66'){
-        const keys=['time','velocity_smooth','heartrate','cadence','watts','altitude','temp'];
+        const keys=['time','distance','velocity_smooth','heartrate','cadence','watts','altitude','temp'];
         const url=B.allowedResource(route.url.origin+route.url.pathname+'/streams?keys='+keys.join(',')+'&key_by_type=true').url;
         const raw=await B.stravaGet(url,pair.access);
         const series={},times=raw?.time?.data;
@@ -122,5 +122,3 @@ export default async function handler(req, res) {
     });
   });
 }
-
-
