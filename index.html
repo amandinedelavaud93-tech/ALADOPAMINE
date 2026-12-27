@@ -36,7 +36,60 @@
 const owner=()=>String(activeUserId||'');
 const empty=x=>x==null||/^(?:non renseign[ée]e?.*|aucun|unknown|—|-|)$/i.test(String(x).trim());
 window.rpe52=s=>['number','string'].includes(typeof s?.rpe)&&String(s.rpe).trim()!==''&&Number(s.rpe)>=0&&Number(s.rpe)<=10;
+
+window.notes74=(()=>{
+ let uid='',seq=0,cache=new Map(),busy=false,ready=false,expiry=0;
+ function reset(){seq++;uid='';cache.clear();busy=ready=false;expiry=0}
+ window.addEventListener('dopamine:auth-changed',reset);
+ const owner=()=>String(typeof activeUserId==='undefined'?'':activeUserId||'');
+ function record(u,id,obj){
+  if(!u||owner()!==u||!obj?.notes)return;
+  if(u!==uid){reset();uid=u}
+  const {terrain,weather,activityType,rpe,title}=obj.notes;
+  if((cache.get(id)?.rev??-1)<=obj.rev)cache.set(id,{rev:obj.rev,terrain,weather,activityType,rpe,title})
+ }
+ const rows=()=>window.career57?.get()?.extra?.filter(s=>s.private57&&/^[1-9]\d{0,19}$/.test(s.stravaActivityId))||[];
+ function info(s){
+  const n=owner()===uid&&cache.get(String(s.stravaActivityId))||{};
+  return {...s,title:n.title||s.title,activityType:n.activityType||'',weather:n.weather||s.weather,terrain:n.terrain||s.terrain,rpe:n.rpe??s.rpe}
+ }
+ function fields(s){
+  if(!ready||owner()!==uid)return [];
+  const v=info(s),out=[];
+  const indoor=v.trainer===true||/virtual|zwift|trainer|tapis|indoor|piscine|salle/i.test([v.stravaSportType,v.device_name,v.terrain].join(' '));
+  if(!indoor&&['velo','marche','course'].includes(v.sport)){
+   if(!v.weather)out.push(['Météo','weather']);
+   if(!v.terrain)out.push(['Terrain','terrain'])
+  }
+  if(!v.activityType&&!v.is_competition)out.push(['Type de séance','activityType']);
+  if(!window.rpe52(v))out.push(['Ressenti','rpe']);
+  return out
+ }
+ function paint(){
+  window.updateIncompleteSessionsCounter?.();
+  const host=document.getElementById('history-list-container');
+  if(host&&host.isConnected&&host.childElementCount+host.textContent.length)window.renderHistory?.(true);
+  document.getElementById('pending37')?.draw74?.()
+ }
+ async function load(){
+  const u=owner();if(!u||!rows().length)return;
+  if(u!==uid){reset();uid=u}
+  if(busy||Date.now()<expiry)return;
+  busy=true;const epoch=++seq;
+  try{
+   const S=window.DopamineSourceIsolation,c=S.capture();if(c.owner!==u)throw Error();
+   const {data,error}=await c.client.rpc('ad74_champs',{p_owner:u});S.assert(c);
+   if(epoch!==seq||owner()!==u)return;
+   if(error||data?.owner!==u||!data.rows||Array.isArray(data.rows))throw Error();
+   for(const [id,obj] of Object.entries(data.rows))record(u,id,obj);
+   ready=true
+  }catch{if(epoch===seq)ready=false}
+  finally{if(epoch===seq){busy=false;expiry=Date.now()+60000;paint()}}
+ }
+ return {info,fields,load,record,paint,missing:()=>rows().filter(s=>fields(s).length),status:()=>rows().length&&(!ready||owner()!==uid)?(busy?'Lecture des fiches Strava…':'Fiches Strava à vérifier · lecture indisponible') :''}
+})();
 window.fields36=s=>{
+ if(s?.private57)return notes74.fields(s);
  if(!s||linked24(s))return [];
  const a=[],p=profile23(s);
  if(dopamineMissingClock(s))a.push(['Heure de départ','v816-clock']);
@@ -120,7 +173,7 @@ function show(uid){
  head.append(make('strong','Mes fiches Dopamine'),close);
  for(const t of ['Tous les champs manquants','Heure de départ','Durée','Météo','Terrain','Type de séance','Ressenti'])select.add(new Option(t,t));
  select.setAttribute('aria-label','Champ manquant');note.role='status';
- d.append(head,make('p','Toutes les saisons · une ligne par fiche personnelle, hors Strava seul. Choisis le champ à renseigner. Les calculs de revêtement restent dans le Bilan.'),select,note,list);
+ d.append(head,make('p','Toutes les saisons · fiches personnelles et Strava privées. Choisis le champ à renseigner. Les calculs de revêtement restent dans le Bilan.'),select,note,list);
  const valid=()=>d.open&&uid===owner();
  function dispose(){clearInterval(timer);document.removeEventListener('dopamine:auth-changed',dispose);window.removeEventListener('pagehide',dispose);if(d.open)d.close();d.replaceChildren();d.remove()}
  const timer=setInterval(()=>{if(!valid())dispose()},500);
@@ -128,21 +181,22 @@ function show(uid){
  function draw(){
   if(!valid())return dispose();
   list.replaceChildren();
-  const keep=rows52();
+  const keep=rows52().concat(notes74.missing());
   const items=keep.map(s=>({s,f:fields36(s).filter(([n])=>!select.selectedIndex||n===select.value)})).filter(x=>x.f.length).sort((a,b)=>String(b.s.date).localeCompare(String(a.s.date)));
   note.textContent=items.length?items.length+' fiche'+(items.length>1?'s':'')+' à compléter':keep.length?'Aucun champ manquant pour cette sélection.':'Aucune fiche Dopamine disponible sur cet appareil.';
+  if(notes74.status())note.textContent=(items.length?note.textContent+' · ':'')+notes74.status();
   let i=0;function more(){
    if(!valid())return;
    const end=Math.min(i+20,items.length);
    for(;i<end;i++){const {s,f}=items[i],a=make('article');a.append(make('strong',[s.date,s.title||s.sport,s.importPlatform].filter(Boolean).join(' · ')));
-    for(const [name,id] of f){const b=make('button',name);b.onclick=()=>{if(!valid())return;dispose();jump36(s,id,()=>openEditSession(String(s.id)))};a.append(b)}
+    for(const [name,id] of f){const b=make('button',name);b.onclick=()=>{if(!valid())return;dispose();if(s.private57)return window.open57(s.id);jump36(s,id,()=>openEditSession(String(s.id)))};a.append(b)}
     list.append(a)
    }
    if(i<items.length){const b=make('button','Voir la suite');b.onclick=()=>{b.remove();more()};list.append(b)}
   }
   more()
  }
- select.onchange=draw;document.body.append(d);d.showModal();draw()
+ d.draw74=draw;select.onchange=draw;document.body.append(d);d.showModal();draw()
 }
 document.addEventListener('click',async e=>{
  const b=e.target.closest?.('[data-action37]');if(!b||b.disabled)return;
@@ -150,14 +204,14 @@ document.addEventListener('click',async e=>{
  if(!msg){msg=make('span');msg.className='message37';msg.role='status';b.after(msg)}
  msg.textContent='';
  if(!uid||uid==='guest'||typeof cloudLoading814!=='undefined'&&cloudLoading814){msg.textContent='Connecte-toi et attends la fin du chargement du compte.';return}
- if(b.dataset.action37==='missing'){show(uid);return}
+ if(b.dataset.action37==='missing'){await notes74.load();if(uid===owner())show(uid);return}
  b.disabled=true;msg.textContent='Connexion à Strava…';
  try{await syncStravaActivities();msg.textContent=''}catch{msg.textContent=uid===owner()?'Lecture indisponible. Vérifie ton compte dans Synchroniser → Strava.':''}finally{b.disabled=false}
 })
 })();
 </script>
   <style>#notes47 button,#notes47 select{max-width:100%;margin:6px 6px 6px 0;white-space:normal;padding:9px;border-radius:8px;color:white;background:#143047;border:1px solid #47728d}#notes47 button:disabled{opacity:.55}#notes47 label{max-width:100%;overflow-wrap:anywhere;cursor:pointer}#notes47 section{font-size:.84rem;line-height:1.55}#notes47 input{flex-shrink:0;accent-color:#ff932a}#notes47 p{margin:8px 0}</style>
-  <title>À LA DOPAMINE — V10.72 | Fiches d’activité</title>
+  <title>À LA DOPAMINE — V10.74 | Fiches d’activité</title>
 <meta name="dopamine-v973-patch" content="fil-publications-dopamiens-calendar" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22%3E%3Crect width=%22128%22 height=%22128%22 rx=%2224%22 fill=%22%230b1422%22/%3E%3Cpath d=%22M68 13 29 70h27l-5 45 48-65H70z%22 fill=%22%23f97316%22 stroke=%22%23ffd08a%22 stroke-width=%223%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
@@ -357,7 +411,7 @@ window.cap28={
   function requireAuth(ctx,input){const m=metadata(ctx);if(!m||input&&(input.serverManaged!==true||input.dopamine_owner_id!==ctx.owner))throw failure('reconnect_required');if(input&&(input.connectionId!==m.connectionId||String(input.athlete?.id||'')!==String(m.athlete.id)))throw failure('connection_changed');return m;}
   async function data(ctx,url,auth,options={}){
     const expected=requireAuth(ctx,auth);if(options.method&&options.method!=='GET')throw failure('resource_refused');
-    const {data,response}=await request(ctx,'data',{view:/^https:\/\/www\.strava\.com\/api\/v3\/activities\/[1-9]\d*$/.test(String(url))?(options.zones65?'zones65':options.series66?'series66':'fiche64'):'private25',resource:String(url),expectedAthleteId:String(expected.athlete.id),expectedConnectionId:expected.connectionId});S().assert(ctx);requireAuth(ctx,expected);
+    const {data,response}=await request(ctx,'data',{...(options.summary74?{summary74:true}:{}),view:/^https:\/\/www\.strava\.com\/api\/v3\/activities\/[1-9]\d*$/.test(String(url))?(options.zones65?'zones65':options.series66?'series66':'fiche64'):'private25',resource:String(url),expectedAthleteId:String(expected.athlete.id),expectedConnectionId:expected.connectionId});S().assert(ctx);requireAuth(ctx,expected);
     if(response.headers.get('X-Dopamine-Strava-Athlete')!==String(expected.athlete.id)||response.headers.get('X-Dopamine-Strava-Connection')!==expected.connectionId)throw failure('connection_changed');
     const path=new URL(String(url)).pathname;
     const athlete=row=>{const value=row?.athlete?.id_str??row?.athlete?.id;if(typeof value==='number'&&!Number.isSafeInteger(value))throw failure('activity_owner_mismatch');return String(value??'');};
@@ -4718,7 +4772,8 @@ function merge43(y,base,source,details=false){
   if(!min)delete s.durationMinutes;
   if(!km&&a.distanceKm==null&&a.distance==null)delete s.distanceKm;
   if(a.elevationM==null)delete s.elevationM;
-  if(a.personal58){s.comment=a.comment;s.rpe=a.rpe} s.activityType=a.activityType;s.stravaSportType=a.kind52;s.averageBpm=Number(a.averageBpm)||null;
+  if(a.personal58){s.comment=a.comment;s.rpe=a.rpe} s.activityType=a.activityType;s.stravaSportType=a.kind52||a.stravaSportType||a.sport;s.device_name=a.device_name;s.trainer=a.trainer;s.averageBpm=a.averageBpm>=25&&a.averageBpm<=250?Number(a.averageBpm):null;
+  for(const k of ['maxHr','averageCadence','averageWatts','estimated64'])if(a[k]!=null)s[k]=a[k];
   if(Array.isArray(a.bestEfforts))s.stravaDetails={bestEfforts:a.bestEfforts};
   const log=reason=>{if(details)audit.push({day,id,sport:race?'🏆 '+s.title:sport,time:s.startTime||'',km,min,reason,origin:a.origin45||'Compte'})};
   if((window.ad56?.rule(a)?.included?.includes('s:'+id)&&base.some(o=>window.ad56.decision(o,a)==='merge'))||blocked50.has(id)||original50(a)){if(id)seen.add(id);log('Fichier original prioritaire');ignored.push(day+' · fichier original retenu');continue}
@@ -5144,7 +5199,16 @@ window.career57=(()=>{
   const clean=dopamineCanonicalSessionsV937(initial);
   const base=clean.kept.map(s=>({...s})),extra=[],ignored=[],seen=new Set(),years=new Map();
   let local=[];try{if(!file58)local=localRows43()}catch{warning='Archive locale illisible.'}
-  for(const s of file58||[...personal58(),...remote,...(ready46()?live44():[]),...local]){
+  const recent74=new Map((!file58&&ready46()?live44():[]).map(v=>[String(v.stravaActivityId),v]));
+  for(const raw74 of file58||[...personal58(),...remote,...recent74.values(),...local]){
+   let s=raw74;
+   const live74=recent74.get(String(s?.stravaActivityId));
+   if(live74&&live74!==s&&!s.personal58){
+    s={...s};
+    for(const k of ['maxHr','averageBpm','averageWatts','averageCadence','elevationM','trainer','device_name','stravaSportType','title','estimated64']){
+     if(live74[k]!=null&&(s[k]==null||s[k]===''||k==='averageBpm'&&s[k]<25))s[k]=live74[k]
+    }
+   }
    if(!ok(s))continue;
    const id=String(s.stravaActivityId||'');
    if(id&&seen.has(id)){ignored.push('Identifiant déjà lu');continue}
@@ -5178,7 +5242,7 @@ window.career57=(()=>{
    km:Math.round(rows.reduce((n,r)=>n+trophyDistance(r),0)*1000)/1000,
    secondes:Math.round(rows.reduce((n,r)=>n+trophyDuration(r)*60,0)),denivele:Math.round(rows.reduce((n,r)=>n+trophyElevation(r),0))};
   input.key=localKey();input.day=day;cache={ctx,base,extra,ignored,rows,byYear,noTime,trophies,training,bonus,total,level:1+Math.floor(total/500),xp:total%500,intoLevel:total%500,step:500};
-  paint();schedule58()
+  paint();schedule58();queueMicrotask(()=>window.updateIncompleteSessionsCounter?.())
  }
  function fail(){warning='Carrière incomplète. Vérifie la connexion et les SQL 05, 07 et 08. '+(get()?'Dernier calcul conservé.':'Totaux partiels.');status()}
  function reset(){saved58=null;error58='';writing58=false;sequence58++;clearTimeout(timer58);input=cache=null;signature=warning='';clearTimeout(timer);document.querySelectorAll('dialog.career57').forEach(x=>x.close());status()}
@@ -5535,7 +5599,7 @@ window.refreshPrivate72=async function(ctx,auth,active){
  for(let page=1;page<=200;page++){
   if(!active())return;
   S.requireAuth(ctx,auth);
-  const res=await S.stravaFetch(ctx,'https://www.strava.com/api/v3/athlete/activities?per_page=200&page='+page,auth);
+  const res=await S.stravaFetch(ctx,'https://www.strava.com/api/v3/athlete/activities?per_page=200&page='+page,auth,{summary74:true});
   if(!res.ok)throw Error('Strava indisponible.');
   const rows=await S.readJson(ctx,res);
   if(!active())return;
@@ -5545,7 +5609,7 @@ window.refreshPrivate72=async function(ctx,auth,active){
    const id=String(a?.id_str??a?.id);
    if(String(a?.athlete?.id_str??a?.athlete?.id)!==String(auth.athlete.id)||!/^\d+$/.test(id))throw Error('Compte Strava à vérifier dans le profil.');
    if(!String(a.start_date_local).startsWith(year+'-'))continue;
-   batch.set(id,{origin45:'Strava en direct',sport:a.sport_type,stravaActivityId:id,startDateLocal:a.start_date_local,distanceKm:a.distance/1000,durationSeconds:a.moving_time});
+   batch.set(id,{averageBpm:a.average_heartrate>=25&&a.average_heartrate<=250?a.average_heartrate:null,maxHr:a.max_heartrate,averageWatts:a.average_watts,averageCadence:a.average_cadence,elevationM:a.total_elevation_gain,trainer:a.trainer,estimated64:a.estimated64,origin45:'Strava en direct',title:String(a.name||'').slice(0,160),device_name:a.device_name,stravaSportType:a.sport_type,sport:a.sport_type,stravaActivityId:id,startDateLocal:a.start_date_local,distanceKm:a.distance/1000,durationSeconds:a.moving_time});
   }
   if(!rows.length||rows.every(a=>Number(String(a.start_date_local).slice(0,4))<year))break;
   if(page===200)throw Error('Historique incomplet.');
@@ -6050,7 +6114,7 @@ addEventListener('pageshow',()=>{if($('nav977'))refresh977()});
       <li><a href="#" onclick="document.getElementById('legal-terms-modal').style.display='flex'">Mentions légales &amp; Confidentialité</a></li><li><a href="privacy.html" target="_blank" rel="noopener noreferrer" style="color:#76cfff">Confidentialité FR / EN</a></li><li><a href="garmin-faq.html" target="_blank" rel="noopener noreferrer">FAQ Garmin</a></li>
       <li><a href="#" onclick="alert('Contact')">Contact</a></li>
     </ul>
-    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Version V10.72 · 27/12/2026 · Synchronisation</span></div>
+    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Version V10.74 · 27/12/2026 · Fiches et historique</span></div>
   </div>
 
   <!-- MODALE MENTIONS LÉGALES & POLITIQUE DE CONFIDENTIALITÉ -->
@@ -12383,10 +12447,11 @@ if (rawSport === 'competition') {
 
 function isSessionMissingUsefulInfo(session){return fields36(session).length>0}
 function updateIncompleteSessionsCounter(){
- const count=todos52().length,label='À compléter ('+count+')';
+ notes74.load();
+ const count=todos52().length+notes74.missing().length,label='À compléter ('+count+(notes74.status()?' + ?':'')+')';
  for(const b of document.querySelectorAll('#history-incomplete-filter,[data-action37="missing"]')){
   if(b.textContent!==label)b.textContent=label;
-  b.title='Toutes les saisons · fiches personnelles';b.setAttribute('aria-label',label+' · toutes les saisons')
+  b.title=notes74.status()||'Toutes les saisons · fiches personnelles et Strava privées';b.setAttribute('aria-label',label+' · toutes les saisons')
  }
  return count
 }
@@ -12448,7 +12513,7 @@ function dopamineEditClock(id){const s=findDopamineSessionById(id);if(!s)return;
   const list = historyFilter === 'all'
     ? allSessions.filter(ok63)
     : historyFilter === 'incomplete'
-      ? todos52().filter(ok63)
+      ? todos52().concat(notes74.missing()).filter(ok63).sort((a,b)=>activityOrderTime(b)-activityOrderTime(a))
 : allSessions.filter(s => {if(!ok63(s))return false;
 
     if (historyFilter === 'competition') {
@@ -12463,14 +12528,14 @@ function dopamineEditClock(id){const s=findDopamineSessionById(id);if(!s)return;
 });
   updateIncompleteSessionsCounter();
       if (list.length === 0) {
-        if(historyFilter==='incomplete'){container.textContent='Aucune fiche personnelle à compléter.';return}
+        if(historyFilter==='incomplete'){container.textContent=notes74.status()||'Aucune fiche à compléter pour cette sélection.';return}
         if(!linked21.size)container.innerHTML = '<p style="color:var(--text-sub); font-size:0.75rem; text-align:center; padding:10px;">Aucune séance enregistrée.</p>';
         return;
       }
     const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&'+'amp;','<':'&'+'lt;','>':'&'+'gt;','"':'&'+'quot;','\x27':'&'+'#39;'}[ch]));
       list.forEach(s => {
         if(s.private57){
-          const b=document.createElement('button');b.type='button';b.className='open31 history57';
+          if(window.historyRow74){container.append(window.historyRow74(null,notes74.info(s)));return}const b=document.createElement('button');b.type='button';b.className='open31 history57';
           b.textContent=[s.date,s.title,s.sport,s.distanceKm==null?'— km':s.distanceKm+' km',s.durationMinutes?Math.round(s.durationMinutes)+' min':'Durée inconnue',s.xp+' XP','Strava · privé'].join(' · ');
           b.onclick=()=>window.open57(s.id);container.append(b);return
         }
@@ -12493,7 +12558,7 @@ function dopamineEditClock(id){const s=findDopamineSessionById(id);if(!s)return;
         const safeId = escapeHTML(s.id ?? '');
         const escapedIdArg = String(s.id ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
         const safeTitle = escapeHTML(s.title || 'Séance');
-        container.innerHTML += `
+        container.insertAdjacentHTML("beforeend",`
  <div class="history-card ${
     dopamineIsOfficialCompetition(s)
         ? 'dopamine-race-outline'
@@ -12504,7 +12569,7 @@ function dopamineEditClock(id){const s=findDopamineSessionById(id);if(!s)return;
               <div style="text-align:right;"><strong style="color:var(--bike-orange);">${escapeHTML(s.distance)}</strong><div style="font-size:0.65rem; color:var(--xp-gold);">+${escapeHTML(s.xp)} XP</div></div>
               <button type="button" class="medal-tab" title="Modifier cette activité" aria-label="Modifier cette activité" onclick="event.stopPropagation(); openEditSession('${escapedIdArg}')"><i class="fa-solid fa-pen"></i></button><button type="button" class="btn-delete-session" onclick="event.stopPropagation(); deleteSession('${escapedIdArg}')"><i class="fa-solid fa-trash"></i></button>
             </div>
-          </div>`;
+          </div>`);
       });
     }
     function setCalendarMode(mode) {
@@ -16109,24 +16174,6 @@ document.addEventListener('DOMContentLoaded', () => {
         <h3 style="margin-top:15px;">
             Données techniques
         </h3>
-
-        <span style="
-            display:inline-block;
-            margin:12px 0;
-            padding:6px 12px;
-            border:1px solid var(--card-border);
-            border-radius:20px;
-            color:var(--text-sub);
-            font-weight:700;
-        ">
-            Prochainement
-        </span>
-
-        <p style="color:var(--text-sub);line-height:1.6;">
-            Retrouvez prochainement les données
-            techniques avancées de vos activités
-            et de vos appareils sportifs.
-        </p>
 
     </div>
 
@@ -19968,16 +20015,19 @@ const fam=displayFamily(r);
   // Consistent classification for the subtabs and the record table.
   function p72Environment(session) {
     if(!session)return 'unknown';
-    const spec=[session.sport_type,session.stravaSportType,session.originalSportType,
+    const spec=[session.sport,session.sportType,session.device_name,session.deviceName,session.sport_type,session.stravaSportType,session.originalSportType,
       session.stravaDetails?.sport_type,session.stravaSummary?.sport_type,
       session.terrain,session.location,session.lieu,session.locationName,
       session.subSport,session.activityType,session.importPlatform,session.indoorType]
       .map(v=>String(v||'')).join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-    if(session.indoor===true||session.isIndoor===true||session.trainer===true||session.stravaDetails?.trainer===true||
+    if(session.virtual===true||session.virtual65===true||session.zwiftFit26||session.indoor===true||session.isIndoor===true||session.trainer===true||session.stravaDetails?.trainer===true||
        session.stravaSummary?.trainer===true||/virtualride|virtualrun|zwift|rouvy|home.?trainer|tapis|indoor|interieur|salle|maison/.test(spec))return 'indoor';
     if(session.isIndoor===false||session.trainer===false||session.stravaDetails?.trainer===false||
        session.stravaSummary?.trainer===false||/exterieur|outdoor|route|bitume|chemin|sous.?bois|trail|gravel|vtt/.test(spec))return 'outdoor';
-if(window.hist989?.outside(session))return 'outdoor';    return 'unknown';
+if(window.hist989?.outside(session))return 'outdoor';
+    // Filtre privé exclusivement. Aucun changement de terrain ou d’éligibilité aux segments.
+    if(session.stravaActivityId||/strava/i.test(session.source||'')||/\b(run|ride|trailrun|mountainbikeride|gravelride)\b/.test(spec))return 'outdoor';
+    return 'unknown';
   }
   function p72EnvironmentOptions(rows) {
     const sport=effortsState.sport;
@@ -19988,9 +20038,9 @@ if(window.hist989?.outside(session))return 'outdoor';    return 'unknown';
     const defs=[{key:'all',name:'Toutes',count:relevant.length},
       {key:sport==='velo'?'bike-out':'run-out',name:sport==='velo'?'Extérieur':'Course extérieure',count:count('outdoor')},
       {key:sport==='velo'?'bike-in':'run-in',name:sport==='velo'?'Intérieur / Home-trainer':'Tapis de course',count:count('indoor')}];
-    const unknown=count('unknown');if(unknown)defs.push({key:sport==='velo'?'bike-unknown':'run-unknown',name:'Lieu à préciser',count:unknown});
+    const unknown=count('unknown');if(unknown)defs.push({key:sport==='velo'?'bike-unknown':'run-unknown',name:'Sans indication',count:unknown});
     if(!defs.some(d=>d.key===effortsState.environment)) effortsState.environment='all';
-    return '<div class="p72-subtabs" role="group" aria-label="'+escape(sport==='velo'?'Types de vélo':'Types de course')+'"><strong>'+escape(sport==='velo'?'Vélo':'Course')+' :</strong>'+defs.map(d=>'<button type="button" data-dv7-environment="'+d.key+'" aria-pressed="'+(effortsState.environment===d.key)+'">'+escape(d.name)+' <span>'+d.count+'</span></button>').join('')+'</div>';
+    return '<div class="p72-subtabs" role="group" aria-label="'+escape(sport==='velo'?'Types de vélo':'Types de course')+'"><strong>'+escape(sport==='velo'?'Vélo':'Course')+' :</strong>'+defs.map(d=>'<button type="button" data-dv7-environment="'+d.key+'" aria-pressed="'+(effortsState.environment===d.key)+'">'+escape(d.name)+' <span>'+d.count+'</span></button>').join('')+'</div><small>Les activités Strava sans indication de pratique en intérieur sont classées en extérieur par défaut.</small>';
   }
   function p72RecordEnvironment(record,byId) {
     return p72Environment(byId.get(String(record.activity?.id)));
@@ -22883,7 +22933,7 @@ window.filZwift55=(()=>{
   }catch{}
  }
  function hero(z){
-  const div=document.createElement('div');div.className='v931-hero';div.dataset.kind='zwift';
+  const div=document.createElement('div');div.className='v931-hero';div.dataset.kind='zwift';div.classList.add('land74');
   div.style.cssText='display:flex;position:relative;align-items:center;justify-content:center;height:156px;background:radial-gradient(ellipse at center,#16435c,#0b1927);border-radius:12px;overflow:hidden';
   const d=z?.d;
   if(!d||d.length>9500||!/^M[0-9M, ]+$/.test(d)){div.textContent='Zwift · tracé virtuel indisponible';div.style.height='42px';return div}
@@ -22892,7 +22942,12 @@ window.filZwift55=(()=>{
   for(const [color,w] of [['#061421',9],['#64dbff',4]])svg.append(make('path',{d,fill:'none',stroke:color,'stroke-width':w,'stroke-linecap':'round','stroke-linejoin':'round'}));
   const xy=d.match(/[0-9]+,[0-9]+/g)||[];
   for(const [pos,fill,r] of [[xy[0],'#47e8a3',10],[xy.at(-1),'#ff912a',6]])if(pos){const [cx,cy]=pos.split(',');svg.append(make('circle',{cx,cy,r,fill,stroke:'#061421','stroke-width':2}))}
-  const label=document.createElement('span');label.className='v931-hero-hint';label.textContent='Zwift · parcours virtuel';div.append(svg,label);return div
+  const label=document.createElement('span');label.className='v931-hero-hint';label.textContent='Zwift · parcours virtuel';div.append(svg,label);
+  const values=[];
+  if(Number.isFinite(z.power)&&z.power>0)values.push(Math.round(z.power)+' W');
+  if(Number.isFinite(z.cadence)&&z.cadence>0)values.push(Math.round(z.cadence)+' tr/min');
+  if(values.length){const tag=document.createElement('span');tag.className='power74';tag.textContent=values.join(' · ');div.append(tag)}
+  return div
  }
  return {settings,attach,hero,start,mark}
 })();
@@ -22990,7 +23045,7 @@ window.zw51=(()=>{
   const valid=()=>host.isConnected&&host.dataset.zw51==='1'&&u&&String(activeUserId)===u&&(!s.user_id||String(s.user_id)===u);
   const el=(t,v)=>{const a=document.createElement(t);a.textContent=v;return a};
   const frame=el('div','');frame.style.cssText='height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:8px;gap:6px;box-sizing:border-box;background:radial-gradient(ellipse at center,#153a50,#0c1a2a);color:#d8e6f4';
-  host.replaceChildren(frame);
+  frame.classList.add('land74');host.replaceChildren(frame);
   if(!valid())return;
   let d=h?await cache(u,h):'',saved=null,unavailable=false;
   if(!valid()||!frame.isConnected)return;
@@ -30347,7 +30402,7 @@ dialog.dn89-panel.dn-center.dn-session-preview[open]{width:min(700px,calc(100vw 
     overview.push(rpe!=null&&rpe>=1&&rpe<=10?'Effort ressenti : '+rpe+'/10. Cette valeur vient de ton ressenti.':'Le RPE manque : renseigne-le si tu veux suivre la charge per\u00e7ue.');
     renderList(IDS.overview,stats18.length?'Analyse de ta séance':'Lecture de la séance',overview);
     const analysis=[];
-    if(km!=null&&km>0&&sec>0){analysis.push('Bilan global : '+km.toLocaleString('fr-FR',{maximumFractionDigits:2})+' km en '+duration(sec)+'.');if(['course','marche'].includes(sport.key))analysis.push('Une moyenne globale ne prouve pas une allure r\u00e9guli\u00e8re : v\u00e9rifie les laps d\u00e9taill\u00e9s.');else if(sport.key==='velo')analysis.push('Les laps et les puissances n\u00e9cessitent des relev\u00e9s temporels complets pour comparer l\u2019effort.');else analysis.push('Pour analyser les variations, il faut des relev\u00e9s ou des laps horodat\u00e9s.');}
+    if(km!=null&&km>0&&sec>0){analysis.push('Bilan global : '+km.toLocaleString('fr-FR',{maximumFractionDigits:2})+' km en '+duration(sec)+'.');if(['course','marche'].includes(sport.key))analysis.push('Une moyenne globale ne prouve pas une allure r\u00e9guli\u00e8re : v\u00e9rifie les laps d\u00e9taill\u00e9s.');else if(sport.key==='velo')analysis.push('Compare la puissance et la cadence sur les kilomètres de pente similaire. Une baisse de vitesse en montée peut correspondre à un effort plus élevé.');else analysis.push('Pour analyser les variations, il faut des relev\u00e9s ou des laps horodat\u00e9s.');}
     else analysis.push('Dur\u00e9e ou distance absente. Importe les relev\u00e9s originaux pour analyser les variations, sans estimation fictive.');
     if(dPlus!=null)analysis.push('D\u00e9nivel\u00e9 positif de la sortie : '+Math.round(dPlus).toLocaleString('fr-FR')+' m. Ce n\u2019est pas un meilleur temps.');
     const wx997=window.wxCoach997?.(session);if(wx997)analysis.push(wx997);
@@ -32526,7 +32581,7 @@ dialog.dn89-panel.dn-center.dn-comparison .dn-body{min-height:0;flex:1 1 auto;ov
   win.splits983=(stream,sport,s)=>splits(stream,sport,s,true);function splits(stream,sport,session,silent=false){
     const rows=stream.samples,body=silent?doc.createElement("tbody"):doc.getElementById('ad-splits-body');if(!body)return [];
     const table=body.closest('table'),head=table?.querySelector('thead tr');
-    const hidePace51=sport==='velo'&&win.zw51?.is(session);const showVap=sport==='course',v927Vap=showVap?win.DopamineVAPV926?.analyze?.(stream):null;
+    const hidePace51=sport==='velo'||sport==='marche';const showVap=sport==='course',v927Vap=showVap?win.DopamineVAPV926?.analyze?.(stream):null;
     const compact66=v=>String(v).replace(/^Km /,'').replace(/ (?:km\/h|m|bpm|pas\/min|tr\/min|W)$/,'').replace(/ m (FIT|calc\.)$/,'').replace(/\/km$/,'');
     const v927VapByKm=new Map((v927Vap?.perKm||[]).map(v=>[v.km,v.paceSeconds]));
     if(head){head.replaceChildren();for(const h of ['Km','Temps',...(hidePace51?[]:['Allure']),...(showVap?['VAP']:[]),'km/h','D+ (m)','FC (bpm)',sport==='velo'?'Cad. tr/min':'Cad. pas/min','Puiss. W'])head.append(n('th',h));}
@@ -32831,7 +32886,17 @@ lines.unshift(win.signal991(history),win.advice991(session,(win.appData?.session
     for(const [tab,id]of Object.entries(targets)){
       const target=doc.getElementById(id);if(!target)continue;
       const element=n('div',null,'dng-coach-facts');element.dataset.dngV946='coach';element.append(n('strong','Mesures du fichier disponibles'));
-      const ul=n('ul');for(const s of lines.slice(0,tab==='analysis'?4:2))ul.append(n('li',s));element.append(ul);target.append(element);
+      const facts=[];
+      if(tab==='analysis'&&splitsData.length>=2){
+       const a=splitsData[0],b=splitsData.at(-1),delta=Math.round(b.seconds-a.seconds);
+       facts.push('Du km '+a.km+' au km '+b.km+', tu passes de '+time(a.seconds)+' à '+time(b.seconds)+' ('+(delta>0?'+':'')+delta+' s).');
+       const measures=[['watts','Puissance',' W'],['hr','FC',' bpm'],['cad','Cadence',sportUnit73()]];
+       function sportUnit73(){return session.sport==='velo'?' tr/min':' pas/min'}
+       const changes=measures.filter(([k])=>Number.isFinite(a[k])&&Number.isFinite(b[k])).map(([k,label,u])=>label+' de '+Math.round(a[k])+' à '+Math.round(b[k])+u);
+       if(changes.length)facts.push(changes.join(' · '));
+       if(a.watts>0&&b.watts>0&&b.hr>a.hr+5)facts.push(b.watts>=a.watts*.98?'Ton cardio monte alors que tu maintiens ou augmentes ta puissance. Compare ces deux passages à pente égale avant de juger ton départ.':'Tu termines avec moins de watts et une FC plus haute. Sur une sortie comparable, essaie un départ plus progressif et vérifie si tu conserves mieux tes watts.');
+      }
+      const ul=n('ul');for(const s of [...facts,...lines].slice(0,tab==='analysis'?4:2))ul.append(n('li',s));element.append(ul);target.append(element);
     }
   }
   function showStatusDiagnostic(){
@@ -36544,7 +36609,7 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
      const top=dominant(kind);
      const part=E('section');part.dataset.zoneType=kind;part.append(E('h4',title));
      part.append(E('p',top?'Plage dominante : '+top.label+' \u2014 '+top.reading+'.':'Mesures pr\u00e9sentes mais r\u00e9partition non calculable.'));
-     part.append(E('p',additional));result.append(part);
+     if(!top)part.append(E('p',additional));result.append(part);
    }
    const summary=E('section');summary.style.gridColumn='1/-1';summary.classList.add('summary61');summary.append(E('h4','Synth\u00e8se des zones'));
    const noted=segments.filter(([title,kind])=>forType(kind)).map(([title])=>title.toLowerCase());
@@ -36552,8 +36617,13 @@ dialog.dn89-panel.dn-center.dn-inbox[open]>.dn-footer{
    summary.append(E('p',readable+'Les p\u00e9riodes sans relev\u00e9 valide et les pauses sont exclues des pourcentages de couverture.'));
    const sessionId=String(root.getActiveEditingSessionId?.()||root.currentEditingSessionId||'');
    const session=root.findDopamineSessionById?.(sessionId)||root.appData?.sessionsHistory?.find(s=>String(s.id)===sessionId);
-   if(session?.rpe!=null&&Number.isFinite(Number(session.rpe)))summary.append(E('p','Effort ressenti : '+session.rpe+'/10. Compare cette perception au temps mesur\u00e9 dans chaque zone.'));
-   summary.append(E('p','Interpr\u00e9tation locale \u00e0 partir des mesures disponibles ; pas de diagnostic ni de recommandation sans donn\u00e9es suffisantes.'));
+   const hr=dominant('hr'),power=dominant('power'),cad=dominant('cadence');
+   if(session?.rpe>0&&session.rpe<=10)summary.append(E('p','Ton ressenti · '+session.rpe+'/10.'));
+   if(power?.pct>=50&&/^Z[5-9]/.test(power.label)){
+    summary.append(E('p','Tu as passé plus de la moitié du temps mesuré en '+power.label.split(' ')[0]+' de puissance.'+(hr?' Côté cardio, la zone la plus fréquente est '+hr.label.split(' ')[0]+'. Les deux mesures ne réagissent pas au même rythme.':'')));
+    summary.append(E('p','Sur le prochain effort de même durée, compare les watts du premier et du dernier kilomètre. Si la puissance chute à la fin, essaie un départ plus progressif.'));
+   }else if(cad&&power)summary.append(E('p','Sur deux portions à puissance proche, compare ta cadence à ta plage habituelle de cette sortie ('+cad.label+'). Vérifie si tu changes de rythme en fin de séance.'));
+   else if(hr)summary.append(E('p','Pour vérifier la régularité de ton effort, compare le premier et le dernier kilomètre à relief comparable. Regarde si ta fréquence cardiaque augmente à vitesse égale.'));
    result.append(summary);
    tip.replaceChildren(result);
  }
@@ -37233,10 +37303,10 @@ function sessionMetrics(s){
  const bpm=number(s.averageBpm??s.averageHeartrate??s.average_heartrate??s.bpm);
  const max=number(s.maxHr??s.max_hr??s.maxBpm??s.maxHeartrate??s.max_heartrate??s.maxHeartRate);
  const seconds=s.private46?number(s.durationMinutes)*60:duration(s)*60,km=s.private46?number(s.distanceKm):distance(s),dplus=s.private46?number(s.elevationM):climb(s),cadOriginal=number(s.averageCadence??s.cadence),cad=window.DopamineDataV945?.cadence?.(s,cadOriginal)??cadOriginal,watts=number(s.averageWatts??s.watts??s.power),rpe=number(s.rpe);
- const familyName=s.private46?s.sport:family(s),totalPaceSeconds=km>0&&seconds>0?Math.round(seconds/km):0;
- const pace=familyName==='natation'&&km>0&&seconds>0?(()=>{const t=Math.round(seconds/(km*10));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')+'/100 m';})():totalPaceSeconds>0&&['course','marche'].includes(familyName)?Math.floor(totalPaceSeconds/60)+':'+String(totalPaceSeconds%60).padStart(2,'0')+'/km':km>0&&seconds>0?fmt(km/(seconds/3600),1)+' km/h':null;
+ const familyName=window.zw51?.is(s)&&s.sport!=='course'?'velo':s.private46?s.sport:family(s),totalPaceSeconds=km>0&&seconds>0?Math.round(seconds/km):0;
+ const pace=familyName==='natation'&&km>0&&seconds>0?(()=>{const t=Math.round(seconds/(km*10));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')+'/100 m';})():totalPaceSeconds>0&&familyName==='course'?Math.floor(totalPaceSeconds/60)+':'+String(totalPaceSeconds%60).padStart(2,'0')+'/km':km>0&&seconds>0?fmt(km/(seconds/3600),1)+' km/h':null;
  return [{k:'Distance',v:km?distance985(km):'\u2014'},{k:'Dur\u00e9e',v:seconds?clock984(seconds):'\u2014'},
- {k:['course','marche','natation'].includes(familyName)?'Allure':'Vitesse',v:pace||'\u2014'},{k:'FC moyenne',v:bpm?Math.round(bpm)+' bpm':'\u2014'},{k:'FC max',v:max?Math.round(max)+' bpm':'\u2014'},
+ {k:['course','natation'].includes(familyName)?'Allure':'Vitesse',v:pace||'\u2014'},{k:'FC moyenne',v:bpm>=25&&bpm<=250&&(!max||bpm<=max)?Math.round(bpm)+' bpm':'\u2014'},{k:'FC max',v:max>=25&&max<=250?Math.round(max)+' bpm':'\u2014'},
  {k:'D+',v:(s.private46?s.elevationM!=null:climbReading(s)!==null)?fmt(dplus,0)+' m':'\u2014'},{k:'Cadence',v:cad?fmt(cad,0)+(familyName==='velo'?' tr/min':familyName==='natation'?' mouv/min':' pas/min'):'\u2014'},{k:'Puissance',v:watts?fmt(watts,0)+' W':'\u2014'},
  ].filter(m=>!(familyName==='natation'&&m.k==='D+')&&!(m.v==='—'&&['natation','hiit','autres'].includes(familyName)));
 }
@@ -37415,7 +37485,7 @@ function renderDetail(item,modal64){const box=modal64||$('ad32-session-detail');
    let preferences70={},virtual70=false,revision70=0;
    function conditions70(){
     if(modal64||!low.isConnected)return;
-    const values={...item,...preferences70};
+    const values={...item,activityType:'',...preferences70};
     if(values.title)title.textContent=values.title;
     const inside=virtual70||/home.trainer|tapis|piscine|salle/i.test(values.terrain);
     extras.querySelector('.conditions70')?.remove();
@@ -37423,7 +37493,7 @@ function renderDetail(item,modal64){const box=modal64||$('ad32-session-detail');
     for(const [key,value] of [['Météo',inside?'Intérieur':values.weather],['Terrain',virtual70?(item.sport==='velo'?'Home-trainer':'Intérieur'):values.terrain],['Type',values.activityType],['Ressenti',values.rpe!=null&&values.rpe!==''?values.rpe+'/10':'']]){
      const row=make('div');row.append(make('strong',null,key+' · '),doc.createTextNode(String(value||'Non renseigné')));group.append(row)
     }
-    const edit=make('button','go36','Modifier mes informations');edit.onclick=()=>root.openActivity65(actual);group.append(edit)
+    if(preferences70.comment)group.append(make('p',null,'Mon commentaire · '+preferences70.comment));const edit=make('button','go36','Modifier mes informations');edit.onclick=()=>root.openActivity65(actual);group.append(edit)
    }
    if(!modal64&&owner&&/^[1-9]\d{0,19}$/.test(id)){
     box.notes70=(u,ref,notes)=>{
@@ -37440,13 +37510,13 @@ function renderDetail(item,modal64){const box=modal64||$('ad32-session-detail');
     if(!low.isConnected||String(typeof activeUserId==='undefined'?root.activeUserId||'':activeUserId||'')!==owner)return;
     const rows=[live,item,...sources,...sources.flatMap(x=>[x.stravaSummary,x.stravaDetails])].filter(Boolean);
     const first=(...keys)=>rows.flatMap(r=>keys.map(k=>r[k])).find(v=>v!=null&&v!=='');
-    const view={...item,averageBpm:first('averageBpm','average_heartrate'),maxHr:first('maxHr','max_heartrate','maxBpm'),averageCadence:first('averageCadence','average_cadence'),averageWatts:first('averageWatts','average_watts'),elevationM:first('elevationM','total_elevation_gain')};
+    const view={...item,averageBpm:first('averageBpm','average_heartrate','averageHeartrate','avgHr','avg_hr'),maxHr:first('maxHr','max_heartrate','maxBpm','maxHeartrate','maxHeartRate'),averageCadence:first('averageCadence','average_cadence'),averageWatts:first('averageWatts','average_watts'),elevationM:first('elevationM','total_elevation_gain')};
     if(live&&Number.isFinite(live.distance)&&live.distance>0)view.distanceKm=live.distance/1000;
     if(live&&Number.isFinite(live.moving_time)&&live.moving_time>0)view.durationMinutes=live.moving_time/60;
     if(live?.name)title.textContent=live.name;
     const discrepancy=live&&(item.distanceKm&&view.distanceKm&&Math.abs(item.distanceKm-view.distanceKm)>=.005||item.durationMinutes&&view.durationMinutes&&Math.abs(item.durationMinutes-view.durationMinutes)*60>=1);
     display63(view);extras.replaceChildren(make('h4',null,'Conditions et analyse'));
-    for(const [k,v] of [['Discipline',meta(item)[2]],['Compétition',item.is_competition?'Oui':null],['Commentaire',first('comment','description')]]){
+    for(const [k,v] of [['Discipline',meta(item)[2]],['Compétition',item.is_competition?'Oui':null],['Commentaire',first('description')||(!preferences70.comment&&first('comment')||null)]]){
      if(v==null||v==='')continue;const p=make('p');p.append(make('strong',null,k+' · '),doc.createTextNode(String(v)));extras.append(p)
     }
     const route=rows.map(r=>gpsPoints({...r,id:'',originalSessionId:'',matchedSessionId:'',routePolyline:r.routePolyline||r.summaryPolyline,latlng:r.latlng||r.streams?.latlng?.data})).find(a=>a.length>1);
@@ -37455,7 +37525,7 @@ function renderDetail(item,modal64){const box=modal64||$('ad32-session-detail');
     gps.firstChild.textContent=virtual?'Parcours virtuel / intérieur':'Trajet GPS';
     gpsRender({...view,private46:true,gpsPoints:route||[],virtual65:virtual},modal64?slot:null);
     if(discrepancy)extras.append(make('p',null,'Détail Strava en direct. Historique enregistré · '+[item.distanceKm?fmt(item.distanceKm,2)+' km':'',item.durationMinutes?clock984(item.durationMinutes*60):''].filter(Boolean).join(' · ')));
-    if(live?.estimated64&&live.average_watts)extras.append(make('p',null,'Puissance estimée par Strava'));
+    if((live?.estimated64??item.estimated64)&&view.averageWatts)extras.append(make('p',null,'Puissance estimée par Strava'));
     if(modal64){
      if(live?.elapsed_time)extras.append(make('p',null,'Temps écoulé · '+clock984(live.elapsed_time)));
      if(live?.max_speed)extras.append(make('p',null,'Vitesse maximale · '+fmt(live.max_speed*3.6,1)+' km/h'));
@@ -37915,7 +37985,7 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{onc
   return typeof encoded==='string'&&encoded.length>8?decodePolyline(encoded):[];
  }
  function miniMap(s,color){const pts=route(s);if(pts.length<2)return null;const skip=Math.max(1,Math.floor(pts.length/400)),p=pts.filter((_,i)=>i===pts.length-1||i%skip===0);const xs=p.map(a=>a[1]),ys=p.map(a=>a[0]);const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);const dx=maxX-minX||.00001,dy=maxY-minY||.00001;const scale=Math.min(82/dx,41/dy);const ox=(96-dx*scale)/2,oy=(55-dy*scale)/2;const d=p.map(([lat,lng],i)=>(i?'L':'M')+(ox+(lng-minX)*scale).toFixed(2)+','+(55-oy-(lat-minY)*scale).toFixed(2)).join(' ');const svg=doc.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('class','ad35-h-map');svg.setAttribute('viewBox','0 0 96 55');svg.setAttribute('role','img');svg.setAttribute('aria-label','Miniature du tracé GPS, sans fond de carte');const path=doc.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',d);path.setAttribute('fill','none');path.setAttribute('stroke',color);path.setAttribute('stroke-width','2.1');path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');svg.append(path);return svg;}
-window.hist989={distanceKm,durationMinutes,bpm,weather,terrain,route,miniMap, outside(s){const p=route(s);return p.some(([a,b])=>(a||b)&&(a!==p[0][0]||b!==p[0][1]))}}; function addMetric(host,label,value){const tile=make('span','ad35-h-metric');tile.append(make('small',null,label),make('strong',null,value));host.append(tile);}
+window.hist989={distanceKm,durationMinutes,bpm,weather,terrain,route,miniMap, outside(s){const p=route(s);return p.some(([a,b])=>(a||b)&&(a!==p[0][0]||b!==p[0][1]))}}; function addMetric(host,label,value){const tile=make('span','ad35-h-metric');tile.append(make('small',null,label),make('strong',null,value==='—'?'Pas de données':value));host.append(tile);}
  function openFull(id){if(typeof root.openEditSession==='function')root.openEditSession(id);else alert('Fiche d’activité indisponible sur ce navigateur.');}
  function shareable(s){return window.DopamineSourceIsolation?.personal?.(s)===true && String(s?.source||'').toLowerCase()!=='strava';}
  async function openShare(s){if(!shareable(s)){alert('Les données Strava ou de provenance non vérifiée ne peuvent pas alimenter le Fil Dopamine. Utilise une activité Garmin originale ou une séance personnelle autorisée.');return;}
@@ -37924,15 +37994,16 @@ window.hist989={distanceKm,durationMinutes,bpm,weather,terrain,route,miniMap, ou
    else alert('Ouvre « Mes publications » pour choisir la sortie et confirmer le partage. Elle doit d’abord être enregistrée et autorisée par les règles du Fil.');
   }catch(_){alert('Le Fil Dopamine ne peut pas être ouvert pour cette séance actuellement.');}
  }
- function displayRow(old,s){const id=String(s.id),sport=family(s),[color,icon]=sportStyle[sport]||sportStyle.autres;const row=make('article','ad35-history-row');row.dataset.sessionId=id;row.style.setProperty('--ad35-sport',color);row.title='Double-clique pour consulter la fiche complète';
-  const context=make('div','ad35-h-context');const badge=make('span','ad35-h-dot');badge.append(ico(icon));const when=make('div','ad35-h-when');const day=String(s.date||'Date non renseignée').slice(0,10);when.append(make('span',null,day),make('span','ad35-h-time',clock(s)));const environs=make('div','ad35-h-icons');for(const [kind,x] of [['terrain',terrain(s)],['weather',weather(s)]]){if(!x)continue;const i=ico(x[0]);i.classList.add('ad43-h-'+kind);i.title=x[1];i.setAttribute('aria-label',x[1]);environs.append(i);}when.append(environs);context.append(badge,when);
-  const title=make('div','ad35-h-title');const name=make('button','ad35-h-name',s.title||'Séance '+sport);name.type='button';name.title=String(s.title||'Séance')+' — Ouvrir la fiche complète';name.addEventListener('click',e=>{e.stopPropagation();openFull(id);});title.append(name);const srcLabel=labelSource(s);if(srcLabel)title.append(make('span','ad35-h-source',srcLabel));if(srcLabel==='Strava'){const note=make('span','ad974-no-share','Données Strava non partageables');note.title='Seules les activités personnelles autorisées peuvent être publiées sur le Fil Dopamine.';title.append(note);} if(historyFilter==='incomplete')for(const [field,key] of fields36(s)){const b=make('button','open31',field);b.type='button';b.onclick=e=>{e.stopPropagation();jump36(s,key,()=>openFull(id))};title.append(b)}
-  const metrics=make('div','ad35-h-metrics');addMetric(metrics,'Temps',elapsed(s));const dist=distanceKm(s);addMetric(metrics,'Distance',dist===null?'—':dist.toLocaleString('fr-FR',{maximumFractionDigits:2})+' km');const elev=elevation(s);addMetric(metrics,'D+',elev===null?'—':Math.round(elev)+' m');const min=durationMinutes(s);let pace='—';if(dist>0&&min>0){if(['course','marche','natation'].includes(sport)){const sec=Math.round(min*60/(sport==='natation'?dist*10:dist));pace=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')+(sport==='natation'?'/100 m':'/km');}else pace=(dist*60/min).toLocaleString('fr-FR',{maximumFractionDigits:1})+' km/h';}addMetric(metrics,(['course','marche','natation'].includes(sport)?'Allure':'Vitesse'),pace);const hr=bpm(s);addMetric(metrics,'BPM moy.',hr===null?'—':Math.round(hr)+' bpm');const routeSvg=window.zw51?.is(s)?zw51.mini59(s):miniMap(s,color);if(routeSvg)metrics.append(routeSvg);
+ function displayRow(old,s){const id=String(s.id),sport=s.private57?s.sport:family(s),[color,icon]=sportStyle[sport]||sportStyle.autres;const row=make('article','ad35-history-row');row.dataset.sessionId=id;row.style.setProperty('--ad35-sport',color);row.title='Double-clique pour consulter la fiche complète';
+  const open74=()=>s.private57?window.open57(id):openFull(id);const context=make('div','ad35-h-context');const badge=make('span','ad35-h-dot');badge.append(ico(icon));const when=make('div','ad35-h-when');const day=String(s.date||'Date non renseignée').slice(0,10);when.append(make('span',null,day),make('span','ad35-h-time',clock(s)));const environs=make('div','ad35-h-icons');for(const [kind,x] of [['terrain',terrain(s)],['weather',weather(s)]]){if(!x)continue;const i=ico(x[0]);i.classList.add('ad43-h-'+kind);i.title=x[1];i.setAttribute('aria-label',x[1]);environs.append(i);}when.append(environs);context.append(badge,when);
+  const title=make('div','ad35-h-title');const name=make('button','ad35-h-name',s.title||'Séance '+sport);name.type='button';name.title=String(s.title||'Séance')+' — Ouvrir la fiche complète';name.addEventListener('click',e=>{e.stopPropagation();open74();});title.append(name);const srcLabel=s.private57?'Strava · privé':labelSource(s);if(srcLabel)title.append(make('span','ad35-h-source',srcLabel));if(srcLabel==='Strava'){const note=make('span','ad974-no-share','Données Strava non partageables');note.title='Seules les activités personnelles autorisées peuvent être publiées sur le Fil Dopamine.';title.append(note);} if(s.private57&&s.xp!=null)title.append(make('span','ad35-h-source',' · '+s.xp+' XP'));if(historyFilter==='incomplete')for(const [field,key] of fields36(s)){const b=make('button','open31',field);b.type='button';b.onclick=e=>{e.stopPropagation();s.private57?open74():jump36(s,key,()=>open74())};title.append(b)}
+  const metrics=make('div','ad35-h-metrics');addMetric(metrics,'Temps',elapsed(s));const dist=distanceKm(s);addMetric(metrics,'Distance',dist===null?'—':dist.toLocaleString('fr-FR',{maximumFractionDigits:2})+' km');const elev=elevation(s);addMetric(metrics,'D+',elev===null?'—':Math.round(elev)+' m');const min=durationMinutes(s);let pace='—';if(dist>0&&min>0){if(['course','natation'].includes(sport)){const sec=Math.round(min*60/(sport==='natation'?dist*10:dist));pace=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')+(sport==='natation'?'/100 m':'/km');}else pace=(dist*60/min).toLocaleString('fr-FR',{maximumFractionDigits:1})+' km/h';}addMetric(metrics,(['course','natation'].includes(sport)?'Allure':'Vitesse'),pace);const hr=bpm(s)>=25?bpm(s):null;addMetric(metrics,'BPM moy.',hr===null?'—':Math.round(hr)+' bpm');const routeSvg=s.private57?null:window.zw51?.is(s)?zw51.mini59(s):miniMap(s,color);if(routeSvg)metrics.append(routeSvg);
   const actions=make('div','ad35-h-actions');function btn(css,iconname,lab,handler){const b=make('button',css);b.type='button';b.title=lab;b.setAttribute('aria-label',lab);b.append(ico(iconname));b.addEventListener('click',e=>{e.stopPropagation();handler();});actions.append(b);return b;}
-  btn('ad35-edit','fa-pen','Modifier cette séance',()=>openFull(id));const share=btn('ad35-share','fa-share-nodes','Partager volontairement sur le Fil Dopamine',()=>openShare(s));if(!shareable(s)){share.remove();if(labelSource(s)!=='Strava'){const info=make('span','ad974-no-share',window.dopaminePersonalOrigin?.(s)==='strava'?'Source Strava liée':'Origine à vérifier');info.title='Vérifie la source et le fichier original avant de partager';title.append(info);}}
+  btn('ad35-edit','fa-pen','Modifier cette séance',()=>open74());if(!s.private57){const share=btn('ad35-share','fa-share-nodes','Partager volontairement sur le Fil Dopamine',()=>openShare(s));if(!shareable(s)){share.remove();if(labelSource(s)!=='Strava'){const info=make('span','ad974-no-share',window.dopaminePersonalOrigin?.(s)==='strava'?'Source Strava liée':'Origine à vérifier');info.title='Vérifie la source et le fichier original avant de partager';title.append(info);}}
   btn('ad35-delete','fa-trash','Supprimer cette séance (confirmation demandée)',()=>{if(typeof root.deleteSession==='function')root.deleteSession(id);});
-  row.append(context,title,metrics,actions);row.addEventListener('dblclick',e=>{if(e.target.closest('button'))return;openFull(id);});return row;
+  }row.append(context,title,metrics,actions);row.addEventListener('dblclick',e=>{if(e.target.closest('button'))return;open74();});return row;
  }
+ window.historyRow74=displayRow;
  function enhanceHistory(){const host=$('history-list-container');if(!host)return;const data=(typeof appData!=='undefined'&&appData?.sessionsHistory)||root.appData?.sessionsHistory||[];if(!Array.isArray(data))return;for(const old of [...host.children]){if(!old.matches?.('.history-card[data-session-id]'))continue;const s=data.find(v=>v&&String(v.id)===old.dataset.sessionId);if(s){try{old.replaceWith(displayRow(old,s));}catch(error){console.warn('Ligne historique conservée:',error);}}}}
  function mount(){home();alignStats();if(typeof root.renderHistory==='function'){const original=root.renderHistory;if(!original.__ad35){const wrapper=function(...args){const result=original.apply(this,args);enhanceHistory();if(homeReady&&checkAccount())renderCards();updateStatVisibility();return result;};wrapper.__ad35=true;root.renderHistory=wrapper;}}enhanceHistory();}
  root.DopamineUiV935=Object.freeze({mount,renderCards,enhanceHistory,updateStatVisibility});
@@ -41051,9 +41122,9 @@ window.gps996=s=>window.personal996(s)?points(s):[];
  function metricsFor(post,local){const e=state.extra.get(String(post.id));const saved=e&&typeof e.metrics==='object'&&e.metrics!==null?e.metrics:{};return {display:Object.keys(saved).length?saved:(local?sessionValues(local):{}),preview:!Object.keys(saved).length&&!!local,photos:Array.isArray(e?.photos)?e.photos:[]};}
  function metricItems(post,met){const s=clean(post.sport).toLowerCase(),items=[];const km=distanceKm(post.distance),sec=durationSec(post.duration);const push=(label,value)=>{if(value!==undefined&&value!==null&&String(value).trim())items.push({label,value:String(value)});};
   if(km!=null)push('Distance',distance985(km));if(sec)push('Dur\u00e9e',clock984(sec));if(s!=='natation'&&post.elevation_m!=null&&post.elevation_m!==''&&num(post.elevation_m)!=null&&Number(post.elevation_m)>=0)push('D\u00e9nivel\u00e9 +',fmt(Math.round(num(post.elevation_m)))+' m');
-  if(['course','marche','natation'].includes(s))push('Allure moyenne',formatPace(sec,km,s));
-  else if(['velo','competition'].includes(s)&&sec&&km)push('Vitesse moyenne',fmt(km*3600/sec,1)+' km/h');
-  if(num(met.avg_hr)>0)push('FC moyenne',fmt(Math.round(num(met.avg_hr)))+' bpm');
+  if(['course','natation'].includes(s))push('Allure moyenne',formatPace(sec,km,s));
+  else if(['marche','velo','competition'].includes(s)&&sec&&km)push('Vitesse moyenne',fmt(km*3600/sec,1)+' km/h');
+  if(num(met.avg_hr)>=25&&num(met.avg_hr)<=250)push('FC moyenne',fmt(Math.round(num(met.avg_hr)))+' bpm');
   if(num(met.calories)!=null)push('Calories',fmt(Math.round(num(met.calories)))+' kcal');
   if(num(met.cadence)>0)push('Cadence',fmt(Math.round(num(met.cadence)))+(s==='velo'?' tr/min':s==='natation'?' mouv/min':' pas/min'));
   if(num(met.power)>0)push('Puissance',fmt(Math.round(num(met.power)))+' W');
@@ -49643,12 +49714,14 @@ window.Fil69=(()=>{
    try{
     const reply=await request(owner,x.id,x);
     if(!reply?.publie||reply.id!==x.id||reply.owner!==owner)throw Error();
-    status.textContent='Publiée';btn.remove();
+    const checked=await request(owner,x.id);
+    if(checked?.id!==x.id||checked?.etat!=='Publiée')throw Error();
+    status.textContent='Publiée · vérifiée dans le Fil';btn.remove();
     Promise.allSettled([Promise.resolve().then(()=>window.DopaminePublicationMarkersV973?.refresh(true)),Promise.resolve().then(()=>window.refreshDopamineFeed?.())]);
    }catch{
     if(owner===S.owner()){
      status.textContent='Publication non confirmée. Relis le contrôle avant de réessayer.';
-     try{const current=await request(owner,x.id);if(current&&block.isConnected){block.remove();row(host,current,owner,compact)}}catch{}
+     try{const current=await request(owner,x.id);if(current&&block.isConnected){status.textContent=current.etat==='Publiée'?'Publiée · vérifiée dans le Fil':'Publication non confirmée · '+current.etat;if(!current.autorise)btn.remove();else btn.disabled=false}}catch{}
     }
    }finally{pending.delete(key)}
   }
@@ -49884,7 +49957,9 @@ window.open64=a=>{
   if(key==='activityType')window.syncActivityTypeOptionsBySport(entry.sport,scope,'');
   if(key==='terrain')syncTerrainOptionsBySport(entry.sport,'',scope);
   for(const o of source.options)if(o.value)o.value=o.textContent.trim();
-  choice.replaceChildren(...source.children);choice.value='';
+  choice.replaceChildren(...source.children);
+  if(![...choice.options].some(o=>o.value===''))choice.prepend(new Option('Non renseigné',''));
+  choice.value='';
  }
  const setField=(f,v)=>{if(f.tagName==='SELECT'&&v&&![...f.options].some(o=>o.value===v))f.add(new Option(v,v));f.value=v};
  let busy70=true;
@@ -49901,7 +49976,7 @@ window.open64=a=>{
  $('.reset66').onclick=()=>{rate('');changed.add('rpe');dirty=true;save.disabled=false};
  function stats(box,pairs){
   const grid=el('div',box);grid.className='grid65';
-  for(const [k,v] of pairs){const cell=el('div',grid);el('small',cell,k);el('b',cell,v??'—')}
+  for(const [k,v] of pairs){const cell=el('div',grid);el('small',cell,k);el('b',cell,v==null||v==='—'||v===''?'Pas de données':v)}
  }
  let rev=null,notes={},current,tab='apercu',mapBox,loaded=false;
  let extra67={photos:[],friends:[]},working67=false;
@@ -49968,8 +50043,8 @@ window.open64=a=>{
    const {data,error}=await ctx.client.rpc('ad67_notes',{p_owner:ctx.owner,p_id:id,p_rev:rev,p_notes:write?patch:null,p_extra:write?extra67:null});
    S.assert(ctx);if(!d.isConnected)return;
    if(error||data?.owner!==ctx.owner||data.id!==id)throw Error();
-   rev=data.rev;notes=data.notes;extra67=data.extra||{photos:[],friends:[]};paint67();
-   for(const f of form.elements)if(f.name&&f.name!=='rpe')setField(f,notes[f.name]??entry[f.name]??'');rate(notes.rpe??entry.rpe??'');
+   notes74.record(ctx.owner,id,data);if(write)notes74.paint();rev=data.rev;notes=data.notes;extra67=data.extra||{photos:[],friends:[]};paint67();
+   for(const f of form.elements)if(f.name&&f.name!=='rpe')setField(f,notes[f.name]??(f.name==='activityType'?'':entry[f.name]??''));rate(notes.rpe??entry.rpe??'');
    changed.clear();dirty=false;lock(false);context70();
    if(write)document.getElementById('ad32-session-detail')?.notes70?.(ctx.owner,id,notes);
    msg.textContent=write?'Saisies enregistrées dans Dopamine':'';
@@ -49981,9 +50056,9 @@ window.open64=a=>{
  function place(){if(mapBox){mapBox.querySelector('h4').textContent=current.virtual?(mapBox.querySelector('polyline')?'Parcours virtuel':'Séance en intérieur'):tab==='allure'?'Carte & flux GPS':'Parcours GPS';$('[data-p="'+(tab==='allure'?'allure':'apercu')+'"] .place65').append(mapBox)}}
  const chrono=n=>{if(!Number.isFinite(n)||n<0)return '—';const v=Math.round(n),pad=x=>String(x).padStart(2,'0');return (v>=3600?Math.floor(v/3600)+':'+pad(Math.floor(v/60)%60):Math.floor(v/60))+':'+pad(v%60)};
  const run=['course','marche'].includes(entry.sport),swim=entry.sport==='natation',scale=swim?100:1000;
- const pace=run||swim;
+ const walk=entry.sport==='marche',pace=entry.sport==='course'||swim;
  const speed=v=>Number.isFinite(v)&&v>0?pace?chrono(scale/v):(3.6*v).toFixed(1).replace('.',','):'—';
- const speedUnit=swim?'/100 m':run?'/km':'km/h';
+ const speedUnit=swim?'/100 m':pace?'/km':'km/h';
  async function read66(opts){
   const auth=await S.ensureAuth(ctx);S.requireAuth(ctx,auth);
   const res=await S.stravaFetch(ctx,'https://www.strava.com/api/v3/activities/'+id,auth,opts);
@@ -50064,12 +50139,12 @@ window.open64=a=>{
   target.textContent='Lecture des mesures…';
   const data=await streams(),s=data?.series;if(!target.isConnected)return;
   target.replaceChildren();
-  if(!s?.time){el('p',target,'Relevés détaillés indisponibles.');return}
+  if(!s?.time){el('p',target,'Pas de données');return}
   el('h3',target,s.time.length.toLocaleString('fr-FR')+' relevés horodatés · Strava');
   const metrics=[];
   for(const [key,label,unit] of [['heartrate','Fréquence cardiaque','bpm'],['cadence','Cadence',run?'pas/min':'tr/min'],['watts',data.estimated?'Puissance estimée':'Puissance','W'],['altitude','Altitude','m'],['temp','Température','°C'],['velocity_smooth','Vitesse','km/h']]){
-    const v=(s[key]||[]).filter(Number.isFinite).map(x=>key==='cadence'&&run&&x>0&&x<125?x*2:key==='velocity_smooth'?x*3.6:x);
-    if(v.length)metrics.push([label+' · '+v.length.toLocaleString('fr-FR')+' mesures',current.fmt(Math.min(...v),1)+' – '+current.fmt(Math.max(...v),1)+' '+unit])
+    const v=(s[key]||[]).filter(x=>Number.isFinite(x)&&(key!=='heartrate'||x>=25&&x<=250)).map(x=>key==='cadence'&&run&&x>0&&x<125?x*2:key==='velocity_smooth'?x*3.6:x);
+    if(!v.length)metrics.push([label,'Pas de données']);else metrics.push([label+' · '+v.length.toLocaleString('fr-FR')+' mesures',current.fmt(Math.min(...v),1)+' – '+current.fmt(Math.max(...v),1)+' '+unit])
   }
   stats(target,metrics);el('small',target,'Minimum et maximum des relevés disponibles, arrêts compris.')
  }
@@ -50079,8 +50154,8 @@ window.open64=a=>{
   const s=data.series;el('h3',target,'Courbes d’évolution et moyennes');
   const switches=el('div',target);switches.className='switch70';
   for(const [key,name,color] of [['velocity_smooth',pace?'Allure '+speedUnit:'Vitesse km/h','#43dc91'],['heartrate','Fréquence cardiaque · bpm','#fb7185'],['cadence',run?'Cadence · pas/min':'Cadence · tr/min','#b498ff'],['watts',(data.estimated?'Puissance estimée':'Puissance')+' · W','#60a5fa'],['altitude','Altitude · m','#fed97c'],['temp','Température · °C','#fd9843']]){
-   if(!s[key])continue;
-   const values=s[key].map(v=>!Number.isFinite(v)?null:key==='velocity_smooth'&&(v<=0||run&&(v<0.4||v>15)||swim&&(v<0.1||v>5))?null:key==='cadence'&&run&&v<125?v*2:v);
+   if(!s[key]||walk&&key==='altitude')continue;
+   const values=s[key].map(v=>!Number.isFinite(v)||key==='heartrate'&&(v<25||v>250)?null:key==='velocity_smooth'&&(v<=0||run&&(v<0.4||v>15)||swim&&(v<0.1||v>5))?null:key==='cadence'&&run&&v<125?v*2:v);
    const before=target.lastChild;
    chart(target,values,s.time,name,color,key==='velocity_smooth'?speed:x=>x.toLocaleString('fr-FR',{maximumFractionDigits:1}));
    const panel=target.lastChild;if(panel===before)continue;
@@ -50089,8 +50164,8 @@ window.open64=a=>{
    const points=values.filter(Number.isFinite),avg=points.reduce((a,b)=>a+b,0)/points.length;
    el('small',panel,' · Moyenne des relevés '+(key==='velocity_smooth'?speed(avg):avg.toLocaleString('fr-FR',{maximumFractionDigits:1})))
   }
-  if(!target.querySelector('details'))target.textContent='Aucune courbe exploitable.';
-  else if(run&&s.velocity_smooth)el('small',target,'Allure affichée entre 0,4 et 15 m/s. Arrêts et vitesses hors plage exclus du graphique.');
+  if(!target.querySelector('details'))target.textContent='Pas de données';
+  else if(!walk&&run&&s.velocity_smooth)el('small',target,'Allure affichée entre 0,4 et 15 m/s. Arrêts et vitesses hors plage exclus du graphique.');
  }
  async function zones(){
   if(loaded)return;loaded=true;
@@ -50098,20 +50173,20 @@ window.open64=a=>{
   try{
    const [data,raw]=await Promise.all([read66({zones65:true}).catch(()=>null),streams()]);
    if(!d.isConnected)return;
-   box.replaceChildren();el('h3',box,'Zones cardiaques, puissance et allures');
+   box.replaceChildren();el('h3',box,walk?'Zones de marche':'Zones cardiaques, puissance et allures');
    const pair=el('div',box);pair.className='v927-zones-grid';
    const groups=new Map();
-   const list=[...(data?.zones||[])],stream=raw?.series;
+   const list=[...(data?.zones||[])].filter(z=>!walk||z.type!=='pace'),stream=raw?.series;
    if(stream?.heartrate&&!list.some(z=>z.type==='heartrate'&&z.buckets.some(b=>b.time>0))){
     const buckets=[1,120,140,160,180].map((min,i)=>({min,max:[119,139,159,179,-1][i],time:0}));
     for(let i=1;i<stream.time.length;i++){
      const dt=stream.time[i]-stream.time[i-1],v=stream.heartrate[i-1];
-     if(dt>0&&dt<=15&&Number.isFinite(v)&&v>=1&&v<=250)buckets.findLast(b=>v>=b.min).time+=dt
+     if(dt>0&&dt<=15&&Number.isFinite(v)&&v>=25&&v<=250)buckets.findLast(b=>v>=b.min).time+=dt
     }
     list.push({type:'heartrate',buckets,derived:true})
    }
    if(stream?.velocity_smooth&&!list.some(z=>['speed','pace'].includes(z.type)&&z.buckets.some(b=>b.time>0))&&(run||swim||entry.sport==='velo')){
-    const edges=run?[0,1000/420,1000/360,1000/300,1000/240]:swim?[0,100/180,100/150,100/120,100/90]:[0,15/3.6,20/3.6,25/3.6,30/3.6,35/3.6];
+    const edges=walk?[0,3/3.6,4/3.6,5/3.6,6/3.6,7/3.6]:run?[0,1000/420,1000/360,1000/300,1000/240]:swim?[0,100/180,100/150,100/120,100/90]:[0,15/3.6,20/3.6,25/3.6,30/3.6,35/3.6];
     const buckets=edges.map((min,i)=>({min,max:edges[i+1]??-1,time:0}));
     for(let i=1;i<stream.time.length;i++){
      const dt=stream.time[i]-stream.time[i-1],v=stream.velocity_smooth[i-1];
@@ -50146,25 +50221,42 @@ window.open64=a=>{
     if(c)groups.set('cadence',c)
    }
    const guide=el('aside',pair);guide.className='guide66';el('h3',guide,'Coach IA · Zones');el('span',guide,'Pour analyser tes zones, complète la séance avec le fichier original. Les mesures de l’API Strava restent hors du Coach.');
+   for(const [k,label] of [['hr','Fréquence cardiaque'],['pace',pace?'Allure':'Vitesse'],['power','Puissance'],['cadence','Cadence']]){
+    if(groups.has(k))continue;
+    const c=el('section',pair);c.className='dng-zone';c.dataset.zoneType=k;el('h4',c,label);el('p',c,'Pas de données');groups.set(k,c)
+   }
    zoneUI66.arrange70(pair,groups,guide);
-   if(!data&&!groups.size)throw Error();
+   if(!data&&!raw)throw Error();
    if(!data)el('p',box,'Zones Strava indisponibles. Seules les séries reçues sont affichées.');
    if(!groups.size)el('p',box,'Aucune zone transmise pour cette activité.')
   }catch{loaded=false;el('button',box,'Réessayer la lecture des zones').onclick=zones}
  }
  for(const source of document.querySelectorAll('.ad-tabs .ad-tab[data-tab]')){
   const key=source.dataset.tab,panel=$('[data-p="'+key+'"]');if(!panel||panel.bound65)continue;panel.bound65=true;
-  const b=el('button',$('.tabs65'),source.textContent.trim());b.dataset.section70=key;b.setAttribute('aria-pressed',String(key===tab));
+  const b=el('button',$('.tabs65'),source.textContent.trim());if(key==='allure'&&walk)b.textContent='Analyse vitesse';b.dataset.section70=key;b.setAttribute('aria-pressed',String(key===tab));
   b.onclick=()=>{tab=key;for(const p of d.querySelectorAll('[data-p]'))p.hidden=p!==panel;
    for(const n of $('.tabs65').children)n.setAttribute('aria-pressed',String(n===b));place();d.scrollTop=0;if(key==='efforts')efforts70();if(key==='zones')zones();if(key==='allure')series66();if(key==='technique')details67()}
  }
  d.fill65=model=>{
-  current=model;context70();const {view,first,live,metrics,extras,gps,virtual,clock,fmt}=model;
+  current=model;context70();if(walk){const heading=$('[data-p=allure] .guide66 h3');if(heading)heading.textContent='Coach IA · Analyse vitesse'}const {view,first,live,metrics,extras,gps,virtual,clock,fmt}=model;
   const unit=(n,u='',p=0)=>Number.isFinite(n)?fmt(n,p)+u:'—',time=n=>Number.isFinite(n)?clock(n):'—';
   updateTitle();stamp.textContent='📅 '+(view.date||'—')+'    🕒 '+String(view.time||'—').slice(0,5);
   $('.discipline66').value=view.sport==='course'?'Course à pied':extras.querySelector('p')?.textContent.split(' · ')[1]||view.sport;
   const env=$('.env66');env.replaceChildren();const gain=first('total_elevation_gain','elevationM');
   env.hidden=true;
+  if(!virtual){
+   const sport=String(first('sport_type','stravaSportType')||'');
+   const examples=[['terrain',first('terrain','surface')||(/GravelRide/i.test(sport)?'Gravel':/TrailRun/i.test(sport)?'Trail':/MountainBikeRide/i.test(sport)?'VTT':'')],['weather',first('weather','weatherCondition')]];
+   for(const [key,val] of examples){
+    const select=form.elements.namedItem(key);
+    if(!val||select.value||typeof val!=='string'||select.disabled||val.length>70)continue;
+    const match=[...select.options].find(o=>o.value&&o.textContent.toLowerCase().includes(val.toLowerCase()));
+    if(!match)continue;
+    env.hidden=false;
+    const accept=el('button',env,(key==='terrain'?'Terrain proposé · ':'Météo proposée · ')+match.textContent);
+    accept.type='button';accept.onclick=()=>{if(!select.disabled&&!select.value){select.value=match.value;select.dispatchEvent(new Event('change',{bubbles:true}));select.dispatchEvent(new Event('input',{bubbles:true}))}accept.remove()};
+   }
+  }
   mapBox=gps;place();const photo=extras.querySelector('img[role=button]'),box=$('.source65');box.replaceChildren();
   if(first('description')&&first('description')!==form.elements.comment.value)el('p',box,first('description'));if(photo)box.append(photo);
   for(const node of extras.querySelectorAll('p'))if(/Historique enregistré|XP personnels|Compétition/.test(node.textContent))box.append(node);
@@ -50185,23 +50277,23 @@ window.open64=a=>{
    if(label)el('h4',parent,label);
    const t=el('table',parent),head=el('tr',t);
    const has=k=>rows.some(r=>Number.isFinite(r[k])),gain=has('total_elevation_gain');
-   const columns=record?['Distance','Temps',pace?'Allure':'Vitesse']:['Repère','Temps',pace?'Allure':'km/h',...(pace?['km/h']:[]),gain?'D+ m':'Δ alt. m','FC bpm','Cad.','Puiss. W'];
+   const columns=record?['Distance','Temps',pace?'Allure':'Vitesse']:['Repère','Temps',pace?'Allure':'km/h',...(pace?['km/h']:[]),...(walk&&!gain?[]:[gain?'D+ m':'Δ alt. m']),'FC bpm','Cad.','Puiss. W'];
    for(const h of columns)el('th',head,h);
    rows.forEach((r,i)=>{
     const tr=el('tr',t),v=r.moving_time>0?r.distance/r.moving_time:r.average_speed;
     const dist=r.distance<1000?unit(r.distance,' m'):unit(r.distance/1000,' km',3);
     const cad=r.average_cadence,avg=run&&cad>0&&cad<125?cad*2:cad;
     const cells=[record?dist+(r.derived?" *":""):(label==='Tours'?'T '+(i+1)+' · '+dist:Number.isFinite(r.distance)&&Math.abs(r.distance-1000)<=10?'Km '+(i+1):'Fraction '+(i+1)+' · '+dist),chrono(r.moving_time),speed(v)+(record&&v>0?' '+speedUnit:'')];
-    if(!record)cells.push(...(pace?[unit(v*3.6,'',1)]:[]),unit(gain?r.total_elevation_gain:r.elevation_difference),unit(r.average_heartrate),unit(avg),unit(r.average_watts));
-    for(const val of cells)el('td',tr,val);if(!record)tr.firstElementChild.title='Distance mesurée · '+dist
+    if(!record)cells.push(...(pace?[unit(v*3.6,'',1)]:[]),...(walk&&!gain?[]:[unit(gain?r.total_elevation_gain:r.elevation_difference)]),unit(r.average_heartrate>=25&&r.average_heartrate<=250?r.average_heartrate:null),unit(avg),unit(r.average_watts));
+    for(const val of cells)el('td',tr,val==='—'?'Pas de données':val);if(!record)tr.firstElementChild.title='Distance mesurée · '+dist
    })
   }
   const km=first('splits_metric'),laps=first('laps'),best=first('best_efforts');
   table(times,km,'Kilomètres');table(times,laps,'Tours');
-  if(!km?.length&&!laps?.length)el('p',times,'Aucun intermédiaire transmis. Tu peux compléter avec le fichier original.');
+  if(!km?.length&&!laps?.length)el('p',times,'Pas de données');
   graph.hidden=true;
   el('h3',eff,'Meilleurs efforts');model.recordTable=table;if(tab==='efforts')efforts70();
-  el('h3',tech,'Données techniques');stats(tech,[['Sport',first('sport_type')||view.sport],['Appareil',first('device_name')],['Temps écoulé',time(first('elapsed_time'))],['Travail',unit(first('kilojoules'),' kJ')],['Puissance pondérée',unit(first('weighted_average_watts'),' W')],['Tours',laps?.length],['Intermédiaires',km?.length]]);
+  el('h3',tech,'Données techniques');stats(tech,[['Sport',({marche:'Marche',velo:'Vélo',course:'Course à pied',natation:'Natation'})[entry.sport]||first('sport_type')||view.sport],['Distance',pairs[0][1]],['Temps actif',pairs[1][1]],['Temps hors mouvement',first('elapsed_time')>=view.durationMinutes*60?chrono(first('elapsed_time')-view.durationMinutes*60):null],['D+',pairs[5][1]],['Vitesse moyenne',view.durationMinutes>0&&view.distanceKm>0?unit(view.distanceKm*60/view.durationMinutes,' km/h',1):null],['Vitesse maximale',unit(first('max_speed')*3.6,' km/h',1)],['Calories',unit(first('calories'),' kcal')],pairs[3],pairs[4],pairs[6],pairs[7],['Puissance maximale',unit(first('max_watts'),' W')],['Température moyenne',unit(first('average_temp'),' °C',1)],['Appareil',first('device_name')],['Temps écoulé',time(first('elapsed_time'))],['Travail',unit(first('kilojoules'),' kJ')],['Puissance pondérée',unit(first('weighted_average_watts'),' W')],['Tours',laps?.length],['Intermédiaires',km?.length]]);
   el('article',tech).className='measures67';if(tab==='technique')details67();
   el('p',tech,'Les données Strava restent privées et ne sont pas utilisées par le Coach IA. Pour compléter la séance, importe le fichier original puis vérifie le rapprochement.')
  };
@@ -50595,7 +50687,7 @@ function compare(x){
   line('Mesures et trajet',y=>y.st?el('span','Saisies uniquement'):option('Original','mesures',y,main===y,()=>{main=y;for(const k in fields)if(empty(picks[k].v[k]))picks[k]=y;draw()},!included.has(y.r)));
   line('Distance',y=>el('span',y.km?y.km.toFixed(2)+' km':'—'));
   line('Durée source',y=>el('span',y.min?Math.floor(Math.round(y.min*60)/60)+' min '+String(Math.round(y.min*60)%60).padStart(2,'0')+' s':'—'));
-  for(const [k,l] of [['elevationM','D+ (m)'],['averageWatts','Puissance (W)'],['averageBpm','FC (bpm)'],['averageCadence','Cadence']])line(l,y=>el('span',y.s[k]??'—'));
+  for(const [k,l] of [['elevationM','D+ (m)'],['averageWatts','Puissance (W)'],['averageBpm','FC (bpm)'],['averageCadence','Cadence']])line(l,y=>el('span',y.preview73?.[k]??y.s[k]??'—'));
   for(const [k,label] of Object.entries(fields))line(label,y=>option(fmt(k,y.v[k]),k,y,picks[k]===y,()=>{picks[k]=y;summary()},!included.has(y.r)||empty(y.v[k])));
   area.append(grid);summary()
  }
@@ -50622,7 +50714,7 @@ function compare(x){
  }
  actions.append(btn('Valider la fiche finale',commit,'ok'),btn('Garder toutes les sorties séparées',()=>{if(confirm('Ces activités sont distinctes et pourront compter séparément ?'))save({...base,mode:'keep'})}),btn('Plus tard · 24 h',()=>save({...base,mode:'later',until:new Date(Date.now()+86400000).toISOString()})));
  dlg.append(btn('Analyser le lot et régler les automatismes',()=>{list();dlg.querySelector('.options60 button')?.click()}));
- if(g.some(y=>y.st))dlg.append(btn('Relire le titre Strava',()=>titles(x)));
+ if(g.some(y=>y.st))dlg.append(btn('Afficher les mesures Strava',()=>titles(x,draw)));
  dlg.append(btn('Choix recommandés',()=>{recommend();draw()}),area,preview,actions);recommend();
  const prior=g.map(y=>rule(y.s)).find(a=>a?.mode==='merge');
  if(prior){
@@ -50653,27 +50745,27 @@ async function feed(posts,ctx){
  if(!r.error&&Array.isArray(r.data)&&DopamineSourceIsolation.current(ctx)){const hide=new Set(r.data);for(const p of posts)if(hide.has(String(p.id)))p.hidden56=true}
  }catch{}
 }
-async function titles(x){
- const S=DopamineSourceIsolation,ctx=S.capture(),d=dlg;
- const msg=d.querySelector('.msg');d.inert=true;
+async function titles(x,redraw){
+ const S=DopamineSourceIsolation,ctx=S.capture(),d=dlg,msg=d.querySelector('.msg');
+ d.inert=true;
  try{
   const auth=await S.ensureAuth(ctx);S.requireAuth(ctx,auth);
-  const desired=new Set(x.g.filter(y=>y.st).map(y=>y.r));
-  for(let page=1;page<=50;page++){
-   msg.textContent='Lecture privée de Strava · page '+page;
-   const res=await S.stravaFetch(ctx,'https://www.strava.com/api/v3/athlete/activities?per_page=200&page='+page,auth);
+  for(const y of x.g.filter(y=>y.st)){
+   const id=y.r.slice(2);
+   if(!/^\d+$/.test(id))throw Error();
+   msg.textContent='Lecture des mesures…';
+   const res=await S.stravaFetch(ctx,'https://www.strava.com/api/v3/activities/'+id,auth);
    if(!res.ok)throw Error();
-   const batch=await S.readJson(ctx,res);S.requireAuth(ctx,auth);
-   if(!same()||!d.open||!Array.isArray(batch)||batch.some(a=>String(a.athlete?.id_str??a.athlete?.id)!==String(auth.athlete.id)))throw Error();
-   const a=batch.find(a=>desired.has('s:'+(a.id_str??a.id))&&a.name);
-   if(a){
-    const r='s:'+(a.id_str??a.id);live.set(r,String(a.name).slice(0,255));x.g.find(y=>y.r===r).v.title=live.get(r);
-    compare(x);d.querySelector('.msg').textContent='Titre Strava retrouvé. Vérifie ta sélection.';return
+   const a=await S.readJson(ctx,res);S.assert(ctx);S.requireAuth(ctx,auth);
+   if(!same()||!d.open||d!==dlg||!msg.isConnected||String(a.id)!==id||String(a.athlete?.id_str??a.athlete?.id)!==String(auth.athlete.id))throw Error();
+   if(a.name&&!y.v.title){y.v.title=String(a.name).slice(0,255);live.set(y.r,y.v.title)}
+   y.preview73={};
+   for(const [k,v] of Object.entries({elevationM:a.total_elevation_gain,averageBpm:a.average_heartrate,averageWatts:a.average_watts,averageCadence:a.average_cadence})){
+    if(Number.isFinite(v)&&v>=0)y.preview73[k]=v
    }
-   if(!batch.length||batch.every(a=>String(a.start_date_local).slice(0,10)<x.day))break
   }
-  msg.textContent='Titre introuvable. Les saisies affichées restent disponibles.'
- }catch{msg.textContent='Lecture directe indisponible. Vérifie la connexion Strava.'}
+  redraw();msg.textContent='Mesures Strava pour comparaison privée. La puissance peut être estimée. Le fichier original reste la référence.'
+ }catch{msg.textContent='Détails Strava indisponibles. Tes choix sont conservés.'}
  finally{d.inert=false}
 }
 async function tick(){
@@ -50869,5 +50961,25 @@ body :is(#dopamine-session-sheet,.activity64) .v927-zones-grid>.solo70{grid-colu
 #manual71 summary{cursor:pointer;font-weight:bold}
 #manual71 input,#manual71 select{width:100%;margin-top:8px}
 #manual71 [hidden]{display:none!important}
+</style><style id="presentation73">
+#edit-session-modal #dopamine-session-sheet [data-panel=allure] table.ad-table:has(#ad-splits-body){display:table!important;width:100%!important;table-layout:auto!important;border-collapse:collapse}
+#edit-session-modal #dopamine-session-sheet #ad-splits-body tr:nth-child(even){background:rgba(105,165,204,.08)}
+#edit-session-modal #dopamine-session-sheet #ad-splits-body td{padding:8px 4px!important;font-variant-numeric:tabular-nums}
+#edit-session-modal #dopamine-session-sheet [data-panel=allure] table.ad-table th{white-space:normal!important}
+#dopamine-session-sheet [data-slot70=technical]:not(:has(table,section,div,details)){display:none!important}
+dialog.dn-inbox[open] .dn-notification-grid .dn39-pair-list>.dn-card{grid-column:auto!important;width:100%!important;box-sizing:border-box}
+dialog.dn-inbox[open] .dn-notification-grid .dn-card-actions{grid-column:1/-1!important;display:flex;flex-wrap:wrap;width:100%!important}
+dialog.dn-inbox[open] .dn-notification-grid .dn-card-actions button{width:auto!important;min-width:100px!important;white-space:normal!important}
+@media(max-width:760px){dialog.dn-inbox[open] .dn39-pair-list{grid-template-columns:1fr!important;margin:6px}}
+</style><style>
+#dopamine-session-sheet.virtual29 #ad970-activity-segments,#dopamine-session-sheet.virtual29 .ad-card:has(#ad-segments-body){display:none!important}
+.land74{isolation:isolate;position:relative;background:#10293e url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMDAwIiBoZWlnaHQ9IjMwMCIgdmlld0JveD0iMCAwIDEwMDAgMzAwIiBwcmVzZXJ2ZUFzcGVjdFJhdGlvPSJub25lIj48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImEiIHgyPSIwIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzA4MTcyYyIvPjxzdG9wIG9mZnNldD0iLjYyIiBzdG9wLWNvbG9yPSIjMjY2Mzc3Ii8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjZTM4ODUwIi8+PC9saW5lYXJHcmFkaWVudD48cGF0dGVybiBpZD0iYiIgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiBwYXR0ZXJuVW5pdHM9InVzZXJTcGFjZU9uVXNlIj48cGF0aCBkPSJNMzIgMEgwVjMyIiBzdHJva2U9IiM5OWRiZmIiIGZpbGw9Im5vbmUiIG9wYWNpdHk9Ii4xMSIvPjwvcGF0dGVybj48L2RlZnM+PHBhdGggZmlsbD0idXJsKCNhKSIgZD0iTTAgMEgxMDAwVjMwMEgwWiIvPjxjaXJjbGUgZmlsbD0iI2ZmYjE3MyIgY3g9IjgwMiIgY3k9IjE0OCIgcj0iNDQiLz48cGF0aCBmaWxsPSIjMjg1MDY5IiBkPSJNMCAxMTJMMzUgMTQwIDE0NiA1NSAyMTAgMTI1IDIzMSAxMTEgMzcwIDIwNCA1MTEgMTQ0IDY1NyAyMTQgNzMyIDE0NiA3OTcgMTg2IDkxNCA4OSAxMDAwIDE1NVYzMDBIMFoiLz48cGF0aCBmaWxsPSIjYTNjY2Q3IiBvcGFjaXR5PSIuNSIgZD0iTTEwMSA5MEwxNDYgNTUgMTgzIDk1IDE1MCA3OCAxNDUgODggMTM2IDc1Wk04NjkgMTI2TDkxNCA4OSA5NTAgMTE3IDkxNSAxMDQgOTA2IDExMiA4OTggMTA5WiIvPjxwYXRoIGZpbGw9IiMxMzMyNDkiIGQ9Ik0wIDE4NUw5MCAxMzUgMTc1IDIwNiAyNDAgMTY1IDM0MyAyMzEgNDY2IDE5NyA1OTcgMjUwIDcwNiAxOTAgNzYyIDIzMSA5MjMgMTI5IDEwMDAgMTY1VjMwMEgwWiIvPjxwYXRoIGZpbGw9IiMwOTFlMzMiIGQ9Ik0wIDE3MUwxNTUgMjQwIDIyMSAyMjEgMzYwIDI3MyA1MzkgMjQ4IDcwNyAyNzMgODY1IDIyMyAxMDAwIDE5MFYzMDBIMFoiLz48cGF0aCBmaWxsPSJ1cmwoI2IpIiBkPSJNMCAwSDEwMDBWMzAwSDBaIi8+PC9zdmc+) center/100% 100% no-repeat!important}
+.land74>svg{filter:drop-shadow(0 1px 3px #001729)}
+.land74 .power74{position:absolute;right:9px;bottom:9px;background:#071929e8;border:1px solid #6187a2;border-radius:6px;color:#eaf8ff;padding:4px 8px;font-size:.78rem}
+.activity64 .times65 table td{white-space:normal!important;overflow-wrap:anywhere;vertical-align:middle}
+.activity64 .times65 table tr:nth-child(even){background:#233b503d}
+.activity64 .grid65 b{overflow-wrap:anywhere}
+.activity64 .zones65 .dng-zone>p{color:#bbcedf}
+@media(max-width:620px){.activity64 .times65{overflow-x:auto}.activity64 .times65 table{min-width:450px!important}.land74 .power74{font-size:.64rem;top:6px;bottom:auto}}
 </style></body>
 </html>
