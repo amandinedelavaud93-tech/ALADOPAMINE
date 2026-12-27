@@ -157,7 +157,7 @@ document.addEventListener('click',async e=>{
 })();
 </script>
   <style>#notes47 button,#notes47 select{max-width:100%;margin:6px 6px 6px 0;white-space:normal;padding:9px;border-radius:8px;color:white;background:#143047;border:1px solid #47728d}#notes47 button:disabled{opacity:.55}#notes47 label{max-width:100%;overflow-wrap:anywhere;cursor:pointer}#notes47 section{font-size:.84rem;line-height:1.55}#notes47 input{flex-shrink:0;accent-color:#ff932a}#notes47 p{margin:8px 0}</style>
-  <title>À LA DOPAMINE — V10.71 | Fiches d’activité</title>
+  <title>À LA DOPAMINE — V10.72 | Fiches d’activité</title>
 <meta name="dopamine-v973-patch" content="fil-publications-dopamiens-calendar" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22%3E%3Crect width=%22128%22 height=%22128%22 rx=%2224%22 fill=%22%230b1422%22/%3E%3Cpath d=%22M68 13 29 70h27l-5 45 48-65H70z%22 fill=%22%23f97316%22 stroke=%22%23ffd08a%22 stroke-width=%223%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
@@ -5528,6 +5528,37 @@ function live44(){
  catch{source44.live=[];source44.token=null;return []}
 }
 window.addEventListener('ad977-source',()=>{if(mine()&&source44.token&&!live44().length)repaint()});
+// Même historique privé que le bilan. Valider toutes les pages avant de remplacer la vue.
+window.refreshPrivate72=async function(ctx,auth,active){
+ const S=window.DopamineSourceIsolation,year=new Date().getFullYear();
+ const batch=new Map();
+ for(let page=1;page<=200;page++){
+  if(!active())return;
+  S.requireAuth(ctx,auth);
+  const res=await S.stravaFetch(ctx,'https://www.strava.com/api/v3/athlete/activities?per_page=200&page='+page,auth);
+  if(!res.ok)throw Error('Strava indisponible.');
+  const rows=await S.readJson(ctx,res);
+  if(!active())return;
+  S.requireAuth(ctx,auth);
+  if(!Array.isArray(rows))throw Error('Liste indisponible.');
+  for(const a of rows){
+   const id=String(a?.id_str??a?.id);
+   if(String(a?.athlete?.id_str??a?.athlete?.id)!==String(auth.athlete.id)||!/^\d+$/.test(id))throw Error('Compte Strava à vérifier dans le profil.');
+   if(!String(a.start_date_local).startsWith(year+'-'))continue;
+   batch.set(id,{origin45:'Strava en direct',sport:a.sport_type,stravaActivityId:id,startDateLocal:a.start_date_local,distanceKm:a.distance/1000,durationSeconds:a.moving_time});
+  }
+  if(!rows.length||rows.every(a=>Number(String(a.start_date_local).slice(0,4))<year))break;
+  if(page===200)throw Error('Historique incomplet.');
+ }
+ if(!active())return;
+ S.requireAuth(ctx,auth);
+ load44(true);
+ if(!ready46())throw Error('Calendrier indisponible.');
+ const prior=live44().filter(a=>!String(a.startDateLocal).startsWith(year+'-'));
+ source44.token=auth;source44.live=[...batch.values(),...prior];
+ window.career57.refresh();refresh46();window.ad56?.rescan58?.();
+ return batch.size;
+};
 function use44(ctx,remote,local,prive,live,token,available){
  if(uid()!==ctx.owner||!window.DopamineSourceIsolation.current(ctx))return;
  const old=ready46()?source44:null;
@@ -6019,7 +6050,7 @@ addEventListener('pageshow',()=>{if($('nav977'))refresh977()});
       <li><a href="#" onclick="document.getElementById('legal-terms-modal').style.display='flex'">Mentions légales &amp; Confidentialité</a></li><li><a href="privacy.html" target="_blank" rel="noopener noreferrer" style="color:#76cfff">Confidentialité FR / EN</a></li><li><a href="garmin-faq.html" target="_blank" rel="noopener noreferrer">FAQ Garmin</a></li>
       <li><a href="#" onclick="alert('Contact')">Contact</a></li>
     </ul>
-    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Version V10.71 · 27/12/2026 · Fiches d’activité</span></div>
+    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Version V10.72 · 27/12/2026 · Synchronisation</span></div>
   </div>
 
   <!-- MODALE MENTIONS LÉGALES & POLITIQUE DE CONFIDENTIALITÉ -->
@@ -11346,7 +11377,7 @@ if (adSaveBtn) {
     }
     window.openEditSession = openEditSession;
 
-async function loadStravaActivityDetails(){const host=document.getElementById('edit-session-strava-details-content');if(host)host.textContent='Utilise Synchroniser → Consulter Strava pour la lecture privée.';return {available:false}}
+async function loadStravaActivityDetails(){const host=document.getElementById('edit-session-strava-details-content');if(host)host.textContent='Ouvre Mes activités Strava dans ton profil.';return {available:false}}
 function populateDopamineSheetDetails(session) {
       window.DopamineSourceLabels?.mountSheet(session);
       window.DopamineActivitySegments?.mountSheet?.(session);
@@ -18051,43 +18082,25 @@ cardError(status,'Aperçu indisponible. Vérifie avec l’auteur que cette séan
     const heading = el('header', '', 'dn89-head');
     heading.append(el('h3', 'Synchroniser mes activités'), button('Fermer', () => dialog.close(), 'dn89-close'));
     dialog.append(heading);
-    dialog.append(el('p', 'Choisis la source : une synchronisation Strava n’est pas une connexion Garmin.', 'dn89-muted'));
-    const status = el('p', '', 'dn-sync-status'); status.setAttribute('role', 'status');
-    const strava = el('section', '', 'dn-sync-source');
-    strava.append(el('strong', 'Strava · connexion sécurisée'), el('p', 'Lecture privée, sans copie dans le calendrier. Les anciennes activités liées sont isolées. Pour tes bilans, importe les originaux depuis ton appareil.', 'dn89-muted'));
-    const stravaButton = button('Consulter Strava', async () => {
-      if (state.syncBusy) return;
-      await syncActivities(status);
+    const status=el('p','','dn-sync-status');
+    status.setAttribute('role','status');
+    const actions=el('section','','dn-sync-source');
+    const update=button('Synchroniser avec Strava',async()=>{
+      if(state.syncBusy)return;
+      update.disabled=true;
+      try{await syncActivities(status)}finally{update.disabled=false}
     });
-    const reconnectButton = button('Connecter / reconnecter Strava', async () => {
-      status.textContent = 'Ouverture de la connexion Strava sécurisée…';
-      try { await window.DopamineSourceIsolation.beginConnection('Strava'); }
-      catch (error) { status.textContent = error?.message || 'Connexion indisponible : vérifie /api/strava/start.'; }
+    const files=button('Importer des fichiers originaux',()=>{
+      if(!window.openDopamineDirectImport){status.textContent='Import momentanément indisponible.';return}
+      dialog.close();window.openDopamineDirectImport();
     });
-    const checkButton = button('Vérifier la connexion', async () => {
-      status.textContent = 'Vérification de la connexion côté serveur…';
-      try {
-        const S = window.DopamineSourceIsolation;
-        const auth = await S.ensureAuth(S.capture(), { force: true });
-        status.textContent = auth?.serverManaged ? 'Strava connecté. Tu peux consulter tes activités en privé.' : 'Strava non connecté à ce compte. Clique sur Connecter / reconnecter Strava.';
-      } catch (error) { status.textContent = error?.message || 'Connexion Strava non disponible.'; }
+    const personal=button('Garmin personnel · phase de test',()=>{
+      if(!window.DopamineGarminPersonalPreview?.open){status.textContent='Test Garmin indisponible.';return}
+      dialog.close();window.DopamineGarminPersonalPreview.open();
     });
-    strava.append(stravaButton, reconnectButton, checkButton);
-    const garmin = el('section', '', 'dn-sync-source');
-    garmin.append(el('strong', 'Fichiers personnels · FIT / GPX / TCX'), el('p', 'Garmin, Polar, COROS, Wahoo et autres appareils compatibles. Utilise le fichier de ton appareil ou du fabricant, sans passer par Strava.', 'dn89-muted'));
-    const connector = window.DopamineGarminConnector;
-    if (connector && typeof connector.sync === 'function') {
-      garmin.append(button('Synchroniser Garmin', async () => {
-        if (state.syncBusy) return;
-        status.textContent = 'Vérification de la connexion Garmin…';
-        try { const result = await connector.sync(); status.textContent = result?.message || 'Requête Garmin terminée ; vérifie les activités importées.'; }
-        catch (error) { status.textContent = error?.message || 'Connexion Garmin indisponible.'; }
-      }));
-    }
-    if (window.DopamineGarminPersonalPreview?.open) garmin.append(button('Consulter mon Garmin personnel (test)', () => { dialog.close(); window.DopamineGarminPersonalPreview.open(); }));
-    if (typeof window.openDopamineDirectImport === 'function') garmin.append(button('Importer un fichier original', () => { dialog.close(); window.openDopamineDirectImport(); }));
-    else garmin.append(el('p', 'Importateur de fichiers non disponible.', 'dn89-muted'));
-    dialog.append(strava, garmin, status);
+    actions.append(update,files,personal);
+    dialog.append(actions,status);
+    dialog.addEventListener('cancel',()=>status.textContent='');
     dialog.addEventListener('close', () => { dialog.remove(); if (syncDialog === dialog) syncDialog = null; sync.focus({preventScroll:true}); });
     document.body.append(dialog); syncDialog = dialog; dialog.showModal();
   }
@@ -18103,14 +18116,16 @@ cardError(status,'Aperçu indisponible. Vérifie avec l’auteur que cette séan
     };
     try {
       const S = window.DopamineSourceIsolation;
-      const auth = await S.ensureAuth(S.capture(), { force: true });
-      if (!auth?.serverManaged) {
-        report('Strava n’est pas encore connecté à ce compte. Utilise « Connecter / reconnecter Strava » puis relance la synchronisation.');
-        return;
-      }
-      report('Synchronisation Strava en cours…');
-      await syncStravaActivities(auth,true);
-      report('Vue privée Strava ouverte. Aucune séance ajoutée.');
+      const ctx=S.capture();
+      const active=()=>statusElement.closest('dialog')?.open&&S.current(ctx);
+      report('Actualisation de Strava…');
+      await S.verify(ctx);
+      if(!active())return;
+      const auth=await S.ensureAuth(ctx);
+      if(!active())return;
+      if(!auth?.serverManaged){report('Connecte Strava depuis Mon profil → Mes applications.');return}
+      const count=await window.refreshPrivate72(ctx,auth,active);
+      if(active())report(count?'Strava à jour · calendrier privé actualisé.':'Aucune activité Strava cette année.');
     } catch (error) {
       report('Synchronisation impossible : ' + (error?.message || 'service indisponible') + ' Tes anciennes séances sont conservées.');
     } finally { state.syncBusy = false; sync.disabled = false; refresh(); }
@@ -23475,7 +23490,7 @@ if(!request.parsed.zwift26&&['Zwift','ROUVY','Groovist','Polar','COROS','Suunto'
   };
   $('strava30').onclick=async()=>{
     if(!stillCurrent()||!modal.open)return;
-    try{await syncStravaActivities()}catch{if(stillCurrent())$('live32').textContent='Consultation indisponible. Vérifie ta connexion dans Synchroniser → Strava.'}
+    try{await syncStravaActivities()}catch{if(stillCurrent())$('live32').textContent='Consultation indisponible. Vérifie ta connexion dans Mon profil → Strava.'}
   };
   $('apply30').onclick=async()=>{
     const p=panel30;if(!live30(p)||p.pending)return;
