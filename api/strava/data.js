@@ -112,7 +112,12 @@ export default async function handler(req, res) {
       athlete:{id_str:String(latest.athlete_id)},id:String(a.id_str??a.id),
       name:String(a.name??'').slice(0,160),sport_type:a.sport_type||a.type,
       start_date_local:a.start_date_local,distance:a.distance,moving_time:a.moving_time,
-      device_name:a.device_name||null
+      device_name:a.device_name||null,
+      ...(input.summary74===true?{
+        trainer:a.trainer===true,
+        estimated64:a.device_watts!==true,
+        ...Object.fromEntries(['average_heartrate','max_heartrate','average_watts','average_cadence','total_elevation_gain'].filter(k=>Number.isFinite(a[k])&&a[k]>=0).map(k=>[k,a[k]]))
+      }:{})
     }));
     return B.json(res, 200, rows, {
       'Cache-Control':'private, no-store',
