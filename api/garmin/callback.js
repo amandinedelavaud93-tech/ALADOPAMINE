@@ -1,4 +1,5 @@
 // Garmin Connect Starter • OAuth 2 PKCE
+import receivePush from './_push.js';
 import {randomBytes,createHash,createCipheriv,createDecipheriv} from 'node:crypto';
 const origin='https://dopamine-teal.vercel.app', redirect_uri=origin+'/api/garmin/callback';
 const page='/garmin-connect.html', name='__Host-adGarmin29';
@@ -23,6 +24,11 @@ export default async function handler(req,res){
   res.setHeader('Cache-Control','private, no-store');
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('X-Content-Type-Options','nosniff');
+  // Both paths share a single Vercel function. Push always verifies its own secret.
+  const route = new URL(req.url,origin);
+  if (route.pathname === '/api/garmin/push' || route.searchParams.get('ad75_delivery') === 'push' || req.query?.ad75_delivery === 'push') {
+    return receivePush(req,res);
+  }
   const reply=(status,data)=>{res.statusCode=status;res.setHeader('Content-Type','application/json');res.end(JSON.stringify(data))};
   const go=result=>{res.statusCode=303;res.setHeader('Location',page+'?result='+result);res.end()};
   const cookie=(v='',age=0)=>res.setHeader('Set-Cookie',name+'='+v+'; Max-Age='+age+'; Path=/; Secure; HttpOnly; SameSite=Lax');
