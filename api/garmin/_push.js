@@ -1,4 +1,8 @@
 // Garmin Activity summaries only. No fetching callback URLs, no payload logging.
+import {BlockList,isIPv4} from 'node:net';
+const sources=new BlockList();
+for(const network of ['204.77.162.0','98.199.124.0','208.65.206.0','185.207.94.0']) sources.addSubnet(network,23);
+for(const network of ['185.132.79.0','198.233.176.0']) sources.addSubnet(network,24);
 import {createHash,timingSafeEqual} from 'node:crypto';
 const hash=v=>createHash('sha256').update(v).digest('hex');
 function measure(n,max){
@@ -29,17 +33,21 @@ export default async function push(req,res){
  const end=n=>{res.statusCode=n;res.end()};
  if(req.method!=='POST')return end(405);
  const secret=process.env.GARMIN_PUSH_SECRET||'';
- const supplied=req.headers['x-garmin-secret']??new URL(req.url,'https://localhost').searchParams.get('key');
- if(!/^[a-f0-9]{64}$/i.test(secret)||typeof supplied!=='string'||!timingSafeEqual(Buffer.from(hash(secret)),Buffer.from(hash(supplied))))return end(403);
+ // Vercel direct only. The per-app routing token never grants access by itself.
+ const ip=req.headers['x-vercel-forwarded-for'];
+ if(process.env.VERCEL_ENV!=='production'||!isIPv4(ip)||!sources.check(ip))return end(403);
+ if(!/^[a-f0-9]{64}$/.test(secret))return end(503);
+ const tag=new URL(req.url,'https://localhost').searchParams.get('channel')??req.query?.channel;
+ if(typeof tag!=='string'||!/^[a-f0-9]{64}$/.test(tag)||!timingSafeEqual(Buffer.from(hash('ad76:'+secret)),Buffer.from(tag)))return end(403);
  const role=(process.env.SUPABASE_SECRET_KEY||process.env.SUPABASE_SERVICE_ROLE_KEY||'').trim();
  const host=(process.env.SUPABASE_URL||'').trim().replace(/\/+$/,'');
  if(!role||!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(host))return end(503);
  const events=[];
  try{
  const b=req.body;
- if(!b||!Object.keys(b).length)return end(400);
+ if(!b||Array.isArray(b)||!Object.keys(b).length)return end(400);
  for(const k of Object.keys(b)){
- if(!['activities','deregistrations','userPermissions'].includes(k)||!Array.isArray(b[k]))return end(422);
+ if(!['activities','deregistrations','userPermissionsChange','userPermissions'].includes(k)||!Array.isArray(b[k]))return end(422);
  for(const a of b[k]){
  if(typeof a.userId!=='string'||!a.userId.trim())return end(422);
  const athlete=hash(a.userId);
@@ -55,7 +63,7 @@ export default async function push(req,res){
  }catch{return end(422)}
  try{
  for(let i=0;i<events.length;i+=100){
- const r=await fetch(host+'/rest/v1/rpc/ad75_receive',{method:'POST',redirect:'error',signal:AbortSignal.timeout(9000),
+ const r=await fetch(host+'/rest/v1/rpc/ad76_enqueue',{method:'POST',redirect:'error',signal:AbortSignal.timeout(9000),
  headers:{apikey:role,...(role.startsWith('eyJ')?{Authorization:'Bearer '+role}:{}),'Content-Type':'application/json'},
  body:JSON.stringify({batch:events.slice(i,i+100)})});
  if(!r.ok)return end(503);
