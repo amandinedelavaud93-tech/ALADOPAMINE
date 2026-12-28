@@ -1,4 +1,4 @@
-// Garmin Connect Starter • pilote mono-compte. Aucun flux d'activités.
+// Garmin Connect Starter • OAuth 2 PKCE
 import {randomBytes,createHash,createCipheriv,createDecipheriv} from 'node:crypto';
 const origin='https://dopamine-teal.vercel.app', redirect_uri=origin+'/api/garmin/callback';
 const page='/garmin-connect.html', name='__Host-adGarmin29';
@@ -29,20 +29,20 @@ export default async function handler(req,res){
   // Remove surrounding paste whitespace before both OAuth steps.
   const client_id=(process.env.GARMIN_CLIENT_ID||'').trim();
   const client_secret=(process.env.GARMIN_CLIENT_SECRET||'').trim();
-  const {GARMIN_TEST_UID:uid,
+  let uid; const {
     GARMIN_KEY_HEX:hex,SUPABASE_ANON_KEY:anon}=process.env;
   const sup=(process.env.SUPABASE_URL||'').trim().replace(/\/+$/,'');
   const role=(process.env.SUPABASE_SECRET_KEY||process.env.SUPABASE_SERVICE_ROLE_KEY||'').trim();
   const get=req.method==='GET';
   if(!get && req.method!=='POST')return reply(405,{error:'method'});
   if(!client_id||!client_secret||/[\r\n]/.test(client_id+client_secret)||!anon||!role||!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(sup)||
-    !/^[0-9a-f]{64}$/i.test(hex)||!/^\w{8}-\w{4}-\w{4}-\w{4}-\w{12}$/.test(uid))
+    !/^[0-9a-f]{64}$/i.test(hex))
     return get?go('setup'):reply(503,{error:'setup'});
   const key=Buffer.from(hex,'hex');
   function flow(stage){
     const value=(req.headers.cookie||'').split('; ').find(x=>x.startsWith(name+'='));
     const f=open(key,stage,value?.slice(name.length+1));
-    if(f.uid!==uid||Date.now()>f.until)throw Error('expired');
+    if((!get && f.uid!==uid)||Date.now()>f.until)throw Error('expired');
     return f;
   }
   if(get){
@@ -59,7 +59,8 @@ export default async function handler(req,res){
   if(req.headers.origin!==origin||!req.headers.authorization?.startsWith('Bearer '))return reply(403,{error:'auth'});
   try{
     const me=await (await request(sup+'/auth/v1/user',{headers:{apikey:anon,Authorization:req.headers.authorization}})).json();
-    if(me.id!==uid)return reply(403,{error:'pilot'});
+    if(!/^[a-f0-9-]{36}$/i.test(me.id))return reply(403,{error:'auth'});
+    uid=me.id;
   }catch{return reply(401,{error:'auth'})}
   const action=req.body?.action;
   const db=(method,body)=>request(sup+'/rest/v1/ad_garmin_oauth29'+(method==='POST'?'':'?owner=eq.'+uid),{
@@ -73,14 +74,29 @@ export default async function handler(req,res){
   const garmin=(t,path,method='GET')=>request(base+path,{method,headers:{Authorization:'Bearer '+t.access}});
   try{
     const [row]=await (await db('GET')).json();
-    if(action==='status')return reply(200,{linked:!!row});
+    const hash=id=>createHash('sha256').update(id).digest('hex');
+    const status=r=>({linked:!!r,sync:!!r?.sync_since,feed:!!r?.feed_since,last:r?.received_at,outcome:r?.outcome});
+    if(action==='status')return reply(200,status(row));
+    if(action==='settings' && row && typeof req.body.sync==='boolean' && typeof req.body.feed==='boolean'){
+      const {sync,feed,consent}=req.body;
+      if(sync&&row.outcome==='permission')return reply(403,{error:'withdrawn'});
+      if(sync&&!/^[a-f0-9]{64}$/i.test(process.env.GARMIN_PUSH_SECRET||''))return reply(503,{error:'push'});
+      if(sync&&!consent)return reply(400,{error:'invalid'});
+      const t=open(key,uid,row.sealed);
+      if(!t.userId||!t.permissions?.includes('ACTIVITY_EXPORT'))return reply(403,{error:'invalid'});
+      const now=new Date().toISOString();
+      const patch={athlete_hash:hash(t.userId),sync_since:sync?(row.sync_since||now):null,
+        feed_since:sync&&feed?(row.feed_since||now):null};
+      await db('PATCH',patch);
+      return reply(200,status((await (await db('GET')).json())[0]));
+    }
     if(action==='disconnect'&&row){
       let t=open(key,uid,row.sealed);
       if(t.expires<Date.now()+600000){
         t={...t,...await token({grant_type:'refresh_token',refresh_token:t.refresh})};
         await db('PATCH',{sealed:seal(key,uid,t)});
       }
-      await garmin(t,'registration','DELETE');
+      try{await garmin(t,'registration','DELETE')}catch(e){if(e.status!==404)throw e}
       await db('DELETE');cookie();return reply(200,{linked:false});
     }
     if(row)return reply(409,{error:'already'});
@@ -120,9 +136,9 @@ export default async function handler(req,res){
           await garmin(t,'registration','DELETE');return reply(403,{error:'permission'});
         }
         stage='encrypt';
-        const sealed=seal(key,uid,{...t,userId,permissions,notice:'2026-12-27'});
+        const sealed=seal(key,uid,{...t,userId,permissions,notice:'2026-12-28'});
         stage='save';
-        try{await db('POST',{owner:uid,sealed})}
+        try{await db('POST',{owner:uid,sealed,athlete_hash:hash(userId)})}
         catch(e){
           // A timeout may happen after a committed insert. Never repeat the write.
           if(e.status && e.status<500)throw e;
@@ -138,3 +154,4 @@ export default async function handler(req,res){
     return reply(400,{error:'invalid'});
   }catch{return reply(502,{error:action==='disconnect'?'revoke':'service'})}
 }
+
