@@ -26,13 +26,16 @@ export default async function handler(req,res){
   const reply=(status,data)=>{res.statusCode=status;res.setHeader('Content-Type','application/json');res.end(JSON.stringify(data))};
   const go=result=>{res.statusCode=303;res.setHeader('Location',page+'?result='+result);res.end()};
   const cookie=(v='',age=0)=>res.setHeader('Set-Cookie',name+'='+v+'; Max-Age='+age+'; Path=/; Secure; HttpOnly; SameSite=Lax');
-  const {GARMIN_CLIENT_ID:client_id,GARMIN_CLIENT_SECRET:client_secret,GARMIN_TEST_UID:uid,
+  // Remove surrounding paste whitespace before both OAuth steps.
+  const client_id=(process.env.GARMIN_CLIENT_ID||'').trim();
+  const client_secret=(process.env.GARMIN_CLIENT_SECRET||'').trim();
+  const {GARMIN_TEST_UID:uid,
     GARMIN_KEY_HEX:hex,SUPABASE_ANON_KEY:anon}=process.env;
   const sup=(process.env.SUPABASE_URL||'').trim().replace(/\/+$/,'');
   const role=(process.env.SUPABASE_SECRET_KEY||process.env.SUPABASE_SERVICE_ROLE_KEY||'').trim();
   const get=req.method==='GET';
   if(!get && req.method!=='POST')return reply(405,{error:'method'});
-  if(!client_id||!client_secret||!anon||!role||!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(sup)||
+  if(!client_id||!client_secret||/[\r\n]/.test(client_id+client_secret)||!anon||!role||!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(sup)||
     !/^[0-9a-f]{64}$/i.test(hex)||!/^\w{8}-\w{4}-\w{4}-\w{4}-\w{12}$/.test(uid))
     return get?go('setup'):reply(503,{error:'setup'});
   const key=Buffer.from(hex,'hex');
