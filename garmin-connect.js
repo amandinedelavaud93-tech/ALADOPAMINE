@@ -24,6 +24,13 @@ async function run(action){
       headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},
       body:JSON.stringify({action,consent:yes.checked})});
     const result=await r.json();
+    if(!r.ok && result.error==='verify' && result.stage){
+      const labels={token:'Échange du code Garmin',identity:'Lecture du compte Garmin',permissions:'Lecture des autorisations Garmin',revoke:'Retrait de l’accès Garmin',encrypt:'Chiffrement local',save:'Enregistrement dans Supabase'};
+      const stage=labels[result.stage]||'Vérification';
+      const reason=Number.isInteger(result.reason)?'HTTP '+result.reason:({format:'format inattendu',timeout:'délai dépassé',network:'incident technique'}[result.reason]||'erreur');
+      msg.textContent=stage+' — '+reason+'. Liaison non confirmée. Recharge la page pour vérifier son état. Si tu abandonnes le test, retire aussi l’accès dans Garmin Connect.';
+      return;
+    }
     if(!r.ok)throw Error(result.error);
     if(action==='start'){
       const u=new URL(result.url);

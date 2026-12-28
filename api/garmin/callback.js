@@ -16,7 +16,7 @@ function open(key,label,s){
 }
 async function request(url,options={}){
   const r=await fetch(url,{...options,signal:AbortSignal.timeout(6000),redirect:'error'});
-  if(!r.ok) throw Error('upstream');
+  if(!r.ok) throw Object.assign(Error('upstream'),{status:r.status});
   return r;
 }
 export default async function handler(req,res){
@@ -95,17 +95,45 @@ export default async function handler(req,res){
       let f;
       try{f=flow('finish')}catch{return reply(400,{error:'invalid'})}
       cookie();
-      const t=await token({grant_type:'authorization_code',code:f.code,code_verifier:f.verifier,redirect_uri});
+      let stage='token';
       try{
-        const {userId}=await (await garmin(t,'id')).json();
-        const permissions=await (await garmin(t,'permissions')).json();
-        if(!userId||!Array.isArray(permissions))throw Error('identity');
+        const t=await token({grant_type:'authorization_code',code:f.code,code_verifier:f.verifier,redirect_uri});
+        // Only retry idempotent Garmin reads on temporary network or server errors.
+        async function read(path){
+          for(let attempt=0;;attempt++){
+            try{return await (await garmin(t,path)).json()}
+            catch(e){
+              if(attempt || !(e.status>=500 || e.name==='TimeoutError' || e.name==='TypeError'))throw e;
+              await new Promise(resolve=>setTimeout(resolve,700));
+            }
+          }
+        }
+        stage='identity';
+        const userId=(await read('id'))?.userId;
+        if(typeof userId!=='string'||!userId.trim())throw Error('format');
+        stage='permissions';
+        const data=await read('permissions');
+        const permissions=Array.isArray(data)?data:data?.permissions;
+        if(!Array.isArray(permissions)||!permissions.every(p=>typeof p==='string'))throw Error('format');
         if(!permissions.includes('ACTIVITY_EXPORT')){
+          stage='revoke';
           await garmin(t,'registration','DELETE');return reply(403,{error:'permission'});
         }
-        await db('POST',{owner:uid,sealed:seal(key,uid,{...t,userId,permissions,notice:'2026-12-27'})});
+        stage='encrypt';
+        const sealed=seal(key,uid,{...t,userId,permissions,notice:'2026-12-27'});
+        stage='save';
+        try{await db('POST',{owner:uid,sealed})}
+        catch(e){
+          // A timeout may happen after a committed insert. Never repeat the write.
+          if(e.status && e.status<500)throw e;
+          const rows=await (await db('GET')).json();
+          if(rows[0]?.sealed!==sealed)throw e;
+        }
         return reply(200,{linked:true});
-      }catch{ return reply(502,{error:'verify'}) }
+      }catch(e){
+        const reason=e.status||((e.name==='SyntaxError'||e.message==='format'||e.message==='tokens')?'format':e.name==='TimeoutError'?'timeout':'network');
+        return reply(502,{error:'verify',stage,reason});
+      }
     }
     return reply(400,{error:'invalid'});
   }catch{return reply(502,{error:action==='disconnect'?'revoke':'service'})}
