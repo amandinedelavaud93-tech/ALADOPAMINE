@@ -3,7 +3,7 @@ import receivePush from './_push.js';
 import {randomBytes,createHash,createCipheriv,createDecipheriv} from 'node:crypto';
 const origin='https://dopamine-teal.vercel.app', redirect_uri=origin+'/api/garmin/callback';
 const page='/garmin-connect.html', name='__Host-adGarmin29';
-const base='https://apis.garmin.com/wellness-api/rest/user/';
+const base='https://apis.garmin.com/partner-gateway/rest/user/';
 const nonce=()=>randomBytes(32).toString('base64url');
 function seal(key,label,obj){
   const iv=randomBytes(12), c=createCipheriv('aes-256-gcm',key,iv);
