@@ -59,3 +59,25 @@ history.replaceState(null,'',location.pathname);
 if(result&&result!=='finish')msg.textContent=messages[result]||messages.invalid;
 else run(result||'status');
 
+
+const copyId=byId('copyGarminId');
+if(copyId)copyId.onclick=async()=>{
+  const state=byId('copyState');
+  copyId.disabled=true;
+  state.textContent='Lecture…';
+  try{
+    const session=JSON.parse(localStorage.getItem('sb-fxqepxcojiexvfvehcnq-auth-token')||'null');
+    if(!session?.access_token){state.textContent=messages.auth;return}
+    const r=await fetch('/api/garmin/callback',{method:'POST',redirect:'error',cache:'no-store',
+      headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},
+      body:JSON.stringify({action:'myGarminId'})});
+    if(!r.ok){state.textContent=[401,403].includes(r.status)?messages.auth:'Identifiant indisponible. Vérifie la liaison et le déploiement.';return}
+    const {userId}=await r.json();
+    if(typeof userId!=='string'||!userId.trim())throw Error();
+    try{
+      await navigator.clipboard.writeText(userId);
+      state.textContent='Identifiant copié. Colle-le dans User ID sur Garmin API Tools.';
+    }catch{state.textContent='Autorise le presse-papiers dans Chrome puis réessaie.'}
+  }catch{state.textContent='Lecture impossible. Actualise la page puis réessaie.'}
+  finally{copyId.disabled=false}
+};
