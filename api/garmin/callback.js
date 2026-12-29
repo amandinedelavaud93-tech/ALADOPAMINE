@@ -26,7 +26,7 @@ export default async function handler(req,res){
   res.setHeader('X-Content-Type-Options','nosniff');
   // Both paths share a single Vercel function. Push always verifies its own secret.
   const route = new URL(req.url,origin);
-  if (route.pathname === '/api/garmin/push' || route.searchParams.get('ad75_delivery') === 'push' || req.query?.ad75_delivery === 'push') {
+  if (route.pathname === '/api/garmin/push' || route.pathname.startsWith('/api/garmin/push/') || route.searchParams.get('ad75_delivery') === 'push' || req.query?.ad75_delivery === 'push') {
     return receivePush(req,res);
   }
   const reply=(status,data)=>{res.statusCode=status;res.setHeader('Content-Type','application/json');res.end(JSON.stringify(data))};
