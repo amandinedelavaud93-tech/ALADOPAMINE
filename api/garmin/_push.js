@@ -30,44 +30,65 @@ export function normalize(a){
 }
 export default async function push(req,res){
  res.setHeader('Cache-Control','no-store');
- const end=n=>{res.statusCode=n;res.end()};
- if(req.method!=='POST')return end(405);
+ const end=(n,reason)=>{
+   // Never include request objects, URLs, credentials or user data.
+   if(n===200) console.info('GARMIN77',reason);
+   else console.warn('GARMIN77',n,reason);
+   res.statusCode=n;res.end();
+ };
+ if(req.method!=='POST')return end(405,'method');
+ if(process.env.VERCEL_ENV!=='production')return end(403,'environment');
+ const raw=req.headers['x-vercel-forwarded-for'];
+ if(!raw)return end(403,'source_missing');
+ if(typeof raw!=='string')return end(403,'source_format');
+ const ip=raw.trim().replace(/^::ffff:/i,'');
+ if(!isIPv4(ip))return end(403,'source_format');
+ if(!sources.check(ip))return end(403,'source_denied');
  const secret=process.env.GARMIN_PUSH_SECRET||'';
- // Vercel direct only. The per-app routing token never grants access by itself.
- const ip=req.headers['x-vercel-forwarded-for'];
- if(process.env.VERCEL_ENV!=='production'||!isIPv4(ip)||!sources.check(ip))return end(403);
- if(!/^[a-f0-9]{64}$/.test(secret))return end(503);
- const tag=new URL(req.url,'https://localhost').searchParams.get('channel')??req.query?.channel;
- if(typeof tag!=='string'||!/^[a-f0-9]{64}$/.test(tag)||!timingSafeEqual(Buffer.from(hash('ad76:'+secret)),Buffer.from(tag)))return end(403);
+ if(!/^[a-f0-9]{64}$/.test(secret))return end(503,'secret_config');
+ const url=new URL(req.url,'https://localhost');
+ const tags=[];
+ const prefix='/api/garmin/push/';
+ if(url.pathname.startsWith(prefix))tags.push(url.pathname.slice(prefix.length));
+ for(const k of ['ad77_channel','channel']){
+   const values=url.searchParams.getAll(k);
+   if(values.length>1)return end(403,'channel_multiple');
+   tags.push(...values);
+   if(req.query?.[k]!==undefined)tags.push(req.query[k]);
+ }
+ if(!tags.length)return end(403,'channel_missing');
+ if(tags.some(t=>typeof t!=='string'||!/^[a-f0-9]{64}$/.test(t)))return end(403,'channel_format');
+ if(new Set(tags).size!==1)return end(403,'channel_conflict');
+ if(!timingSafeEqual(Buffer.from(hash('ad76:'+secret)),Buffer.from(tags[0])))return end(403,'channel_mismatch');
  const role=(process.env.SUPABASE_SECRET_KEY||process.env.SUPABASE_SERVICE_ROLE_KEY||'').trim();
  const host=(process.env.SUPABASE_URL||'').trim().replace(/\/+$/,'');
- if(!role||!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(host))return end(503);
+ if(!role||!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(host))return end(503,'database_config');
  const events=[];
  try{
  const b=req.body;
- if(!b||Array.isArray(b)||!Object.keys(b).length)return end(400);
+ if(!b||Array.isArray(b)||!Object.keys(b).length)return end(400,'empty_body');
  for(const k of Object.keys(b)){
- if(!['activities','deregistrations','userPermissionsChange','userPermissions'].includes(k)||!Array.isArray(b[k]))return end(422);
+ if(!['activities','deregistrations','userPermissionsChange','userPermissions'].includes(k)||!Array.isArray(b[k]))return end(422,'payload_format');
  for(const a of b[k]){
- if(typeof a.userId!=='string'||!a.userId.trim())return end(422);
+ if(typeof a.userId!=='string'||!a.userId.trim())return end(422,'payload_format');
  const athlete=hash(a.userId);
  if(k==='activities')events.push({athlete,...normalize(a)});
  else if(k==='deregistrations')events.unshift({athlete,revoke:true});
  else {
  const p=a.permissions??a.userPermissions;
- if(!Array.isArray(p))return end(422);
+ if(!Array.isArray(p))return end(422,'payload_format');
  if(!p.includes('ACTIVITY_EXPORT'))events.unshift({athlete,pause:true});
  }
  }
  }
- }catch{return end(422)}
+ }catch{return end(422,'payload_format')}
  try{
  for(let i=0;i<events.length;i+=100){
  const r=await fetch(host+'/rest/v1/rpc/ad76_enqueue',{method:'POST',redirect:'error',signal:AbortSignal.timeout(9000),
  headers:{apikey:role,...(role.startsWith('eyJ')?{Authorization:'Bearer '+role}:{}),'Content-Type':'application/json'},
  body:JSON.stringify({batch:events.slice(i,i+100)})});
- if(!r.ok)return end(503);
+ if(!r.ok)return end(503,'enqueue_http_'+r.status);
  }
- return end(200);
- }catch{return end(503)}
+ return end(200,events.length?'queued':'no_event');
+ }catch{return end(503,'enqueue_error')}
 }
