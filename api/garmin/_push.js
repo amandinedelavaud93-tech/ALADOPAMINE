@@ -12,20 +12,31 @@ export function normalize(a){
  const ts=measure(a.startTimeInSeconds,Date.now()/1000+300),sec=measure(a.durationInSeconds,604800);
  const id=a.activityId??a.summaryId;
  if(!ts||!sec||!(typeof id==='string'||Number.isSafeInteger(id))||!/^[-a-zA-Z0-9_.]{1,120}$/.test(id))throw Error('summary');
- const type=String(a.activityType||'').toUpperCase();
- const sport=/CYCL|BIKING|BICYCLE/.test(type)?'velo':/RUNNING|JOGGING/.test(type)?'course':/WALK|HIK/.test(type)?'marche':/SWIM/.test(type)?'natation':/HIIT/.test(type)?'hiit':'autres';
+ const raw=String(a.activityType||'').trim().toUpperCase().replace(/[ -]+/g,'_');
+ const type=/^[A-Z][A-Z0-9_]{0,62}$/.test(raw)?raw:'OTHER';
+ const sport=/^(?:(?:INDOOR_|OUTDOOR_|OPEN_WATER_|LAP_|POOL_)?SWIMMING|SWIM|POOL_SWIM|OPEN_WATER_SWIM)$/.test(type)?'natation':
+ /^(?:[A-Z_]*CYCLING|[A-Z_]*BIKING|BMX|CYCLOCROSS|E_BIKE_FITNESS|E_BIKE_MOUNTAIN|E_ENDURO_MTB|ENDURO_MTB|MTB|VIRTUAL_RIDE|RIDE|BIKE|BICYCLE|SPINNING)$/.test(type)?'velo':
+ /^(?:[A-Z_]*RUNNING|OBSTACLE_RUN|ULTRA_RUN|VIRTUAL_RUN|TRAIL_RUN|RUN|JOGGING|TREADMILL|WHEELCHAIR_PUSH_RUN)$/.test(type)?'course':
+ /^(?:[A-Z_]*WALKING|WALK|HIKE|HIKING|RUCKING|WHEELCHAIR_PUSH_WALK)$/.test(type)?'marche':
+ /^(?:HIIT|CROSSFIT|HIGH_INTENSITY_INTERVAL_TRAINING)$/.test(type)?'hiit':'autres';
+ const title79=({INDOOR_CARDIO:'Cardio',CARDIO:'Cardio',STRENGTH_TRAINING:'Musculation',INDOOR_ROWING:'Rameur',ROWING:'Aviron',YOGA:'Yoga',PILATES:'Pilates',MOBILITY:'Mobilité',ELLIPTICAL:'Elliptique',LAP_SWIMMING:'Natation en piscine',OPEN_WATER_SWIMMING:'Natation en eau libre',VIRTUAL_RIDE:'Vélo virtuel',INDOOR_CYCLING:'Vélo intérieur',TRAIL_RUNNING:'Trail',TREADMILL_RUNNING:'Course sur tapis',HIKING:'Randonnée',SOCCER:'Football',BOXING:'Boxe',PADDELBALL:'Padel',TENNIS:'Tennis',BASKETBALL:'Basket',JUMP_ROPE:'Corde à sauter'})[type];
  const date=new Date(ts*1000),offset=a.startTimeOffsetInSeconds;
  const local=Number.isInteger(offset)&&Math.abs(offset)<=50400?new Date((ts+offset)*1000).toISOString().slice(0,19):
  new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris',dateStyle:'short',timeStyle:'medium'}).format(date).replace(' ','T');
  const m=measure(a.distanceInMeters,5000000), km=m===null?null:m/1000;
  const round=(n,max)=>measure(n,max)===null?null:Math.round(n);
- return {event:hash(String(id)),sport,title:({course:'Course à pied',velo:'Vélo',marche:'Marche',natation:'Natation',hiit:'HIIT',autres:'Activité'})[sport]+' · Garmin',
+ return {event:hash(String(id)),sport,subSport:type,indoor:/INDOOR|TREADMILL|ELLIPTICAL|STAIR_CLIMBING|SPINNING/.test(type)||undefined,virtual:type.startsWith('VIRTUAL_')||undefined,
+ numberOfActiveLengths:round(a.numberOfActiveLengths,100000),steps:round(a.steps,2000000),
+ elevationLossM:round(a.totalElevationLossInMeters,100000),maxSpeedMps:measure(a.maxSpeedInMetersPerSecond,150),
+ averageSpeedMps:measure(a.averageSpeedInMetersPerSecond,150),averagePaceMinKm:measure(a.averagePaceInMinutesPerKilometer,2000),
+ maxCadence:round(a.maxBikeCadenceInRoundsPerMinute??a.maxRunCadenceInStepsPerMinute??a.maxPushCadenceInPushesPerMinute,400),
+ title:(title79||({course:'Course à pied',velo:'Vélo',marche:'Marche',natation:'Natation',hiit:'HIIT',autres:'Activité'})[sport])+' · Garmin',
  date:local.slice(0,10),startTime:local.slice(11),startDate:date.toISOString(),startDateLocal:local,
  durationSeconds:Math.round(sec),durationMinutes:sec/60,duration:Math.floor(sec/3600)+" h "+Math.floor(sec%3600/60)+" min "+Math.floor(sec%60)+" s",
  distanceKm:km,distance:km===null?'':km+' km',rawVal:['hiit','autres'].includes(sport)?sec/60:km,
  elevationM:round(a.totalElevationGainInMeters,100000),calories:round(a.activeKilocalories,100000),
  averageBpm:round(a.averageHeartRateInBeatsPerMinute,300),maxHr:round(a.maxHeartRateInBeatsPerMinute,300),
- averageCadence:round(a.averageBikeCadenceInRoundsPerMinute??a.averageRunCadenceInStepsPerMinute,400),
+ averageCadence:round(a.averageBikeCadenceInRoundsPerMinute??a.averageRunCadenceInStepsPerMinute??a.averageSwimCadenceInStrokesPerMinute??a.averagePushCadenceInPushesPerMinute,400),
  averageWatts:round(a.averagePowerInWatts,4000)};
 }
 export default async function push(req,res){
