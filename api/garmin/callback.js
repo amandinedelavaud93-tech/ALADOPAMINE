@@ -82,6 +82,12 @@ export default async function handler(req,res){
     const [row]=await (await db('GET')).json();
     const hash=id=>createHash('sha256').update(id).digest('hex');
     const status=r=>({linked:!!r,sync:!!r?.sync_since,feed:!!r?.feed_since,last:r?.received_at,outcome:r?.outcome});
+    if(action==='myGarminId'){
+      if(!row || row.owner!==uid)return reply(404,{error:'unlinked'});
+      const {userId}=open(key,uid,row.sealed);
+      if(typeof userId!=='string'||!userId.trim())return reply(409,{error:'invalid'});
+      return reply(200,{userId});
+    }
     if(action==='status')return reply(200,status(row));
     if(action==='settings' && row && typeof req.body.sync==='boolean' && typeof req.body.feed==='boolean'){
       const {sync,feed,consent}=req.body;
@@ -160,4 +166,3 @@ export default async function handler(req,res){
     return reply(400,{error:'invalid'});
   }catch{return reply(502,{error:action==='disconnect'?'revoke':'service'})}
 }
-
