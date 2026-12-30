@@ -428,7 +428,7 @@ document.addEventListener('click',async e=>{
 })();
 </script>
   <style>#notes47 button,#notes47 select{max-width:100%;margin:6px 6px 6px 0;white-space:normal;padding:9px;border-radius:8px;color:white;background:#143047;border:1px solid #47728d}#notes47 button:disabled{opacity:.55}#notes47 label{max-width:100%;overflow-wrap:anywhere;cursor:pointer}#notes47 section{font-size:.84rem;line-height:1.55}#notes47 input{flex-shrink:0;accent-color:#ff932a}#notes47 p{margin:8px 0}</style>
-  <title>À LA DOPAMINE — V10.86 | Garmin Connect</title>
+  <title>À LA DOPAMINE — V10.87 | Garmin Connect</title>
 <meta name="dopamine-v973-patch" content="fil-publications-dopamiens-calendar" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22%3E%3Crect width=%22128%22 height=%22128%22 rx=%2224%22 fill=%22%230b1422%22/%3E%3Cpath d=%22M68 13 29 70h27l-5 45 48-65H70z%22 fill=%22%23f97316%22 stroke=%22%23ffd08a%22 stroke-width=%223%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
@@ -6338,7 +6338,7 @@ addEventListener('pageshow',()=>{if($('nav977'))refresh977()});
       <li><a href="#" onclick="document.getElementById('legal-terms-modal').style.display='flex'">Mentions légales &amp; Confidentialité</a></li><li><a href="privacy.html" target="_blank" rel="noopener noreferrer" style="color:#76cfff">Confidentialité FR / EN</a></li><li><a href="garmin-faq.html" target="_blank" rel="noopener noreferrer">FAQ Garmin</a></li>
       <li><a href="#" onclick="alert('Contact')">Contact</a></li>
     </ul>
-    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Version V10.86 · 30/12/2026 · Garmin Connect</span></div>
+    <div style="color:var(--text-sub);font-size:0.75rem;"><em>Ensemble, allons plus loin…</em><span id="dopamine-release-version" style="display:block;font-size:0.68rem;margin-top:6px;">Version V10.87 · 30/12/2026 · Garmin Connect</span></div>
   </div>
 
   <!-- MODALE MENTIONS LÉGALES & POLITIQUE DE CONFIDENTIALITÉ -->
@@ -8241,7 +8241,7 @@ async function deleteSession(id) {
   const title = String(target.title || 'Séance').slice(0, 100);
   const day = String(target.date || 'date non renseignée').slice(0, 25);
   if (!confirm('Supprimer UNIQUEMENT cette séance ?\n\n' + title + ' · ' + day +
-               '\n\nLes autres séances, notamment sa copie Strava, seront conservées. Les statistiques et XP seront recalculés.')) return false;
+               '\n\nSa publication sera retirée du Fil des amis. Les autres séances seront conservées. Les statistiques et XP seront recalculés.')) return false;
 
   const deletionOwner = String(activeUserId || '');
   const deletionApp = appData;
@@ -8255,7 +8255,7 @@ async function deleteSession(id) {
 
   // Delete from Supabase first. If it is rejected, do not erase the local copy:
   // otherwise the next cloud reload could silently restore it.
-  let deletedCloudId = null;
+  let deletedCloudId = null, posts87=[],failed87=false;
   try {
     if (deletionOwner && deletionClient) {
       const authenticated = await deletionClient.auth.getUser();
@@ -8265,6 +8265,13 @@ async function deleteSession(id) {
       deletedCloudId = databaseId8171(target);
       if (!Number.isSafeInteger(Number(deletedCloudId)) || Number(deletedCloudId) === 0)
         throw new Error('Identifiant de séance non reconnu pour Supabase.');
+      // Preserve exact post IDs before a foreign key can set session_id to null.
+      try{
+        const before=await deletionClient.from('feed_posts').select('id').eq('user_id',deletionOwner).eq('session_id',Number(deletedCloudId)).eq('audience','community');
+        if(before.error)throw before.error;
+        posts87=before.data||[];
+      }catch{failed87=true}
+      if(!deletionIsCurrent())return false;
       const cloud = await deletionClient.from('sessions').delete()
         .eq('id', Number(deletedCloudId)).eq('user_id', deletionOwner).select('id');
       if (!deletionIsCurrent()) return false;
@@ -8284,6 +8291,21 @@ async function deleteSession(id) {
     return false;
   }
   if (!deletionIsCurrent()) return false;
+  if (deletedCloudId != null && deletionClient && deletionOwner) {
+    try {
+      for(const post of posts87){
+        if(!deletionIsCurrent())return true;
+        const remaining=await deletionClient.from('feed_posts').select('id,session_id,audience').eq('user_id',deletionOwner).eq('id',post.id).maybeSingle();
+        if(remaining.error)throw remaining.error;
+        const p=remaining.data;
+        if(!p||p.audience!=='community'||(p.session_id!=null&&String(p.session_id)!==String(deletedCloudId)))continue;
+        if(!deletionIsCurrent())return true;
+        const r=await deletionClient.rpc('ad981_withdraw',{p_kind:'activity',p_ref:String(post.id)});
+        if(r.error||r.data!==true)failed87=true;
+      }
+    }catch{failed87=true}
+  }
+  if(!deletionIsCurrent())return true;
   const all = getLiveDopamineSessions();
   const remaining = all.filter(s => String(s?.id) !== localId);
   if (remaining.length === all.length) {
@@ -8313,13 +8335,12 @@ async function deleteSession(id) {
   if (typeof renderHomeCalendar === 'function') renderHomeCalendar();
   updateRaceCountdown();
   saveAppData();
-  if (deletedCloudId != null && deletionClient && deletionOwner) {
-    try { await deletionClient.from('feed_posts').delete().eq('user_id', deletionOwner).eq('session_id', Number(deletedCloudId)); }
-    catch (_) { /* A missing feed permission must never erase the other session. */ }
+  if(typeof dopamineFeedState!=='undefined'&&dopamineFeedState?.context){
+    dopamineFeedState.request=null;dopamineFeedState.loading=false;
+    document.getElementById('dopamine-feed-content')?.replaceChildren();
+    refreshDopamineFeed().catch(()=>{});
   }
-  if (typeof refreshDopamineFeed === 'function' && typeof dopamineFeedState !== 'undefined' && dopamineFeedState?.user)
-    refreshDopamineFeed().catch(() => {});
-  notify('Une seule séance supprimée. L’autre copie est conservée ; statistiques et XP recalculés.', 'success');
+  notify(failed87?'Séance supprimée. Retrait du Fil non confirmé, vérifie tes publications.':'Séance supprimée. Les autres séances sont conservées.',failed87?'warning':'success');
   return true;
 }
 
@@ -13717,7 +13738,11 @@ async function refreshFriendHub(){
 
     // V9.24: public shared feed is read through Supabase RLS. Do not fetch
     // GPS, session_payload, route, or other athletes' private sessions.
-    async function refreshDopamineFeed(page13=20) {
+    async function refreshDopamineFeed(page13=20,retry87=true) {
+      // Direct entry and background refresh must both use the same mounted panel.
+      dopamineEnsureShell();
+      const page87=document.getElementById('dopamine-feed-page-content'), panel87=document.querySelector('#dopamine-feed-overlay #dopamine-feed-panel');
+      if(page87&&panel87)page87.replaceChildren(panel87);
       const content=document.getElementById('dopamine-feed-content')||document.getElementById('dopamine-feed-page-content');
       if(!content)return;
       const S=window.DopamineSourceIsolation;let ctx,request,timer13;
@@ -13725,13 +13750,17 @@ async function refreshFriendHub(){
       try{
         ctx=S.capture();
         if(dopamineFeedState.loading&&dopamineFeedState.context&&S.current(dopamineFeedState.context))return;
-        request={};dopamineFeedState={user:null,posts:[],sessions:[],loading:true,context:ctx,request,autoPublish:false};
+        const previous87=dopamineFeedState.signature87;const keep87=dopamineFeedState.context&&S.current(dopamineFeedState.context)&&dopamineFeedState.user?.id===ctx.owner&&content.querySelector('article.df-post');
+        request={};dopamineFeedState={...(keep87?dopamineFeedState:{user:null,posts:[],sessions:[],autoPublish:false}),loading:true,context:ctx,request};
+        content.querySelector('.retry87')?.remove();
         if(view13)view13.dataset.feed13='loading';
-        content.innerHTML='<div role="status" class="df-empty">Chargement des publications récentes…</div>';
+        if(!keep87)content.innerHTML='<div role="status" class="df-empty">Chargement des publications récentes…</div>';
         timer13=setTimeout(()=>{
          if(dopamineFeedState.request!==request||!S.current(ctx))return;
-         content.innerHTML='<div role="status" class="df-empty">Le chargement prend plus de temps que prévu. <button type="button" class="df-btn">Réessayer</button></div>';
-         content.querySelector('button').onclick=()=>{if(dopamineFeedState.request===request){dopamineFeedState.loading=false;window.refreshDopamineFeed(size13)}}
+         const warning=document.createElement('div');warning.className='retry87';
+         if(!keep87)content.replaceChildren();content.prepend(warning);
+         warning.innerHTML='<div role="status" class="df-empty">Le chargement prend plus de temps que prévu. <button type="button" class="df-btn">Réessayer</button></div>';
+         warning.querySelector('button').onclick=()=>{if(dopamineFeedState.request===request){dopamineFeedState.loading=false;window.refreshDopamineFeed(size13)}}
         },9000);
         const user=await S.verify(ctx);
         // V9.40 Fil Garmin : filtrer les auteurs AVANT le LIMIT afin que mes
@@ -13758,6 +13787,7 @@ async function refreshFriendHub(){
           ((String(p.user_id)===String(ctx.owner))||accepted.has(String(p.user_id)))&&
           (p.audience==='community'||(String(p.user_id)===String(ctx.owner)&&p.audience==='private'))
         );
+        const audit87=checkPosts87(posts,ctx);
         const authorIds=[...new Set(posts.map(p=>p.user_id).filter(Boolean))];
         const postIds=posts.map(p=>p.id);
         let profiles=[],likes=[],comments=[];
@@ -13770,6 +13800,8 @@ async function refreshFriendHub(){
             .in('post_id',postIds).order('created_at',{ascending:true}).limit(700));
         }
         const [results]=await Promise.all([Promise.all(jobs),attach987(posts,ctx),window.filZwift55.attach(posts,ctx),window.ad56?.feed(posts,ctx)]);
+        S.assert(ctx);if(dopamineFeedState.request!==request)return;
+        const detached87=(await audit87).filter(p=>!p.hidden56);
         S.assert(ctx);if(dopamineFeedState.request!==request)return;
         let idx=0;
         if(authorIds.length){const v=results[idx++];if(!v.error)profiles=v.data||[];}
@@ -13785,23 +13817,77 @@ async function refreshFriendHub(){
         dopamineFeedState={user,context:ctx,request,loading:true,sessions:[],
           autoPublish:prefRes.data?.auto_publish===true,
           extraProfiles:authors,
-          posts:posts.filter(p=>!p.hidden56).map(p=>({...p,author:authors[String(p.user_id)]||{username:'Sportif'},
+          posts:posts.filter(p=>!p.hidden56&&!detached87.includes(p)).map(p=>({...p,author:authors[String(p.user_id)]||{username:'Sportif'},
             likes:likes.filter(l=>String(l.post_id)===String(p.id)),
             comments:comments.filter(c=>String(c.post_id)===String(p.id))}))};
-        renderDopamineFeed();;window.feed22?.()
+        const fingerprint87=JSON.stringify([ctx.revision,size13,friendRes.error?.message,dopamineFeedState.autoPublish,dopamineFeedState.posts,detached87,postRes.data?.length]);
+        const same87=keep87&&previous87===fingerprint87&&content.querySelectorAll('.review87 button').length===detached87.length&&content.querySelectorAll('article.df-post').length===dopamineFeedState.posts.length;
+        dopamineFeedState.signature87=fingerprint87;
+        content.querySelector('.retry87')?.remove();
+        if(!same87){renderDopamineFeed();reviewPosts87(content,detached87,ctx)}
+        else window.DopamineRefonteFeed?.onContentRendered?.();
+        window.feed22?.()
         window.scheduleAnalyses15?.();if(view13)view13.dataset.feed13=friendRes.error?'error':'ready';
-        if(friendRes.error){const warn=document.createElement('p');warn.textContent='Lecture des amitiés indisponible. Seules tes publications ont pu être recherchées.';content.prepend(warn)}
-        if(postRes.data?.length>size13&&size13<200){
+        if(!same87&&friendRes.error){const warn=document.createElement('p');warn.textContent='Lecture des amitiés indisponible. Seules tes publications ont pu être recherchées.';content.prepend(warn)}
+        if(!same87&&postRes.data?.length>size13&&size13<200){
          const more=document.createElement('button');more.className='df-btn';more.type='button';more.textContent='Afficher les publications précédentes';
          more.onclick=()=>window.refreshDopamineFeed(size13+20);content.append(more)
         }
       }catch(error){
         if(request&&dopamineFeedState.request!==request)return;
+        if(retry87&&error?.code==='account_changed'&&view13&&!view13.classList.contains('hidden')&&(!ctx||S.sameAccount(ctx))){
+          const owner87=String(activeUserId||'');
+          setTimeout(()=>{
+            if(owner87&&String(activeUserId||'')===owner87&&!view13.classList.contains('hidden')&&!dopamineFeedState.loading&&(!request||dopamineFeedState.request===request))window.refreshDopamineFeed(size13,false)
+          },850);
+          return;
+        }
         if(view13)view13.dataset.feed13='error';
         if(!ctx||S.sameAccount(ctx))content.innerHTML='<div class="df-error">'+dopamineEscape(error.message||'Fil indisponible.')+'</div><button class="df-btn" type="button" onclick="refreshDopamineFeed()">Réessayer</button>';
       }finally{clearTimeout(timer13);if(dopamineFeedState.request===request)dopamineFeedState.loading=false;}
     }
 
+    async function checkPosts87(posts,ctx){
+      const own=posts.filter(p=>String(p.user_id)===String(ctx.owner)&&p.audience==='community'&&!p.hidden56);
+      const deleted=new Set((ctx.data?.deletedSessionIds||[]).map(String));
+      const ids=[...new Set(own.map(p=>String(p.session_id)).filter(k=>/^-?\d+$/.test(k)&&Number.isSafeInteger(+k)&&+k!==0))];
+      const missing=new Set();
+      for(let i=0;i<ids.length;i+=60){
+        if(!window.DopamineSourceIsolation.current(ctx))return [];
+        const keys=ids.slice(i,i+60);
+        try{
+          const r=await ctx.client.from('sessions').select('id',{count:'exact'}).eq('user_id',ctx.owner).in('id',keys);
+          if(r.error||!Array.isArray(r.data)||r.data.length!==r.count)continue;
+          const live=new Set(r.data.map(x=>String(x.id)));
+          for(const k of keys)if(!live.has(k))missing.add(k);
+        }catch{}
+      }
+      return own.filter(p=>p.session_id==null?/^activit[ée] garmin$/i.test(String(p.title||'').trim()):missing.has(String(p.session_id))&&(deleted.has(String(p.session_id))||/garmin/i.test(p.title||'')));
+    }
+    function reviewPosts87(host,rows,ctx){
+      if(!rows.length)return;
+      const panel=document.createElement('details');panel.className='review87';
+      const add=(parent,tag,text)=>{const n=document.createElement(tag);n.textContent=text;parent.append(n);return n};
+      const title=add(panel,'summary','');
+      const count=()=>{const n=panel.querySelectorAll('button').length;if(!n)panel.remove();else title.textContent='Publications sans séance à vérifier ('+n+')'};
+      add(panel,'p','Ces publications sont masquées dans ta liste. Elles peuvent encore être visibles par tes amis. Vérifie chaque ligne avant de la passer en privé.');
+      for(const post of rows){
+        const row=add(panel,'div',[post.title,new Date(post.created_at).toLocaleString('fr-FR'),post.duration].filter(Boolean).join(' · '));
+        const button=add(row,'button','Passer en privé');button.type='button';button.className='df-btn';
+        button.onclick=async()=>{
+          const S=window.DopamineSourceIsolation;
+          if(!S.current(ctx)){button.textContent='Actualiser le Fil';button.onclick=()=>window.refreshDopamineFeed();return}
+          if(!confirm('Retirer cette publication du Fil des amis ? La séance et les autres publications restent inchangées.'))return;
+          button.disabled=true;
+          try{await S.verify(ctx);S.assert(ctx);
+            const r=await ctx.client.rpc('ad981_withdraw',{p_kind:'activity',p_ref:String(post.id)});
+            S.assert(ctx);if(r.error||r.data!==true)throw Error();
+            row.remove();count();window.DopaminePublicationMarkersV973?.refresh(true);
+          }catch{button.disabled=false;button.textContent='Retrait non confirmé · Réessayer'}
+        };
+      }
+      host.prepend(panel);count()
+    }
     function renderDopamineFeed() {
       const content=document.getElementById('dopamine-feed-content');
       if(!content)return;
@@ -13834,7 +13920,7 @@ async function refreshFriendHub(){
         const title=dopamineEscape(post.title||dopamineSportLabel(post.sport));
         const titleHtml=mine?`<button type="button" class="df-post-title" style="background:none;border:0;padding:0;color:inherit;cursor:pointer;text-align:left" onclick="openDopamineSessionFromPost('${dopamineEscape(post.session_id)}')">${title}</button>`
           :`<div class="df-post-title">${title}</div>`;
-        return `<article class="df-post" data-ref981="${dopamineEscape(post.id)}" data-ad31-author="${dopamineEscape(post.user_id)}" data-ad31-owner="${mine?'true':'false'}" data-ad31-audience="${dopamineEscape(post.audience||'private')}" data-ad31-sport="${dopamineEscape(post.sport||'')}">
+        return `<article class="df-post" data-session87="${mine?dopamineEscape(post.session_id||''):''}" data-ref981="${dopamineEscape(post.id)}" data-ad31-author="${dopamineEscape(post.user_id)}" data-ad31-owner="${mine?'true':'false'}" data-ad31-audience="${dopamineEscape(post.audience||'private')}" data-ad31-sport="${dopamineEscape(post.sport||'')}">
 
           <div class="df-post-top">${avatar?`<img class="df-avatar" src="${dopamineEscape(avatar)}" alt="">`:'<div class="df-avatar" style="display:grid;place-items:center"><i class="fa-solid fa-user"></i></div>'}
             <div><button type="button" class="df-author" style="background:none;border:0;padding:0;color:inherit;font:inherit;font-weight:800;cursor:pointer;text-align:left" onclick="openDopamineAthleteProfileFromFeed('${dopamineEscape(post.user_id)}')">${dopamineEscape(author.username||'Sportif')}</button>
@@ -33496,12 +33582,21 @@ lines.unshift(win.signal991(history),win.advice991(session,(win.appData?.session
      const seg=candidates86.get(String(h.id));if(!seg||verified.has(String(h.id))||found.some(x=>x.seg.id===seg.id&&(!Number.isFinite(h.startSeconds)||Math.abs(x.p.startSeconds-h.startSeconds)<30)))continue;
      found.push({seg,p:{...h,distanceMeters:seg.distance_m}})
    }
-   note.textContent=found.length?'GPS · estimations privées, hors classement':verified.size?'':'Aucun passage complet détecté sur les segments analysés.';
+   const compact87=host.closest('.pair988');
+   if(compact87&&!found.length){note.remove();if(!verified.size)host.remove();return}
+   note.textContent=compact87?'Estimations privées · hors classement':found.length?'GPS · estimations privées, hors classement':verified.size?'':'Aucun passage complet détecté sur les segments analysés.';
    if(!found.length&&!verified.size)note.textContent+=' '+checked13+' tracé(s) comparé(s) dans ta zone sur '+scanned13+' segment(s) du même sport.'+(gaps13?' Coupures GPS détectées.':'');
    if(incomplete)note.textContent+=' Analyse partielle.';
    if(!note.textContent)note.remove();
    for(const {seg,p} of found.sort((a,b)=>a.p.startSeconds-b.p.startSeconds)){
     const row=node('div'),b=node('button',seg.title||'Segment','ad970-segment-link');b.type='button';b.onclick=()=>{if(live())open(seg.id)};
+    if(compact87){
+      const samples=loaded.stream.samples.filter(r=>r[0]>=p.startSeconds&&r[0]<=p.endSeconds&&r[5]>0&&r[5]<=255);
+      row.className='effort87';
+      row.append(link983(seg));
+      if(samples.length)row.append(el983('span',Math.round(samples.reduce((sum,r)=>sum+r[5],0)/samples.length)+' bpm','hr87'));
+      row.append(el983('small','≈ '+clock984(p.seconds)));host.append(row);continue
+    }
     row.append(b,' · ≈ '+clock984(p.seconds));ui86.passage(row,loaded.stream,p,a.sport);host.append(row)
    }
   }catch{if(live())note.textContent=gar?'Analyse incomplète. Vérifie les relevés dans Données techniques et relance la recherche.':'Comparaison GPS indisponible. Vérifie le fichier original et la synchronisation.'}
@@ -41088,6 +41183,10 @@ window.gps996=s=>window.G84?.is(s)?window.G84.route(s):window.personal996(s)?poi
    const trace=routeSvg(pts);if(!trace||owner()!==id||!article.isConnected)return;
    hero.replaceChildren(trace,node('span','Aperçu GPS privé','v931-hero-hint'));
    hero.dataset.kind='route';map984(hero,pts);
+   const panel=article.querySelector('.title984>.links983');
+   if(panel&&!hero.closest('.pair988')){
+     const pair=node('div',null,'pair988');hero.before(pair);pair.append(hero,panel);panel.prepend(node('strong','Segments vérifiés'))
+   }
   }catch(_){/* No route if original source cannot be independently verified. */}
  }
  function queuePrivateRoute(post,hero,article){if(String(post.user_id)!==owner()||hero.dataset.kind!=='none'||!post.session_id)return;
@@ -46475,6 +46574,34 @@ function link983(x){
 
  b.closest('dialog')?.close();window.DopamineSegmentExtras?.goSegment?.(x.segment_id||x.id)?.then(ok=>{if(!ok)window.pending993=null}).catch(()=>{window.pending993=null;b.title='Ce segment est indisponible'})};return b
 }
+async function metrics87(panel,user,c,rows){
+ try{
+   if(!user||account983()!==user||!panel.isConnected)return;
+   const ids=rows.map(r=>String(r.id)).slice(0,100);if(!ids.length)return;
+   const [raw,own]=await Promise.allSettled([c.from('dopamine_segment_effort_private_metrics').select('effort_id,avg_hr_bpm').in('effort_id',ids).limit(100),c.rpc('ad980_mine',{p_ids:ids})]);
+   if(account983()!==user||!panel.isConnected)return;
+   for(const line of panel.querySelectorAll('[data-effort87]')){
+     const id=line.dataset.effort87;
+     if(!ids.includes(id)||line.querySelector('.hr87'))continue;
+     const hr=[raw.value?.data?.find(x=>String(x.effort_id)===id)?.avg_hr_bpm,own.value?.data?.[id]?.hr].map(Number).find(n=>n>0&&n<=255);
+     if(hr>0&&hr<=255)line.querySelector('small')?.before(el983('span',Math.round(hr)+' bpm','hr87'));
+   }
+ }catch{}
+}
+async function ownerHR87(card,panel,user,c,rows){
+ try{
+   const sid=card.dataset.session87;
+   if(!sid||card.dataset.ad31Author!==user||!user||account983()!==user)return;
+   const hits=await window.passages11.efforts(c,user,{id:sid,user_id:user});
+   if(!card.isConnected||account983()!==user)return;
+   const selected=[];
+   for(const [i,line] of [...panel.querySelectorAll('.effort87')].entries()){
+     const x=rows[i],matches=hits.filter(h=>String(h.activity_id)===sid&&String(h.segment_id)===String(x.segment_id)&&Number(h.elapsed_seconds)===Number(x.seconds));
+     if(matches.length===1){line.dataset.effort87=String(matches[0].id);selected.push(matches[0])}
+   }
+   await metrics87(panel,user,c,selected)
+ }catch{}
+}
 async function feed983(host,c,id){
  if(!id||!c?.rpc)return;
  const cards=[...host.querySelectorAll('article.df-post[data-ref981]')].filter(e=>e.dataset.ad31Audience==='community'&&!e.dataset.loaded983).slice(0,100);
@@ -46485,10 +46612,10 @@ async function feed983(host,c,id){
  const rows=r.data.filter(x=>x.post_ref===card.dataset.ref981),codes=['RAD','RDM','RDF','ADL'],best=x=>Math.min(11,...Object.values(x.ranks||{})),tie=x=>codes.findIndex(k=>x.ranks?.[k]===best(x));
  rows.sort((a,b)=>best(a)-best(b)||tie(a)-tie(b)||(a.segment_id&&a.segment_id===b.segment_id?a.seconds-b.seconds:a.title.localeCompare(b.title)));const seen=new Set();for(let j=0;j<rows.length;j++){const k=rows[j].segment_id;if(!k)continue;if(seen.has(k))rows.splice(j--,1);else seen.add(k)}
  const panel=el983('div',null,'links983'),more=el983('details');let extra=0;
- rows.forEach((x,i)=>{const line=el983('div'),btn=link983(x);line.append(btn);for(let k of codes)if(x.ranks?.[k]){const b=el983('span','#'+x.ranks[k]+' '+k,'badge983');b.dataset.place=x.ranks[k];line.append(b)}if(x.seconds)line.append(el983('small',clock984(x.seconds)));
+ rows.forEach((x,i)=>{const line=el983('div',null,'effort87'),btn=link983(x);line.append(btn);for(let k of codes)if(x.ranks?.[k]){const b=el983('span','#'+x.ranks[k]+' '+k,'badge983');b.dataset.place=x.ranks[k];line.append(b)}if(x.seconds)line.append(el983('small',clock984(x.seconds)));
  if(i<(card.querySelector('.v931-hero[data-kind=route],.v931-hero[data-kind=shared-route]')?3:2))panel.append(line);else{more.append(line);extra++}});
  if(extra){more.prepend(el983('summary','+'+extra+' autre'+(extra>1?'s':'')));panel.append(more)}
- const t=card.querySelector('.df-post-title');if(rows.length&&t){const wrap=el983('div',null,'title984');t.before(wrap);wrap.append(t,panel);
+ const t=card.querySelector('.df-post-title');if(rows.length&&t){const wrap=el983('div',null,'title984');t.before(wrap);wrap.append(t,panel);ownerHR87(card,panel,id,c,rows);
  const hero=card.querySelector('.v931-hero[data-kind=route],.v931-hero[data-kind=shared-route]');
  if(hero?.closest(".pair988")){panel.remove();continue}if(hero){const pair=el983('div',null,'pair988');hero.before(pair);pair.append(hero,panel);panel.prepend(el983('strong','Segments vérifiés'))}const ctx=card.querySelector('.v941-metric-context');if(ctx)wrap.after(ctx)}
  }
@@ -46834,7 +46961,7 @@ async function segments984(host,s){
  r.data=await window.passages11.efforts(supabaseClient,uid,s);
  if(!box.isConnected||account983()!==uid)return;
  title.textContent=r.data.length?'Segments · '+r.data.length+' passage'+(r.data.length>1?'s vérifiés':' vérifié'):'Segments';
- if(!r.data.length){await local();if(box.isConnected)box.append(retry);return}
+ if(!r.data.length){await local();if(box.isConnected&&!host.matches('.pair988'))box.append(retry);return}
  const best=new Map();for(const x of r.data)if(!best.has(x.segment_id))best.set(x.segment_id,x);
  const q=await supabaseClient.from('dcs_public_segments_v980').select('id,title,distance_m').in('id',[...best.keys()]);
  if(q.error)throw q.error;if(!box.isConnected||account983()!==uid)return;
@@ -46850,11 +46977,15 @@ if(!box.isConnected||account983()!==uid)return;
  more.append(el983('summary','Voir les autres passages ('+(r.data.length-3)+')'));
  r.data.forEach((v,i)=>{
  const x=byId.get(v.segment_id),line=el983('div');
- line.append(x?link983(x):'Segment indisponible',' · '+(v.elapsed_seconds?clock984(v.elapsed_seconds):'—'));
+ if(host.matches('.pair988')){
+   line.className='effort87';line.dataset.effort87=String(v.id);
+   line.append(x?link983(x):'Segment indisponible',el983('small',v.elapsed_seconds?clock984(v.elapsed_seconds):'—'));
+ }else line.append(x?link983(x):'Segment indisponible',' · '+(v.elapsed_seconds?clock984(v.elapsed_seconds):'—'));
  if(badges.has(x?.id)&&best.get(x.id)?.id===v.id)line.append(el983('small',' · '+badges.get(x.id),'rank985'));
  (i<3?box:more).append(line)
  });if(r.data.length>3)box.append(more);
- await local();box.append(retry)
+ if(host.matches('.pair988'))metrics87(box,uid,supabaseClient,r.data);
+ await local();if(!host.matches('.pair988'))box.append(retry)
  }catch{if(box.isConnected&&uid===account983()){title.textContent='Lecture des segments indisponible';box.append(retry)}}
 }
 function legend984(box,card,kind,sport,title,mode,rows){
@@ -52062,5 +52193,16 @@ for(const event of ['change','input'])sheet.addEventListener(event,e=>{
 sheet.addEventListener('click',e=>{if(e.target.closest('#ad-friends-list,#ad-friends-results,#ad-photos-card,#choices86 button,.terrain6 button,.weather9 button,.osm993 button'))dirty()},true);
 })();
 </script>
-</body>
+<style>
+#view-feed .review87{padding:12px;border:1px solid #42617a;border-radius:10px;margin-bottom:12px;font-size:.88rem}
+.review87 summary{cursor:pointer;color:#ffca88}.review87 div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:6px 0}
+#view-feed .df-post .pair988 .pass984{border:0;padding:0;margin:0}
+#view-feed .df-post .pair988 .pass984 h4{margin:0;font-size:.88rem}
+#view-feed .df-post .pair988 .pass984>small{font-size:.76rem;color:#bed3e4}
+#view-feed .df-post .pair988 .effort87{display:flex!important;align-items:center;gap:6px 10px;flex-wrap:wrap;padding:5px 0;border-bottom:1px solid #38506a;font-variant-numeric:tabular-nums}
+#view-feed .df-post .pair988 .effort87 button.seg983{flex:1 1 110px;text-align:left;background:none!important;border:none!important;color:#ffd299!important;text-decoration:underline;padding:2px 0!important;min-height:0;overflow-wrap:anywhere;white-space:normal;cursor:pointer}
+#view-feed .df-post .pair988 .effort87 small,#view-feed .effort87 .hr87{margin:0;font-size:.83rem;white-space:nowrap;color:#ecf6ff}
+#view-feed .df-post .effort87 .hr87{color:#ffb5bd}
+#view-feed .pair988 .effort87 .rank985{order:4;flex-basis:100%}
+</style></body>
 </html>
