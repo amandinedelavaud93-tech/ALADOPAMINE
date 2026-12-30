@@ -1,8 +1,8 @@
 'use strict';
 const byId=id=>document.getElementById(id);
 const msg=byId('msg'),btn=byId('go'),yes=byId('yes'),agree=byId('agree');
-const detail=byId('details84'),health=byId('health84');
-const messages={health:'Le partage Santé Garmin est absent de la liaison. Décoche la santé ou renouvelle ton autorisation.',
+const detail=byId('details84');
+const messages={
  push:'Import indisponible. Le serveur doit encore être configuré pour recevoir les activités.',
  withdrawn:'Accès retiré. Recharge cette page et déconnecte Garmin avant de le reconnecter.',
  setup:'Connexion en préparation. La configuration Vercel est incomplète.',
@@ -16,7 +16,7 @@ const messages={health:'Le partage Santé Garmin est absent de la liaison. Déco
  service:'Connexion non confirmée. Vérifie la configuration et les accès chez Garmin avant de réessayer.'
 };
 const prefs=byId('prefs'),sync=byId('sync'),feed=byId('feed'),save=byId('save');
-sync.onchange=()=>{detail.disabled=health.disabled=feed.disabled=!sync.checked;if(!sync.checked)feed.checked=false};
+sync.onchange=()=>{detail.disabled=feed.disabled=!sync.checked;if(!sync.checked)feed.checked=false};
 save.onclick=()=>run('settings');
 async function run(action){
   prefs.hidden=true;
@@ -28,7 +28,7 @@ async function run(action){
     if(!session?.access_token)throw Error('auth');
     const r=await fetch('/api/garmin/callback',{method:'POST',redirect:'error',
       headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},
-      body:JSON.stringify({action,details:detail.checked,health:health.checked,sync:sync.checked,feed:feed.checked,consent:action==='settings'?sync.checked:yes.checked})});
+      body:JSON.stringify({action,details:detail.checked,sync:sync.checked,feed:feed.checked,consent:action==='settings'?sync.checked:yes.checked})});
     const result=await r.json();
     if(!r.ok && result.error==='verify' && result.stage){
       const labels={token:'Échange du code Garmin',identity:'Lecture du compte Garmin',permissions:'Lecture des autorisations Garmin',revoke:'Retrait de l’accès Garmin',encrypt:'Chiffrement local',save:'Enregistrement dans Supabase'};
@@ -45,7 +45,7 @@ async function run(action){
     }
     const linked=result.linked;
     prefs.hidden=!linked;
-    detail.checked=!!result.details;health.checked=!!result.health;sync.checked=!!result.sync;feed.checked=!!result.feed;sync.onchange();
+    detail.checked=!!result.details;sync.checked=!!result.sync;feed.checked=!!result.feed;sync.onchange();
     msg.textContent=linked?(result.sync?'Compte lié · import autorisé. '+(result.feed?'Partage demandé sous réserve des autorisations du Fil.':'Partage automatique de ces imports désactivé.'):'Compte lié · import désactivé. Coche tes choix et enregistre-les.'):'Aucune liaison enregistrée.';
     const states={private:'Séance enregistrée sans publication',posted:'Séance publiée',blocked:'Séance enregistrée, publication bloquée',match:'Séance proche déjà présente, import ignoré',permission:'Autorisation retirée. Déconnecte puis reconnecte Garmin.'};
     byId('last').textContent=(result.last?'Dernier traitement le '+new Date(result.last).toLocaleString('fr-FR')+' · ':'')+(states[result.outcome]||'Aucune nouvelle séance reçue.');
