@@ -54,6 +54,22 @@ async function runOne(cfg,job){
   one(cfg,'dopamine_community_segments',{id:'eq.'+segid,select:'id,title,sport,points,distance_m,updated_at,is_active,review_status'})
  ]);
  if(!segment||segment.is_active!==true||segment.review_status!=='approved')return {result:'skipped',count:0,error:'segment_non_public'};
+ if(session?.source==='garmin_api'){
+    const ticket=job.claim_token;
+    const d=await rpc(cfg,'ad91_read',{ticket});
+    const skip=error=>({result:'skipped',count:0,error});
+    if(!d?.stream||d.sport!==segment.sport)return skip('garmin_flux_ineligible');
+    if(indoor23(d.meta||{},d.sport)||indoor23(d.stream,d.sport))return skip('garmin_interieur');
+    const diagnostics={};let hits;
+    try{hits=matchSegment(segment,d.stream,{diagnostics});}
+    catch(e){if(e instanceof MatchError)return skip(e.code);throw e;}
+    const v=await rpc(cfg,'ad91_record',{ticket,p_segment:segid,p_athlete:uid,p_activity:Number(sid),
+      p_file_sha256:d.stream.fileSha256,p_segment_updated_at:segment.updated_at,
+      p_stream_updated_at:d.updated,p_passages:hits,p_algorithm:'server_full_shape_v1'});
+    if(!Array.isArray(v?.matches))throw new WorkerError('garmin_rpc_invalide');
+    const n=v.matches.filter(x=>x.status!=='duplicate').length;
+    return {result:'done',count:n,error:n?null:hits.length?'doublon':Object.keys(diagnostics).slice(-1)[0]||'sans_passage'};
+ }
  if(!session||!stream)return {result:'skipped',count:0,error:'session_ou_flux_absent'};
  if(!original(session,stream))return {result:'skipped',count:0,error:'source_fit_non_eligible'};
  if((session.session_payload.discipline||session.session_payload.sport)!==segment.sport)return {result:'skipped',count:0,error:'discipline_incompatible'};
@@ -574,3 +590,4 @@ async function run22(cfg){
  let out;try{out=await surface22(j)}catch{out={code:'erreur',stamp:null,m:null}}
  return await rpc(cfg,'ad22_finish',{u:j.uid,s:j.sid,l:j.token,...out})?out.code:'expired'
 }
+
