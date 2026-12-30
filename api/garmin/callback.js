@@ -100,8 +100,8 @@ export default async function handler(req,res){
       const t=open(key,uid,row.sealed);
       if(!t.userId||!t.permissions?.includes('ACTIVITY_EXPORT'))return reply(403,{error:'invalid'});
       const now=new Date().toISOString();
-      if(sync&&req.body.health===true&&!t.permissions.includes('HEALTH_EXPORT'))return reply(403,{error:'health'});
-      const patch={details84:sync&&req.body.details===true?(row.details84||now):null,health84:sync&&req.body.health===true?(row.health84||now):null,athlete_hash:hash(t.userId),sync_since:sync?(row.sync_since||now):null,
+      // Les préférences sportives ne modifient pas le consentement Santé.
+      const patch={details84:sync&&req.body.details===true?(row.details84||now):null,athlete_hash:hash(t.userId),sync_since:sync?(row.sync_since||now):null,
         feed_since:sync&&feed?(row.feed_since||now):null};
       await db('PATCH',patch);
       return reply(200,status((await (await db('GET')).json())[0]));
