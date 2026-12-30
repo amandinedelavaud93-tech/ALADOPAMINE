@@ -55,7 +55,7 @@ export function process84(j,bytes,segments=[]){
  if(!gps||!['velo','course'].includes(j.sport)||virtual)info.segments='na';
  else for(const s of segments||[]){
  if(s.sport!==j.sport||s.review_status!=='approved'||!s.is_active)continue;
- try{for(const hit of matchSegment(s,stream))info.passes.push({id:s.id,title:String(s.title).slice(0,120),seconds:hit.seconds})}
+ try{for(const hit of matchSegment(s,stream))info.passes.push({id:s.id,title:String(s.title).slice(0,120),seconds:hit.seconds,startSeconds:hit.startSeconds,endSeconds:hit.endSeconds})}
  catch{info.segments='partial'}
  }
  let best=[],part=[];
@@ -113,7 +113,16 @@ export async function attach84(req,reply,{sup,role,uid}){
  };
  try{
  const job=await call(null);if(!job)return reply(404,{error:'session'});
- const result=process84({...job,manual:true},Buffer.from(fit,'base64'),null);
+ let segments=null;
+ if(['course','velo'].includes(job.sport)){
+  try{
+   const res=await fetch(sup+'/rest/v1/dopamine_community_segments?is_active=eq.true&review_status=eq.approved&sport=eq.'+job.sport+'&select=id,title,points,sport,is_active,review_status&order=id&limit=250',
+    {headers:{apikey:role,...(role.startsWith('eyJ')?{Authorization:'Bearer '+role}:{})},redirect:'error',signal:AbortSignal.timeout(4500)});
+   if(res.ok){const list=await res.json();if(Array.isArray(list))segments=list}
+  }catch{} // A catalogue outage must not prevent attaching a valid file.
+ }
+ const result=process84({...job,manual:true},Buffer.from(fit,'base64'),segments);
+ if(segments?.length===250&&result.info.segments==='checked')result.info.segments='partial';
  result.info.manual=true;
  return await call(result)?reply(200,{ok:true}):reply(409,{error:'already'})
  }catch(e){return reply(e.message==='db'?503:422,{error:'attach'})}
