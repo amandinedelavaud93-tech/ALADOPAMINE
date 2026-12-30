@@ -1,4 +1,4 @@
-// Garmin Activity summaries only. No fetching callback URLs, no payload logging.
+import {event84} from './_detail84.js';
 import {BlockList,isIPv4} from 'node:net';
 const sources=new BlockList();
 for(const network of ['204.77.162.0','98.199.124.0','208.65.206.0','185.207.94.0']) sources.addSubnet(network,23);
@@ -39,7 +39,7 @@ export function normalize(a){
  averageCadence:round(a.averageBikeCadenceInRoundsPerMinute??a.averageRunCadenceInStepsPerMinute??a.averageSwimCadenceInStrokesPerMinute??a.averagePushCadenceInPushesPerMinute,400),
  averageWatts:round(a.averagePowerInWatts,4000)};
 }
-export default async function push(req,res){
+export default async function push(req,res,seal){
  res.setHeader('Cache-Control','no-store');
  const end=(n,reason)=>{
    // Never include request objects, URLs, credentials or user data.
@@ -74,11 +74,12 @@ export default async function push(req,res){
  const role=(process.env.SUPABASE_SECRET_KEY||process.env.SUPABASE_SERVICE_ROLE_KEY||'').trim();
  const host=(process.env.SUPABASE_URL||'').trim().replace(/\/+$/,'');
  if(!role||!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(host))return end(503,'database_config');
- const events=[];
+ const extra=[],events=[];
  try{
  const b=req.body;
  if(!b||Array.isArray(b)||!Object.keys(b).length)return end(400,'empty_body');
  for(const k of Object.keys(b)){
+ if(['activityFiles','activityDetails','dailies','hrv','sleeps'].includes(k)&&Array.isArray(b[k])){for(const a of b[k]){if(!a?.userId||typeof a.userId!=='string')continue;const data=event84(k,a,hash(a.userId),seal);if(data)extra.push(data)}continue}
  if(!['activities','deregistrations','userPermissionsChange','userPermissions'].includes(k)||!Array.isArray(b[k]))return end(422,'payload_format');
  for(const a of b[k]){
  if(typeof a.userId!=='string'||!a.userId.trim())return end(422,'payload_format');
@@ -88,6 +89,7 @@ export default async function push(req,res){
  else {
  const p=a.permissions??a.userPermissions;
  if(!Array.isArray(p))return end(422,'payload_format');
+ if(!p.includes('HEALTH_EXPORT'))extra.unshift({athlete,kind:'no_health'});
  if(!p.includes('ACTIVITY_EXPORT'))events.unshift({athlete,pause:true});
  }
  }
@@ -100,6 +102,12 @@ export default async function push(req,res){
  body:JSON.stringify({batch:events.slice(i,i+100)})});
  if(!r.ok)return end(503,'enqueue_http_'+r.status);
  }
- return end(200,events.length?'queued':'no_event');
+ for(let i=0;i<extra.length;i+=20){
+ const r=await fetch(host+'/rest/v1/rpc/ad84_receive',{method:'POST',redirect:'error',signal:AbortSignal.timeout(9000),
+ headers:{apikey:role,...(role.startsWith('eyJ')?{Authorization:'Bearer '+role}:{}),'Content-Type':'application/json'},
+ body:JSON.stringify({batch:extra.slice(i,i+20)})});
+ if(!r.ok)return end(503,'details_queue');
+ }
+ return end(200,events.length+extra.length?'queued':'no_event');
  }catch{return end(503,'enqueue_error')}
 }
