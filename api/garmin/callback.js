@@ -1,4 +1,5 @@
 // Garmin Connect Starter • OAuth 2 PKCE
+import {worker84,attach84} from './_detail84.js';
 import receivePush from './_push.js';
 import {randomBytes,createHash,createCipheriv,createDecipheriv} from 'node:crypto';
 const origin='https://dopamine-teal.vercel.app', redirect_uri=origin+'/api/garmin/callback';
@@ -27,7 +28,7 @@ export default async function handler(req,res){
   // Both paths share a single Vercel function. Push always verifies its own secret.
   const route = new URL(req.url,origin);
   if (route.pathname === '/api/garmin/push' || route.pathname.startsWith('/api/garmin/push/') || route.searchParams.get('ad75_delivery') === 'push' || req.query?.ad75_delivery === 'push') {
-    return receivePush(req,res);
+    return receivePush(req,res,(label,obj)=>seal(Buffer.from(process.env.GARMIN_KEY_HEX,'hex'),label,obj));
   }
   const reply=(status,data)=>{res.statusCode=status;res.setHeader('Content-Type','application/json');res.end(JSON.stringify(data))};
   const go=result=>{res.statusCode=303;res.setHeader('Location',page+'?result='+result);res.end()};
@@ -45,6 +46,13 @@ export default async function handler(req,res){
     !/^[0-9a-f]{64}$/i.test(hex))
     return get?go('setup'):reply(503,{error:'setup'});
   const key=Buffer.from(hex,'hex');
+  const token=async params=>{
+    const v=await (await request('https://diauth.garmin.com/di-oauth2-service/oauth/token',{
+      method:'POST',body:new URLSearchParams({client_id,client_secret,...params})})).json();
+    if(!v.access_token||!v.refresh_token||!(v.expires_in>0))throw Error('tokens');
+    return {access:v.access_token,refresh:v.refresh_token,expires:Date.now()+v.expires_in*1000};
+  };
+  if(!get&&req.body?.action==='worker84')return worker84(req,reply,{sup,role,key,open,seal,token});
   function flow(stage){
     const value=(req.headers.cookie||'').split('; ').find(x=>x.startsWith(name+'='));
     const f=open(key,stage,value?.slice(name.length+1));
@@ -69,19 +77,14 @@ export default async function handler(req,res){
     uid=me.id;
   }catch{return reply(401,{error:'auth'})}
   const action=req.body?.action;
+  if(action==='attach84')return attach84(req,reply,{sup,role,uid});
   const db=(method,body)=>request(sup+'/rest/v1/ad_garmin_oauth29'+(method==='POST'?'':'?owner=eq.'+uid),{
     method,headers:{apikey:role,...(role.startsWith('eyJ')?{Authorization:'Bearer '+role}:{}),'Content-Type':'application/json'},body:JSON.stringify(body)});
-  const token=async params=>{
-    const v=await (await request('https://diauth.garmin.com/di-oauth2-service/oauth/token',{
-      method:'POST',body:new URLSearchParams({client_id,client_secret,...params})})).json();
-    if(!v.access_token||!v.refresh_token||!(v.expires_in>0))throw Error('tokens');
-    return {access:v.access_token,refresh:v.refresh_token,expires:Date.now()+v.expires_in*1000};
-  };
   const garmin=(t,path,method='GET')=>request(base+path,{method,headers:{Authorization:'Bearer '+t.access}});
   try{
     const [row]=await (await db('GET')).json();
     const hash=id=>createHash('sha256').update(id).digest('hex');
-    const status=r=>({linked:!!r,sync:!!r?.sync_since,feed:!!r?.feed_since,last:r?.received_at,outcome:r?.outcome});
+    const status=r=>({linked:!!r,details:!!r?.details84,health:!!r?.health84,sync:!!r?.sync_since,feed:!!r?.feed_since,last:r?.received_at,outcome:r?.outcome});
     if(action==='myGarminId'){
       if(!row || row.owner!==uid)return reply(404,{error:'unlinked'});
       const {userId}=open(key,uid,row.sealed);
@@ -97,7 +100,8 @@ export default async function handler(req,res){
       const t=open(key,uid,row.sealed);
       if(!t.userId||!t.permissions?.includes('ACTIVITY_EXPORT'))return reply(403,{error:'invalid'});
       const now=new Date().toISOString();
-      const patch={athlete_hash:hash(t.userId),sync_since:sync?(row.sync_since||now):null,
+      if(sync&&req.body.health===true&&!t.permissions.includes('HEALTH_EXPORT'))return reply(403,{error:'health'});
+      const patch={details84:sync&&req.body.details===true?(row.details84||now):null,health84:sync&&req.body.health===true?(row.health84||now):null,athlete_hash:hash(t.userId),sync_since:sync?(row.sync_since||now):null,
         feed_since:sync&&feed?(row.feed_since||now):null};
       await db('PATCH',patch);
       return reply(200,status((await (await db('GET')).json())[0]));
