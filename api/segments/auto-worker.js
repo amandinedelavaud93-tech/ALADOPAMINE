@@ -63,6 +63,7 @@ async function runOne(cfg,job){
     const diagnostics={};let hits;
     try{hits=matchSegment(segment,d.stream,{diagnostics});}
     catch(e){if(e instanceof MatchError)return skip(e.code);throw e;}
+    if(!hits.length)console.info('[gps-auto] Garmin',String(job.id),JSON.stringify(diagnostics));
     const v=await rpc(cfg,'ad91_record',{ticket,p_segment:segid,p_athlete:uid,p_activity:Number(sid),
       p_file_sha256:d.stream.fileSha256,p_segment_updated_at:segment.updated_at,
       p_stream_updated_at:d.updated,p_passages:hits,p_algorithm:'server_full_shape_v1'});
@@ -103,6 +104,8 @@ export default async function handler(req,res){
  if(!constantTime(req.headers?.authorization,'Bearer '+String(secret||'')))return res.status(401).json({ok:false,error:'unauthorized'});
  try{
   const cfg=config(),start=Date.now();
+  let fil95='unavailable';
+  try{fil95=await auto95(cfg)}catch{console.warn('[fil98] traitement Garmin indisponible')}
   const jobs=await rpc(cfg,'dcs_gps_auto_claim_v966',{p_limit:MAX_WORK});
   if(!Array.isArray(jobs))throw new WorkerError('claim_failed');
   const result={ok:true,claimed:jobs.length,done:0,skipped:0,retried:0,verified:0};
@@ -125,6 +128,7 @@ export default async function handler(req,res){
     else result.retried++;
    }catch(e){console.error('[gps-auto] job_finalization_failed',String(job.id),String(e?.code||'error'));result.retried++;}
   }
+  result.fil95=fil95;
   if(Date.now()-start<18000){
     try{for(let n=0;n<3 && Date.now()-start<18000;n++){
      const j=await rpc(cfg,'ad980_claim',{});if(!j)break;
@@ -204,7 +208,7 @@ export async function enrich980(cfg,j){
 }
 
 // V10.19. Same file provenance policy, sport mapping and performance algorithm as index.html.
-export function compute19(job){
+export function compute19(job,fil95=false){
   const SOURCE_FIELDS=/^(source|provider|origin|importedfrom|sourcetype|originalsource|sourcesystem|sourceprovenance|dataprovider|platform|importplatform|method)$/;
   const STRAVA_FIELDS=/^(source|provider|origin|importedfrom|sourcetype|originalsource|sourcesystem|sourceprovenance|dataprovider|platform|importplatform|method|creator|author|manufacturer)$/;
   const MANUAL=new Set(['manual','manuelle','manually','manual_entry']);
@@ -277,7 +281,7 @@ export function compute19(job){
   }
   function validate(stream){
     if(!stream||typeof stream!=='object'||Array.isArray(stream)||stream.schemaVersion!==1||
-       !['fit','gpx','tcx'].includes(stream.format)||!/^[a-f0-9]{64}$/.test(stream.fileSha256||'')||
+       !['fit','gpx','tcx'].includes(stream.format)&&!(fil95&&stream.format==='garmin_json')||!/^[a-f0-9]{64}$/.test(stream.fileSha256||'')||
        !validIso(stream.startTime)||stream.timeMethod!=='elapsed'||!['device','gps','unavailable'].includes(stream.distanceMethod)||
        typeof stream.gpsKept!=='boolean'||!Array.isArray(stream.columns)||stream.columns.length!==COLUMNS.length||stream.columns.some((v,i)=>v!==COLUMNS[i]))
       throw fail('Les relevés détaillés ont un format non reconnu. Reprends le fichier personnel d’origine.');
@@ -392,6 +396,7 @@ export function compute19(job){
       note:'Estimation sur les relevés conservés. Le temps écoulé inclut les pauses. Les coupures, distances incohérentes et fenêtres sans mesures suffisantes sont exclues.'};
   }
 
+ if(fil95)return analyze(job.stream,job.sport);
  const {meta:m,stream:st,fmt,hash}=job;
  const reject=p_reason=>({p_reason,p_records:null,p_sport:null});
  if(!m||m.source!=='direct_import'||origin(m)!=='personal'||m.provenance?.format!==fmt||
@@ -591,3 +596,69 @@ async function run22(cfg){
  return await rpc(cfg,'ad22_finish',{u:j.uid,s:j.sid,l:j.token,...out})?out.code:'expired'
 }
 
+// Fil Garmin 10.95. Seuls les résultats agrégés et l'extrait passent dans le Fil.
+async function auto95(cfg){
+ const j=await rpc(cfg,'ad95_take',{});if(!j)return 'idle';
+ const {ticket,ref,stamp,since,stream,sport}=j;
+ let data={p_map:null,p_stats:null};
+ try{data=summary95(stream,sport)}catch{console.warn('[fil98] relevés incompatibles');return 'invalid_stream'}
+ return await rpc(cfg,'ad95_finish',{p_ticket:ticket,p_ref:ref,p_stamp:stamp,p_since:since,...data})?'added':'skipped'
+}
+function summary95(stream,sport){
+ if(!['course','marche','velo'].includes(sport)||!['fit','garmin_json'].includes(stream.format))throw Error();
+ const result=compute19({stream,sport},true),rows=stream.samples;
+ const efforts=result.records.filter(x=>x.kind==='distance'&&x.seconds>0).map(x=>[Math.round(x.distanceMeters),Math.round(x.seconds)]);
+ const zones=[0,0,0,0,0],splits=[];
+ let km=1,last=0,gap=false,ok=Number.isFinite(rows[0][1])&&stream.distanceMethod!=='unavailable';
+ for(let i=1;i<rows.length;i++){
+  const a=rows[i-1],b=rows[i],dt=b[0]-a[0];
+  if(a[1]==null||b[1]==null||b[1]<a[1]){ok=false;continue}
+  const v=(b[1]-a[1])/dt;
+  if(b[8]||dt>15)gap=true;
+  else if(sport!=='velo'&&dt>.01&&v>.4&&v<15){
+   const t=1000/v;zones[t>=420?0:t>=360?1:t>=300?2:t>=240?3:4]+=dt
+  }
+  if(v>(sport==='velo'?50:15))ok=false;
+  while(ok&&km<=200&&v>0&&b[1]>=rows[0][1]+km*1000){
+   const t=a[0]+(rows[0][1]+km*1000-a[1])/v;
+   splits.push([km++,Math.round(t-last),+gap]);last=t;gap=false
+  }
+ }
+ const z=zones.some(Boolean)?zones.map(Math.round):[];
+ return {p_stats:efforts.length||splits.length||z.length?{efforts,splits,zones:z}:null,p_map:stream.gpsKept?mask95(rows):null}
+}
+function mask95(rows){
+ const rad=Math.PI/180;
+ function dist(a,b){
+  const h=Math.sin((a[0]-b[0])*rad/2)**2+Math.cos(a[0]*rad)*Math.cos(b[0]*rad)*Math.sin((a[1]-b[1])*rad/2)**2;
+  return 12742000*Math.asin(Math.sqrt(Math.min(1,h)))
+ }
+ // Do not infer the original start or finish if either is missing.
+ const hasGPS=p=>Number.isFinite(p?.[2])&&Number.isFinite(p?.[3]);
+ if(!hasGPS(rows[0])||!hasGPS(rows.at(-1)))return null;
+ const pts=rows.map(p=>[p[2],p[3]]),ends=[pts[0],pts.at(-1)];
+ let best=[],max=0,part=[],length=0;
+ for(const [i,p] of pts.entries()){
+  if(!hasGPS(rows[i])){part=[];length=0;continue}
+  if(i&&(!hasGPS(rows[i-1])||rows[i][8]||rows[i][0]-rows[i-1][0]>15||dist(p,pts[i-1])>250)){
+   part=[];length=0
+  }
+  if(ends.some(e=>dist(p,e)<510)){part=[];length=0;continue}
+  if(part.length)length+=dist(part.at(-1),p);
+  part.push(p);if(part.length>=5&&length>max){best=part;max=length}
+ }
+ if(max<300||best.length<5)return null;
+ const step=Math.ceil(best.length/550);
+ const path=best.filter((_,i)=>!(i%step)||i===best.length-1).map(p=>p.map(x=>+x.toFixed(5)));
+ // Toute corde dessinée doit aussi rester hors des deux disques de 500 m.
+ for(let i=1;i<path.length;i++){
+  const a=path[i-1],b=path[i],d=dist(a,b);
+  if(Math.abs(a[1]-b[1])>180||Math.abs(a[0])>85||d>1000)return null;
+  const n=Math.max(1,Math.ceil(d/5));
+  for(let k=0;k<=n;k++){
+   const p=[a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n];
+   if(ends.some(e=>dist(p,e)<505))return null
+  }
+ }
+ return path
+}
